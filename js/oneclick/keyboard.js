@@ -5,7 +5,7 @@ import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
 import {theme} from './theme.js';
 import {Settings} from './settings.js';
-import {createPredictionTransport} from './prediction-transport.mjs';
+import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
 
 import {makeCorsRequest} from "../cors_request.js";
 
@@ -50,7 +50,7 @@ class PressSign {
  * @param {Array|null} prev_data - Prior calibration and preferences data for the user. If no backend, then null.
  */
 export class Keyboard{
-    constructor(user_id, first_load, prev_data, {transport, now = () => Date.now() / 1000} = {}){
+    constructor(user_id, first_load, prev_data, {transport, trial, now = () => Date.now() / 1000} = {}){
         console.log(prev_data);
         this.user_id = user_id;
         this.prev_data = prev_data;
@@ -67,6 +67,7 @@ export class Keyboard{
         this.run_on_focus = false;
 
         window.addEventListener('keydown', function (e) {
+           if (trial && (e.key === "Tab" || e.target.id === "trial-finish")) return;
            e.preventDefault();
            if (this.press_sign && (e.key === " " || e.key === "Enter")) this.press_sign.show(e.key === "Enter");
            // While Settings is open, it takes the switch presses.
@@ -110,16 +111,24 @@ export class Keyboard{
 
         this.full_init=false;
         this.fetched_words = false;
+        this.trial = trial;
+        if (trial) {
+            trial.theme = theme.name;
+            trial.initialSpeed = this.rotate_index;
+            trial.wordsPerLetter = theme.one_word ? 1 : kconfig.n_pred;
+        }
         this.now = now;
         this.transport = transport ?? createPredictionTransport(new URLSearchParams(location.search), message => {
+            if (trial && !trial.finished && message) trial.connectionEvents.push({at_ms: trial.elapsed(), message});
             const status = document.getElementById('prediction-status');
             status.textContent = message;
             status.hidden = !message;
         }, (model, mean, maximum) => {
+            if (trial) trial.model = model;
             document.getElementById('prediction-model').textContent = model;
             document.getElementById('latency-mean').textContent = mean === null ? '—' : Math.round(mean);
             document.getElementById('latency-max').textContent = maximum === null ? '—' : Math.round(maximum);
-        });
+        }, trial);
         // In the Bloom themes, a rest offers Settings in Finish the word (see settings_rest_s).
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
             wordsPerLetter: theme.one_word ? 1 : kconfig.n_pred,
@@ -146,8 +155,10 @@ export class Keyboard{
      * Dispatches host events, renders engine state, and executes prediction effects.
      */
     send_engine_event(event){
+        if (this.trial?.finished && (event.type === 'space' || event.type === 'enter')) return this.engine_snapshot;
         const {snapshot, effects} = this.engine.dispatch(event);
         const previous = this.engine_snapshot;
+        this.trial?.observe(event, previous, snapshot);
         this.engine_snapshot = snapshot;
         this.full_init = snapshot.ready;
         this.typed = snapshot.typed;

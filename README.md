@@ -16,6 +16,34 @@ Apache serves the keyboard at `https://quickclick.imagineville.org/`. The browse
 
 For a different prediction server, set `DEFAULT_SERVER` in [the TextSlinger transport](js/oneclick/textslinger-transport.mjs) to its HTTP(S) origin. The bundled [PredictionClient](js/oneclick/vendor/textslinger/client.mjs) comes from textslinger-server’s `textslinger_server/web/client.js`.
 
+## Measuring a reference phrase
+
+Open [experiment setup](https://quickclick.imagineville.org/?experiment=1), select a predictor and enter a reference phrase. Press Space to dismiss the usual introduction. Transcribe the reference with the keyboard, commit the final word, then choose **Finish and download** for a JSON record. Each trial starts on a fresh page with empty text and a fresh timing calibration. Reloading discards the in-memory trial.
+
+For automation, launch `html/oneclick.html?experiment=1&reference=cat+dog&phrase_id=p01&seed=7`. Append `&model=ngram` or `&api=legacy` for the other conditions. The reference is lowercased, surrounding whitespace is trimmed and runs of whitespace become one space. Letters and apostrophes are supported. The optional phrase ID and seed are labels for pairing runs; the driver generates the timing noise. Reference text appears in the launch URL. Reports stay in the browser until exported.
+
+The page exposes these methods on `window.quickClickExperiment` in a trial:
+
+- `state()` returns a copy of the current keyboard snapshot, including clock phases, active choices, committed text, pending observations and `word_response_complete`. A driver can aim Space and Enter at the actual clocks. Wait for readiness and dismiss the introduction before counting task presses.
+- `report()` returns an in-progress record. Each accepted task press has a timestamp, speed and resulting committed text. Enter records the selected clock and label, including Undo. Space records the per-letter timing evidence in keyboard alphabet order.
+- `finish()` freezes and returns the final record. The download button saves the same record. Finish after the last word is committed and its refresh arrives to include that request's latency. Outstanding requests at finish are marked `pending`; uncommitted letters are reported separately.
+
+The report includes individual prediction attempts with operation, action number (0 for initialization), status and browser round-trip latency in milliseconds. WebSocket retries share the revision and have separate attempt numbers. Connection messages and time to keyboard readiness are recorded separately. The word-latency summary includes accepted post-startup word replies and reports count, mean, median, nearest-rank p95 and maximum. Superseded, failed and pending requests remain in the trace.
+
+Keystroke savings is `100 × (1 − presses / baseline_presses)`. Every task Space or Enter counts, including Undo. The literal baseline is one press per letter or apostrophe plus one word-selection press per reference word. CER and WER are edit distances divided by reference character and word counts respectively. Scoring removes one automatically appended final space from committed text. For corpus results, sum the counts before computing rates and pool individual latencies for percentiles.
+
+### Simulating word retries
+
+After installing Playwright and Chromium (see below), run one phrase against the deployed experiment page:
+
+```sh
+node scripts/simulate-phrase.mjs --reference "cat dog" --model subword --retries 1 > trial.json
+```
+
+The driver waits for each word response. It selects the reference word as soon as it appears on a prediction clock. After one letter press per reference character, a missing target triggers an Enter on **Undo**, followed by a fresh attempt at the same word. The default allows **one Undo per reference word** (two attempts total). Set `--retries 0` for the no-retry baseline. After exhausting the budget, the driver selects the highest-ranked displayed whole word, or the literal clock if there are no whole-word predictions. The next word uses the actual committed text.
+
+The JSON includes the retry limit, each word’s actual Undo count, the selected word and how it was chosen. Every Undo, repeated letter and final selection counts as a press. By default the driver aims at each intended letter without timing noise. Use `--noise-ms 80 --seed 7` for Gaussian timing jitter with an 80 ms standard deviation; each retry gets fresh offsets paired across model runs by word position, attempt and letter position. Enter targets the chosen clock precisely. Clock frames are advanced synthetically; API latency uses real elapsed time. Use `--url` to point the driver at a local experiment page.
+
 ## Shared algorithm module
 
 See [the engine API and architecture](js/oneclick/engine/README.md) for browser/Node imports, events, snapshots, preserved behavior, and future simulator integration.

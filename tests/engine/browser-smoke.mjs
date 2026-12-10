@@ -1,5 +1,6 @@
 // Real page, real Keyboard, fixed WebSocket and legacy HTTP prediction responses. No live LM required.
 import assert from 'node:assert/strict';
+import {simulatePhrase} from '../../scripts/simulate-phrase.mjs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -18,7 +19,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const alphabet = Array.from("abcdefghijklmnopqrstuvwxyz'");
 const wsURL = 'wss://textslinger.imagineville.org:8443/api/v1/ws';
 
-async function mockTextSlinger(page, model, requests) {
+async function mockTextSlinger(page, model, requests, wordList) {
  const state = {connections: 0, matrixRequests: 0, holdNext: false, release: null, disconnectNext: false};
  await page.routeWebSocket(wsURL, socket => {
   state.connections++;
@@ -54,7 +55,7 @@ async function mockTextSlinger(page, model, requests) {
     return;
    }
    const clicks = request.input_events.length;
-   const words = ['cats', 'dog', 'apple', 'a'.repeat(clicks)].filter(Boolean);
+   const words = wordList ? wordList(request) : ['cats', 'dog', 'apple', 'a'.repeat(clicks)].filter(Boolean);
    const sendWords = () => reply({words: {predictions: words.map((word, i) =>
     ({word, probability: {log_retained_joint_mass: -i - 0.1}}))}});
    if (state.holdNext) {
@@ -66,7 +67,7 @@ async function mockTextSlinger(page, model, requests) {
  return state;
 }
 
-async function checkKeyboard(browser, mode) {
+async function checkKeyboard(browser, mode, experiment = false) {
  const page=await browser.newPage({viewport:{width:1400,height:1000}});
  page.setDefaultTimeout(10000);
  const errors=[],requests=[];
@@ -84,7 +85,14 @@ async function checkKeyboard(browser, mode) {
  await page.route('https://api.imagineville.org/character/**',route=>route.fulfill({json:{results:[...'abcdefghijklmnopqrstuvwxyz',"'",'<sp>'].map(text=>({text,logProb:Math.log(1/27)}))}}));
  const origin=`http://127.0.0.1:${server.address().port}`;
  const query = {subword: '', ngram: '&model=ngram', legacy: '&api=legacy'}[mode];
- await page.goto(`${origin}/html/oneclick.html?theme=classic${query}`);
+ const url = `${origin}/html/oneclick.html?theme=classic${query}`;
+ if (experiment) {
+  await page.goto(url + '&experiment=1&phrase_id=test-1&seed=7');
+  await page.locator('[name=reference]').fill('An');
+  await page.locator('#experiment-setup button').click();
+ } else {
+  await page.goto(url);
+ }
  console.log('Page loaded');
  await page.evaluate(async()=>{
   const module=await import(document.getElementById('quickclick-module').src);
@@ -93,6 +101,8 @@ async function checkKeyboard(browser, mode) {
  });
  await page.waitForFunction(()=>window.testKeyboard.full_init);
  console.log('Engine ready');
+ assert.equal(await page.locator('#experiment-panel').isVisible(), experiment);
+ if (experiment) assert.equal(await page.locator('#trial-reference').textContent(), 'an');
  assert.equal(await page.locator('#prediction-model').textContent(), mode);
  assert.ok(await page.locator('#prediction-metrics').isVisible());
  const firstLatency = await page.locator('#latency-mean').textContent();
@@ -138,6 +148,21 @@ async function checkKeyboard(browser, mode) {
  }
  await aimAt(81);await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='a ' && testKeyboard.engine_snapshot.word_response_complete);
+ if (experiment) {
+  const report = await page.evaluate(()=>quickClickExperiment.report());
+  assert.equal(report.output, 'a');
+  assert.equal(report.model, mode);
+  assert.equal(report.ready_ms >= 0, true);
+  assert.equal(report.phrase_id, 'test-1');
+  assert.deepEqual(report.actions.map(a=>a.key), ['space', 'enter']);
+  assert.equal(report.summary.baseline_presses, 3);
+  assert.equal(report.summary.character_errors, 1);
+  assert.equal(report.summary.cer, 0.5);
+  assert.equal(report.summary.wer, 1);
+  assert.ok(Math.abs(report.summary.keystroke_savings_pct - 100/3) < 1e-8);
+  assert.equal(report.summary.word_latency.count, 2);
+  assert.equal(report.requests.filter(r=>r.action===0).length, legacy ? 28 : 2);
+ }
  const messages = await page.consoleMessages();
  const committedRequest = messages.find(message => message.text().startsWith(`[QuickClick ${mode} #`) &&
   message.text().endsWith('left context "a "'));
@@ -200,15 +225,74 @@ async function checkKeyboard(browser, mode) {
   assert.notEqual(interrupted.request_id, replay.request_id);
   assert.deepEqual(interrupted.input_events, replay.input_events);
  }
+ if (experiment) {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#trial-finish').click()]);
+  const report = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+  assert.equal(report.completed, true);
+  assert.equal(report.output, '');
+  assert.equal(report.actions.filter(a=>a.choice==='Undo').length, 2);
+  assert.equal(report.summary.cer, 1);
+  assert.ok(report.summary.word_latency.max_ms >= report.summary.word_latency.median_ms);
+  if (!legacy) {
+   assert.equal(report.requests.filter(r=>r.status==='superseded').length, 1);
+   assert.equal(report.requests.filter(r=>r.status==='failed').length, 1);
+   assert.equal(report.requests.at(-1).attempt, 2);
+  }
+  assert.deepEqual(await page.evaluate(()=>quickClickExperiment.finish()), report);
+ }
  assert.deepEqual(errors,[]);
  await page.close();
  console.log(`Browser smoke passed (${mode}): ${requests.length} prediction requests; Space, BEST commit, both Undo modes, speed, resize and rendered clock angles.`);
 }
 
+async function checkSimulatedRetries(browser) {
+ const page = await browser.newPage();
+ const requests = [];
+ let fullAttempts = 0;
+ let correctOn = Infinity;
+ let empty = false;
+ await mockTextSlinger(page, 'subword', requests, request => {
+  if (request.input_events.length !== 2) return ['cats'];
+  fullAttempts++;
+  if (fullAttempts === correctOn) return ['an'];
+  return empty ? [] : ['at', 'as'];
+ });
+ await page.route('https://code.jquery.com/**', route => route.fulfill({body:'', contentType:'text/javascript'}));
+ async function run(reference, options) {
+  fullAttempts = 0;
+  requests.length = 0;
+  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&theme=classic&reference=${encodeURIComponent(reference)}`);
+  return simulatePhrase(page, options);
+ }
+ const exhausted = await run('an cats an');
+ assert.equal(exhausted.output, 'at cats at');
+ assert.deepEqual(exhausted.simulation.words.map(w=>w.undos), [1, 0, 1]);
+ assert.equal(exhausted.summary.presses, 13);
+ assert.ok(requests.some(r=>r.left_context === 'at cats '));
+ assert.equal(exhausted.actions.filter(a=>a.choice === 'Undo').length, 2);
+ correctOn = 2;
+ const recovered = await run('an', {retries: 2});
+ assert.equal(recovered.output, 'an');
+ assert.equal(recovered.simulation.words[0].outcome, 'target-prediction');
+ assert.equal(recovered.simulation.words[0].undos, 1);
+ correctOn = Infinity;
+ assert.equal((await run('an', {retries: 0})).summary.presses, 3);
+ empty = true;
+ const literal = await run('an', {retries: 2});
+ assert.equal(literal.simulation.words[0].outcome, 'literal-fallback');
+ assert.equal(literal.simulation.words[0].undos, 2);
+ await page.close();
+ console.log('Simulated retry, recovery, per-word reset, ranked fallback and literal fallback passed');
+}
+
 let browser;
 try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
- for (const mode of ['subword', 'ngram', 'legacy']) await checkKeyboard(browser, mode);
+ for (const mode of ['subword', 'ngram', 'legacy']) {
+  await checkKeyboard(browser, mode);
+  await checkKeyboard(browser, mode, true);
+ }
+ await checkSimulatedRetries(browser);
 }finally{
  if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));
 }

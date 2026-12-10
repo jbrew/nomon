@@ -302,9 +302,18 @@ html.theme-contrast.theme-bloom-dark .output_text span[style*="grey"] { color: #
 
 <body scroll="no" style="overflow: hidden">
 
+<form id="experiment-setup" hidden>
+    <label>Reference phrase <input name="reference" required pattern="[a-zA-Z' ]*[a-zA-Z'][a-zA-Z' ]*" title="Use letters, apostrophes and spaces"></label>
+    <label>Predictor <select name="predictor"><option>subword</option><option>ngram</option><option>legacy</option></select></label>
+    <button>Start phrase</button>
+</form>
 <div id="prediction-status" role="status" hidden></div>
 
 <div class="container space-between" id="top_bar_top">
+    <div id="experiment-panel" hidden style="white-space: normal">
+        <span>Reference: <strong id="trial-reference"></strong></span>
+        <button id="trial-finish" type="button">Finish and download</button>
+    </div>
     <div id="prediction-metrics" title="Round-trip time for accepted word predictions since this page opened">
         <div>Model <strong id="prediction-model">—</strong></div>
         <div>API latency · Mean <span class="latency-value" id="latency-mean">—</span> ms · Max <span class="latency-value" id="latency-max">—</span> ms</div>
@@ -475,7 +484,7 @@ Your browser does not support the canvas element.
     });
 </script>
 
-<script id="quickclick-module" type="module" src="../js/oneclick/browser.mjs?v=42bdfa1"></script>
+<script id="quickclick-module" type="module" src="../js/oneclick/browser.mjs?v=trial1"></script>
 
 </body>
 </html>

@@ -1,6 +1,5 @@
 // Browser-only transport. Response interpretation and placement belong to the engine.
-import {createTextSlingerTransport} from './textslinger-transport.mjs';
-import {makeCorsRequest, makeCorsPostRequest} from '../cors_request.js';
+import {createTextSlingerTransport} from './textslinger-transport.mjs?v=trial1';
 // Legacy HTTP API used by ?api=legacy.
 const LM_SERVER = 'https://api.imagineville.org';
 // Each word request supersedes the ones before it: a slow reply to an earlier press is
@@ -15,35 +14,62 @@ function asTokens(data) {
     return {...data, results};
 }
 
-function executeLegacyEffects(effects, respond, recordLatency) {
+function executeLegacyEffects(effects, respond, recordLatency, trial) {
     for (const effect of effects) {
-        if (effect.type === 'predict-characters') {
-            const url = LM_SERVER + '/character/predict?' + new URLSearchParams({left: effect.left});
-            makeCorsRequest(url, data => respond({type: 'character-response', index: effect.index, data: asTokens(data)}));
-        } else if (effect.type === 'predict-words') {
-            const request = ++latestWordRequest;
-            const {left, numBest, numPrefix, distribs, config} = effect;
-            const label = `[QuickClick legacy #${request}]`;
+        const words = effect.type === 'predict-words';
+        if (!words && effect.type !== 'predict-characters') continue;
+        const id = words ? ++latestWordRequest : effect.index;
+        const label = `[QuickClick legacy #${id}]`;
+        const {left, numBest, numPrefix, distribs, config} = effect;
+        const xhr = new XMLHttpRequest();
+        if (words) {
+            xhr.open('POST', LM_SERVER + '/rec/distrib');
+            xhr.setRequestHeader('Content-Type', 'application/json; charset=UTF-8');
             console.log(label, 'left context', JSON.stringify(left));
-            const started = performance.now();
-            makeCorsPostRequest(LM_SERVER + '/rec/distrib',
-                {left, numBest, numPrefix, distribs, config},
-                data => {
-                    if (request !== latestWordRequest) return;
-                    if (Array.isArray(data?.prefix) || Array.isArray(data?.best)) {
-                        recordLatency(performance.now() - started);
-                        console.log(label, 'top word predictions', {
-                            completions: (data.prefix ?? []).slice(0, 5).map(item => item.text),
-                            wholeWords: (data.best ?? []).slice(0, 5).map(item => item.text),
-                        });
-                    }
-                    respond({type: 'prediction-response', data});
-                });
+        } else {
+            xhr.open('GET', LM_SERVER + '/character/predict?' + new URLSearchParams({left}));
         }
+        const body = words ? JSON.stringify({left, numBest, numPrefix, distribs, config}) : null;
+        const done = trial?.request({operation: words ? 'words' : 'characters',
+            request_id: (words ? 'word-' : 'character-') + id, left_context: left, clicks: distribs?.length ?? null});
+        const started = performance.now();
+        function failed(reason) {
+            done?.('failed', performance.now() - started, reason);
+            console.error(label, reason);
+        }
+        xhr.onerror = () => failed('Network error');
+        xhr.onabort = () => failed('Request aborted');
+        xhr.onload = () => {
+            if (xhr.status < 200 || xhr.status >= 300) return failed('HTTP ' + xhr.status);
+            const elapsed = performance.now() - started;
+            if (words && id !== latestWordRequest) return done?.('superseded', elapsed);
+            let data;
+            try {
+                data = JSON.parse(xhr.responseText);
+                if (words ? !Array.isArray(data?.prefix) && !Array.isArray(data?.best) : !Array.isArray(data?.results)) {
+                    throw new Error('Invalid prediction response');
+                }
+            } catch (error) {
+                failed(error.message);
+                return;
+            }
+            done?.('accepted', elapsed);
+            if (words) {
+                recordLatency(elapsed);
+                console.log(label, 'top word predictions', {
+                    completions: (data.prefix ?? []).slice(0, 5).map(item => item.text),
+                    wholeWords: (data.best ?? []).slice(0, 5).map(item => item.text),
+                });
+                respond({type: 'prediction-response', data});
+            } else {
+                respond({type: 'character-response', index: effect.index, data: asTokens(data)});
+            }
+        };
+        xhr.send(body);
     }
 }
 
-export function createPredictionTransport(params, onStatus, onMetrics = () => {}) {
+export function createPredictionTransport(params, onStatus, onMetrics = () => {}, trial) {
     const legacy = params.get('api') === 'legacy';
     const model = legacy ? 'legacy' : (params.get('model') || 'subword');
     let count = 0, total = 0, maximum = 0;
@@ -56,6 +82,6 @@ export function createPredictionTransport(params, onStatus, onMetrics = () => {}
         onMetrics(model, total / count, maximum);
     }
 
-    if (legacy) return (effects, respond) => executeLegacyEffects(effects, respond, recordLatency);
-    return createTextSlingerTransport({model, onStatus, recordLatency});
+    if (legacy) return (effects, respond) => executeLegacyEffects(effects, respond, recordLatency, trial);
+    return createTextSlingerTransport({model, onStatus, recordLatency, trial});
 }

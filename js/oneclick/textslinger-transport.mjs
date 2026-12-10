@@ -52,7 +52,7 @@ function wordRequest(effect) {
 // Keep the latest full snapshot in each lane until its reply is accepted. A new
 // connection replays outstanding work, including initialization if it was interrupted.
 export function createTextSlingerTransport({model = 'subword', server = DEFAULT_SERVER,
-    onStatus = () => {}, recordLatency = () => {}} = {}) {
+    onStatus = () => {}, recordLatency = () => {}, trial} = {}) {
     const sessionId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
     const pending = new Map();
     const errors = new Map();
@@ -78,16 +78,23 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         const isWordRequest = job.payload.operation === 'words';
         const label = `[QuickClick ${model} #${requestId}]`;
         if (isWordRequest) console.log(label, 'left context', JSON.stringify(job.payload.left_context));
+        const done = trial?.request({request_id: requestId, revision: job.payload.revision, attempt: ++job.attempt,
+            action: job.action, operation: job.payload.operation, left_context: job.payload.left_context ?? null,
+            clicks: job.payload.input_events?.length ?? null});
         const started = performance.now();
         let response;
         try {
             ({response} = await connection.predict({...job.payload, request_id: requestId}));
-        } catch {
+        } catch (error) {
+            done?.('failed', performance.now() - started, error.message);
             retryConnection(connection);
             return;
         }
         const elapsed = performance.now() - started;
-        if (connection !== client || pending.get(lane) !== job) return;
+        if (connection !== client || pending.get(lane) !== job) {
+            done?.('superseded', elapsed, response.status);
+            return;
+        }
         let events;
         try {
             if (response.status !== 'ok') {
@@ -96,6 +103,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             }
             events = job.events(response.data);
         } catch (error) {
+            done?.(response.status === 'replaced' ? 'superseded' : 'failed', elapsed, error.message);
             errors.set(lane, 'Prediction failed (' + model + '): ' + error.message);
             // Retry temporary server failures after backoff. A newer click supersedes this job.
             if (['timeout', 'overloaded', 'unavailable'].includes(response.status)) {
@@ -106,6 +114,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             onStatus(errors.get(lane));
             return;
         }
+        done?.('accepted', elapsed);
         pending.delete(lane);
         if (isWordRequest) {
             recordLatency(elapsed);
@@ -133,7 +142,8 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
     }
 
     function queue(payload, events, respond) {
-        const job = {payload: {...payload, session_id: sessionId, revision, model}, events, respond};
+        const job = {payload: {...payload, session_id: sessionId, revision, model}, events, respond,
+            action: trial?.actions.length, attempt: 0};
         pending.set(payload.lane, job);
         if (connected) send(client, job);
     }
