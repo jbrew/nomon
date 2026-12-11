@@ -121,9 +121,9 @@ const roles = mono ? null : bluegreen[base.name];
 // The Bloom themes draw each clock as a dot travelling a track, with the letter inside; ?clock=hands
 // draws hand clocks instead.
 const dot = base !== classic && !['hand', 'hands'].includes(params.get('clock'));
-// One word per key, its clock the same size as the letter's and under it (Nick's sketch, 28 Oct).
-// ?words=3 brings back the earlier three smaller word clocks per key.
-const one_word = base !== classic && params.get('words') !== '3';
+// Keep the default single-word layout unless a supported multi-word count is requested.
+const wordCount = params.get('words');
+export const wordsPerLetter = wordCount === '2' || wordCount === '3' ? Number(wordCount) : 1;
 
 /**
  * A Bloom theme's look: its colours with the blue and green roles, and high contrast on top when asked.
@@ -140,7 +140,9 @@ function look(name, high) {
 
 // The Bloom choices made in Settings come back from the page URL: ?contrast=high and ?hand=<size name>.
 const high_contrast = params.get('contrast') === 'high';
-export const theme = base === classic ? base : {...look(base.name, high_contrast), dot, one_word, contrast: high_contrast,
+export const theme = base === classic
+    ? {...classic, beside: wordsPerLetter > 1, letter_below: wordsPerLetter > 1}
+    : {...look(base.name, high_contrast), dot, one_word: wordsPerLetter === 1, contrast: high_contrast,
     hand_scale: (hand_sizes.find(size => size.name === params.get('hand')) || {scale: 1}).scale};
 
 /**

@@ -285,6 +285,39 @@ async function checkSimulatedRetries(browser) {
  console.log('Simulated retry, recovery, per-word reset, ranked fallback and literal fallback passed');
 }
 
+async function checkWordsPerLetter(browser) {
+ const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+ const candidates = ['able', 'about', 'above', 'bake', 'cake'];
+ await mockTextSlinger(page, 'subword', [], () => candidates);
+ await page.route('https://code.jquery.com/**', route => route.fulfill({body:'', contentType:'text/javascript'}));
+ await page.route('https://fonts.googleapis.com/**', route => route.fulfill({body:'', contentType:'text/css'}));
+ const url = `http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1`;
+ for (const [query, count] of [['',1], ['&words=0',1], ['&words=2',2], ['&words=3',3], ['&theme=classic&words=2',2]]) {
+  const reference = candidates[count-1];
+  await page.goto(url + query + '&reference=' + reference);
+  await page.waitForFunction(() => window.quickClickExperiment?.state().ready);
+  const layout = await page.evaluate(async () => {
+   const {keyboard} = await import(document.getElementById('quickclick-module').src);
+   const grid = keyboard.clockgrid;
+   const letter = grid.clocks[grid.get_letter_clock_index(0)];
+   const clocks = Array.from({length: 3}, (_, i) => grid.clocks[grid.get_word_clock_index(0,i)]);
+   return {words: clocks.filter(c => !c.filler).map(c => c.text),
+    right: clocks.filter(c => !c.filler).every(c => c.x_pos > letter.x_pos + letter.radius),
+    y: clocks.filter(c => !c.filler).map(c => c.y_pos)};
+  });
+  assert.deepEqual(layout.words, candidates.slice(0,count));
+  if (count > 1) {
+   assert.equal(layout.right, true);
+   assert.ok(layout.y.every((y,i) => !i || y > layout.y[i-1]));
+  }
+  const report = await simulatePhrase(page);
+  assert.equal(report.words_per_letter, count);
+  assert.equal(report.output, reference);
+  assert.equal(report.summary.presses, 1);
+ }
+ await page.close();
+}
+
 let browser;
 try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
@@ -293,6 +326,7 @@ try {
   await checkKeyboard(browser, mode, true);
  }
  await checkSimulatedRetries(browser);
+ await checkWordsPerLetter(browser);
 }finally{
  if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));
 }

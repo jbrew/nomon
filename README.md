@@ -12,6 +12,8 @@ Open [the OneClick keyboard](http://127.0.0.1:8000/html/oneclick.html). The brow
 
 Each click sends one word request with the current word’s click likelihoods, a 0.5 mixture, up to 200 candidates and zero insertion and deletion probabilities. Exact-length words appear in Finish the word. Longer words appear under the next letter. Committing or undoing refreshes predictions for the resulting text.
 
+Set `?words=2` or `?words=3` to allow that many predictions in each letter box. The default is one, including when the value is invalid. The keyboard displays the top three eligible completions across the grid. In multi-word mode, each displayed completion has its own Enter clock to the right of the letter clock, or below it in narrow boxes. Combine options with `&`, for example `?model=ngram&words=2`. Experiment reports record the setting in `words_per_letter`.
+
 Apache serves the keyboard at `https://quickclick.imagineville.org/`. The browser connects directly to TextSlinger for predictions. In the JSON configuration passed to `textslinger-server` with `--config`, add `"https://quickclick.imagineville.org"` to the top-level `allowed_origins` list, preserve any existing entries, and restart the prediction service. To use the local keyboard against that same service, also add `"http://127.0.0.1:8000"`.
 
 For a different prediction server, set `DEFAULT_SERVER` in [the TextSlinger transport](js/oneclick/textslinger-transport.mjs) to its HTTP(S) origin. The bundled [PredictionClient](js/oneclick/vendor/textslinger/client.mjs) comes from textslinger-server’s `textslinger_server/web/client.js`.
