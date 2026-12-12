@@ -281,6 +281,24 @@ async function checkSimulatedRetries(browser) {
  const literal = await run('an', {retries: 2});
  assert.equal(literal.simulation.words[0].outcome, 'literal-fallback');
  assert.equal(literal.simulation.words[0].undos, 2);
+ empty = false;
+ const shared = await run('an', {noiseSdMs: 65, seed: '7'});
+ assert.equal(shared.simulation.noise_ms, 65);
+ assert.equal(shared.simulation.enter_noise_ms, 65);
+ const precise = await run('an', {noiseSdMs: 65, enterNoiseMs: 0, seed: '7'});
+ assert.equal(precise.simulation.noise_ms, 65);
+ assert.ok(precise.simulation.enter_presses.every(p => p.jitter_ms === 0));
+ const noisy = await run('an cats an', {enterNoiseMs: 1000, seed: '7'});
+ const presses = noisy.simulation.enter_presses;
+ const selections = noisy.actions.filter(action => action.key === 'enter');
+ assert.equal(presses.length, selections.length);
+ assert.ok(presses.some(p => p.selected_id !== p.intended_id));
+ assert.deepEqual(presses.map(p => p.selected_id), selections.map(a => a.clock_id));
+ assert.deepEqual(presses.map(p => p.selected), selections.map(a => a.choice));
+ assert.deepEqual(noisy.simulation.words.map(w => w.committed),
+  presses.filter(p => p.selected !== 'Undo').map(p => p.selected));
+ const replay = await run('an cats an', {enterNoiseMs: 1000, seed: '7'});
+ assert.deepEqual(replay.simulation.enter_presses, presses);
  await page.close();
  console.log('Simulated retry, recovery, per-word reset, ranked fallback and literal fallback passed');
 }

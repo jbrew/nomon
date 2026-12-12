@@ -6,9 +6,9 @@ import {use_click_offset} from '../js/oneclick/engine/keyboard-config.mjs';
 
 // Key the Gaussian timing error by target position and attempt, so other models'
 // earlier completions and retries don't change the timing of later reference words.
-function timingError(seed, wordIndex, attempt, letterIndex, sigmaMs) {
+function timingError(seed, wordIndex, attempt, pressIndex, sigmaMs) {
     let n = 2166136261;
-    for (const c of JSON.stringify([String(seed), wordIndex, attempt, letterIndex])) {
+    for (const c of JSON.stringify([String(seed), wordIndex, attempt, pressIndex])) {
         n = Math.imul(n ^ c.charCodeAt(0), 16777619);
     }
     function uniform() {
@@ -38,9 +38,13 @@ async function pressClock(page, group, id, offset) {
 }
 
 // Requires a fresh experiment page; each Undo clears the current word's observations.
-export async function simulatePhrase(page, {retries = 1, noiseMs = 0, seed = '0'} = {}) {
+export async function simulatePhrase(page, {
+    retries = 1, noiseSdMs = 0, noiseMs = noiseSdMs, enterNoiseMs = noiseSdMs, seed = '0'
+} = {}) {
+    if (!Number.isFinite(noiseSdMs) || noiseSdMs < 0) throw new Error('noise-sd-ms must be a nonnegative number');
     if (!Number.isSafeInteger(retries) || retries < 0) throw new Error('retries must be a nonnegative integer');
     if (!Number.isFinite(noiseMs) || noiseMs < 0) throw new Error('noise-ms must be a nonnegative number');
+    if (!Number.isFinite(enterNoiseMs) || enterNoiseMs < 0) throw new Error('enter-noise-ms must be a nonnegative number');
     await page.waitForFunction(() => window.quickClickExperiment?.state().ready);
     const reference = await page.evaluate(async () => {
         const {keyboard, animationTimer} = await import(document.getElementById('quickclick-module').src);
@@ -54,6 +58,7 @@ export async function simulatePhrase(page, {retries = 1, noiseMs = 0, seed = '0'
     });
     if (await page.locator('#instructions-overlay').isVisible()) await page.keyboard.press('Space');
     const words = [];
+    const enterPresses = [];
     for (const [wordIndex, target] of reference.split(' ').entries()) {
         let undos = 0;
         while (true) {
@@ -83,19 +88,30 @@ export async function simulatePhrase(page, {retries = 1, noiseMs = 0, seed = '0'
             }
             const delay = state.delay_model;
             const offset = use_click_offset && delay.n_samples >= delay.bootstrap_n ? delay.mu : 0;
-            await pressClock(page, 'words', id, offset);
+            // One Enter ends each attempt. A separate seed key pairs the jitter across
+            // conditions even when they need different numbers of letter presses.
+            const jitter = timingError(seed, wordIndex, undos, 'enter', enterNoiseMs);
+            await pressClock(page, 'words', id, offset + jitter);
             const selected = await page.evaluate(() => window.trialDriver.keyboard.engine_snapshot.last_selection?.id);
-            if (selected !== id) throw new Error('Simulated Enter missed its intended clock');
-            if (outcome === 'retry') {
+            if (!state.valid_word_indices.includes(selected) || selected === CLOCK_IDS.command) {
+                throw new Error('Unexpected non-text clock selection');
+            }
+            if (!enterNoiseMs && selected !== id) throw new Error('Simulated Enter missed its intended clock');
+            enterPresses.push({word_index: wordIndex, attempt: undos, jitter_ms: jitter * 1000,
+                intended_id: id, selected_id: selected, intended: state.words.clocks[id].label,
+                selected: state.words.clocks[selected].label});
+            if (selected === CLOCK_IDS.undo) {
                 undos++;
                 continue;
             }
-            words.push({target, undos, outcome, committed: state.words.clocks[id].label});
+            words.push({target, undos, outcome: selected === id ? outcome : 'mistimed-enter',
+                committed: state.words.clocks[selected].label});
             break;
         }
     }
     const report = await page.evaluate(() => window.quickClickExperiment.finish());
-    report.simulation = {max_retries_per_word: retries, noise_ms: noiseMs, seed: String(seed), words};
+    report.simulation = {max_retries_per_word: retries, noise_ms: noiseMs, enter_noise_ms: enterNoiseMs,
+        enter_presses: enterPresses, seed: String(seed), words};
     return report;
 }
 
@@ -104,10 +120,19 @@ async function main() {
         url: {type: 'string', default: 'https://quickclick.imagineville.org/'},
         reference: {type: 'string'}, model: {type: 'string', default: 'subword'},
         retries: {type: 'string', default: '1'}, seed: {type: 'string', default: '0'},
-        'noise-ms': {type: 'string', default: '0'},
+        'noise-sd-ms': {type: 'string', default: '0'},
+        'noise-ms': {type: 'string'},
+        'enter-noise-ms': {type: 'string'},
     }});
     if (!values.reference?.trim() || !['subword', 'ngram', 'legacy'].includes(values.model)) {
         throw new Error('Supply --reference "your phrase" and --model subword, ngram or legacy');
+    }
+    const timing = {};
+    for (const [flag, option] of [['noise-sd-ms', 'noiseSdMs'], ['noise-ms', 'noiseMs'], ['enter-noise-ms', 'enterNoiseMs']]) {
+        if (values[flag] === undefined) continue;
+        const ms = Number(values[flag]);
+        if (!values[flag].trim() || !Number.isFinite(ms) || ms < 0) throw new Error(flag + ' must be a nonnegative number');
+        timing[option] = ms;
     }
     const url = new URL(values.url);
     url.searchParams.delete('api');
@@ -121,8 +146,7 @@ async function main() {
     try {
         const page = await browser.newPage();
         await page.goto(url.href, {waitUntil: 'domcontentloaded'});
-        const report = await simulatePhrase(page, {retries: Number(values.retries), seed: values.seed,
-            noiseMs: Number(values['noise-ms'])});
+        const report = await simulatePhrase(page, {retries: Number(values.retries), seed: values.seed, ...timing});
         console.log(JSON.stringify(report));
     } finally {
         await browser.close();
