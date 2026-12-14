@@ -84,7 +84,7 @@ export class Settings {
         this.panel = make('div', 'ts-panel');
         const head = make('div', 'ts-head');
         head.append(make('span', 'ts-title', 'Settings'),
-            make('span', 'ts-help', 'Press Space as a hand reaches its line to change that setting. Enter selects Done.'));
+            make('span', 'ts-help', this.keyboard.single ? 'Choose Settings to change an option or Done to keep changes.' : 'Press Space as a hand reaches its line to change that setting. Enter selects Done.'));
         const grid = make('div', 'ts-grid');
         this.panel.append(head, grid);
         this.options = [];
@@ -114,7 +114,7 @@ export class Settings {
 
         this.leave = make('div', 'ts-leave');
         const top = make('div', 'ts-leave-head');
-        top.append(make('span', 'ts-title', 'Leave settings'), make('span', 'ts-badge', '⏎ Enter'));
+        top.append(make('span', 'ts-title', 'Leave settings'), make('span', 'ts-badge', this.keyboard.single ? 'Space' : '⏎ Enter'));
         const done = make('div', 'ts-done');
         this.done_surface = new Surface(make('canvas'));
         this.done_clock = new Clock(this.done_surface, this.done_surface, 0, 0, 10, '', true);
@@ -236,9 +236,8 @@ export class Settings {
      */
     on_press() {
         this.keyboard.play_audio(false);
-        const t = performance.now() / 1000, model = this.keyboard.engine_snapshot?.delay_model;
+        const t = this.note_press(), model = this.keyboard.engine_snapshot?.delay_model;
         const delay = model && model.n_samples >= 3 ? model.mu : DEFAULT_DELAY;
-        this.last_press = t;
         let chosen = null, distance = Infinity;
         this.options.forEach((option, i) => {
             const f = this.frac(i, t), late = (f < 0.5 ? f : f - 1) * this.period;
@@ -252,6 +251,11 @@ export class Settings {
         const card = chosen.entry.card;
         card.classList.add('ts-hit');
         setTimeout(() => card.classList.remove('ts-hit'), 400);
+    }
+
+    note_press() {
+        this.last_press = performance.now() / 1000;
+        return this.last_press;
     }
 
     // Enter: Done, keeping the changes.

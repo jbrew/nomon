@@ -244,12 +244,39 @@ html.theme-contrast.theme-bloom .output_text span[style*="grey"] { color: #6E6E7
 html.theme-contrast.theme-bloom-dark .output_text span[style*="grey"] { color: #AEAEB2 !important; }
 /* The sign that a press registered: the screen's edge, in the colour of the clocks that switch picks. */
 .press-sign { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 10px var(--sign); }
+
+#switch-bar {
+    display: flex; align-items: center; justify-content: center; gap: clamp(6px, 2vw, 32px);
+    font: 500 clamp(13px, 1.2vw, 18px) system-ui, sans-serif; color: var(--label, #18212e);
+    padding: 4px 8px; box-sizing: border-box;
+}
+#switch-bar .choice {
+    display: flex; align-items: center; gap: 12px; padding: 6px 16px;
+    background: var(--card, white); border: 3px solid transparent; border-radius: 16px;
+    font-size: 1.35em; font-weight: 650;
+}
+#switch-bar [data-group=letters] { --ink: var(--blue, #0758ce); }
+#switch-bar [data-group=words] { --ink: var(--green, #087741); }
+#switch-bar .chosen { border-color: var(--ink); }
+#switch-bar .muted { opacity: .46; }
+#switch-bar svg { width: clamp(50px, 9vh, 94px); color: var(--ink); }
+#switch-bar .hand { transform-origin: center; }
+#switch-bar .guide { width: 21em; line-height: 1.4; }
+#switch-bar strong { display: block; font-size: 1.15em; }
+#switch-bar small { font-size: .92em; }
+#switch-bar a, #single-link { color: var(--blue, #0758ce); }
+@media(max-width: 800px) {
+    #switch-bar { flex-wrap: wrap; }
+    #switch-bar .choice { padding: 2px 6px; gap: 5px; }
+    #switch-bar .guide { width: auto; text-align: center; }
+}
 </style>
 
 <div id="instructions-overlay">
     <div id="instructions-box">
         <h2>Welcome to Nomon QuickClick! </h2>
         <p>In this version, you only need to press the <strong>Space bar</strong> once to select a letter: press it when the clock is aligned at noon for the letter you want. As you select letters, a list of predicted words will appear in the box at the bottom-right of your screen. Once you see your desired word, press the <strong>Enter</strong> key when the clock is aligned at noon for that word to select it. </p>
+        <p><a id="single-link" href="?switch=single">Try single-switch mode</a></p>
         <div class="dismiss-hint">
           Press <strong>Space bar</strong> to start typing, or press <strong>Enter</strong> to watch a demo first.
         </div>
@@ -275,6 +302,13 @@ html.theme-contrast.theme-bloom-dark .output_text span[style*="grey"] { color: #
 
 <script>
     (function() {
+        const singleUrl = new URL(location.href);
+        singleUrl.searchParams.set('switch', 'single');
+        document.getElementById('single-link').href = singleUrl;
+        if (new URLSearchParams(location.search).get('switch') === 'single') {
+            document.getElementById('instructions-overlay').style.display = 'none';
+            return;
+        }
         function handleOverlayKey(e) {
             var overlay = document.getElementById('instructions-overlay');
             if (!overlay || overlay.style.display === 'none') return;

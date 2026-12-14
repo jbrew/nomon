@@ -90,7 +90,8 @@ export class KeyboardCanvas{
         this.window_height = window.innerHeight;
 
         this.topbar_height = document.getElementById('top_bar_top').getBoundingClientRect().height +
-            document.getElementById('top_bar_bottom').getBoundingClientRect().height + 10;
+            document.getElementById('top_bar_bottom').getBoundingClientRect().height +
+            (document.getElementById('switch-bar')?.offsetHeight || 0) + 10;
 
         this.canvas.style.position = "absolute";
         this.canvas.style.top = this.topbar_height.toString().concat("px");
@@ -142,7 +143,8 @@ export class OutputCanvas{
         this.window_height = window.innerHeight;
 
         this.topbar_height = document.getElementById('top_bar_top').getBoundingClientRect().height +
-            document.getElementById('top_bar_bottom').getBoundingClientRect().height;
+            document.getElementById('top_bar_bottom').getBoundingClientRect().height +
+            (document.getElementById('switch-bar')?.offsetHeight || 0);
 
         this.resolution_factor = 2;
         this.screen_fill_factor = 0.98;
@@ -1630,7 +1632,8 @@ export class WordGrid{
                 ctx.font = "600 " + s + "px " + family;
                 return w + s * 1.5 + ctx.measureText(label).width + s * 1.3;
             };
-            if (line_width(size) > c.width - 2 * c.pad) label = "\u23CE Enter selects green clocks";
+            if (document.getElementById('switch-bar')) label = 'Words + Space';
+            else if (line_width(size) > c.width - 2 * c.pad) label = "\u23CE Enter selects green clocks";
             size *= Math.min(1, (c.width - 2 * c.pad) / line_width(size));
             ctx.font = "500 " + size + "px " + family;
             ctx.fillStyle = theme.text_secondary;

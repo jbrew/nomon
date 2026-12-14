@@ -4,6 +4,7 @@ import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
 import {theme} from './theme.js';
+import {SingleSwitch} from './single-switch.mjs';
 import {Settings} from './settings.js';
 import {executePredictionEffects} from './prediction-transport.mjs';
 
@@ -56,6 +57,8 @@ export class Keyboard{
         this.prev_data = prev_data;
 
 
+        const params = new URLSearchParams(location.search);
+        this.single = params.get('switch') === 'single' ? new SingleSwitch(this, params) : null;
         this.keygrid_canvas = new widgets.KeyboardCanvas("key_grid", 1);
         this.clockface_canvas = new widgets.KeyboardCanvas("clock_face", 2);
         this.clockhand_canvas = new widgets.KeyboardCanvas("clock_hand", 3);
@@ -67,6 +70,12 @@ export class Keyboard{
         this.run_on_focus = false;
 
         window.addEventListener('keydown', function (e) {
+           if (this.single) {
+               if (e.key !== " ") return;
+               e.preventDefault();
+               if (!e.repeat && e.key === " ") this.single.press();
+               return;
+           }
            e.preventDefault();
            if (this.press_sign && (e.key === " " || e.key === "Enter")) this.press_sign.show(e.key === "Enter");
            // While Settings is open, it takes the switch presses.
@@ -113,7 +122,7 @@ export class Keyboard{
         this.now = now;
         this.transport = transport;
         // In the Bloom themes, a rest offers Settings in Finish the word (see settings_rest_s).
-        this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
+        this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordShortcut: !!this.single,
             wordsPerLetter: theme.one_word ? 1 : kconfig.n_pred,
             commands: theme.finish_card ? [{idle: true, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = this.now();
@@ -174,7 +183,9 @@ export class Keyboard{
                 this.textbox.draw_text(snapshot.typed);
                 this.settings.show();
             }
-            if (event.type === "frame") this.render_clock_hands(event.group);
+            if (event.type === "frame" && (!this.single || this.activeGroup === event.group)) {
+                this.render_clock_hands(event.group);
+            }
         }
         this.transport(effects, response => this.send_engine_event({...response, time: this.now()}));
         return snapshot;
@@ -293,6 +304,7 @@ export class Keyboard{
         // }
 
         this.info_button = document.getElementById("help_button");
+        if (this.single) this.info_button.style.display = "none";
         this.info_button.onclick = function () {
             if (!this.in_tutorial) {
                 if (this.in_info_screen) {
@@ -359,7 +371,7 @@ export class Keyboard{
         this.wordgrid = new widgets.WordGrid(this.clockface_canvas_word, this.clockhand_canvas_word, this.output_canvas, 1);
         this.eowgrid = new widgets.EowGrid(this.clockface_canvas_word, this.clockhand_canvas_word,
             this.output_canvas, kconfig.n_best + 1);
-        this.gaussian_plot = new widgets.GaussianPlot(this.clockface_canvas, this.clockgrid);
+        if (!this.single) this.gaussian_plot = new widgets.GaussianPlot(this.clockface_canvas, this.clockgrid);
         this.valid_word_indices = [];
         this.words_by_letter = {};
 
@@ -908,9 +920,18 @@ export class Keyboard{
      */
     animate(){
         if (this.full_init) {
+            if (this.single) {
+                this.activeGroup = this.single.frame(this.now());
+                // Inline words share the letter canvas. Remove inactive hands
+                // without hiding the labels or disturbing either clock phase.
+                this.clockhand_canvas.clear();
+                const {ctx, canvas} = this.clockhand_canvas_word;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
             this.send_engine_event({type: "frame", group: "letters", time: this.now()});
             this.send_engine_event({type: "frame", group: "words", time: this.now()});
-            if (this.settings && !this.settings.open && !this.in_info_screen && !this.idle_offered &&
+            if (this.activeGroup === 'letters') this.single.drawShortcut();
+            if (this.settings && !this.single?.group && !this.settings.open && !this.in_info_screen && !this.idle_offered &&
                 this.now() - this.last_press_time >= settings_rest_s) {
                 this.idle_offered = true;
                 this.send_engine_event({type: "idle"});
@@ -971,7 +992,7 @@ export class Keyboard{
         }
 
         // Sized from the EOW cell bounds, so this must follow clockgrid.generate_layout.
-        this.gaussian_plot.calculate_size();
+        this.gaussian_plot?.calculate_size();
         this.refresh_gaussian_plot();
 
         if (this.in_info_screen){

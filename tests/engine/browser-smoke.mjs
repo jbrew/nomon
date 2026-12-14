@@ -21,9 +21,11 @@ try{
  const page=await browser.newPage({viewport:{width:1400,height:1000}});
  page.setDefaultTimeout(10000);
  const errors=[],requests=[];
+ let predictionGate;
  page.on('pageerror',error=>errors.push(error.message));
  await page.route('https://code.jquery.com/**',route=>route.fulfill({body:'',contentType:'text/javascript'}));
- await page.route('https://api.imagineville.org/**',route=>{
+ await page.route('https://api.imagineville.org/**',async route=>{
+  await predictionGate;
   const input=route.request().postDataJSON();requests.push(input);
   const n=input.distribs.length;
   return route.fulfill({json:{prefix:[{text:'cats',logprob:-0.1},{text:'dog',logprob:-0.2},{text:'apple',logprob:-0.3}],
@@ -93,7 +95,105 @@ try{
  });
  assert.deepEqual(rendered.phases,rendered.expected);
  for(const clock of rendered.clocks){assert.equal(clock.angle,clock.expected);assert.ok(!clock.filler);}
+ // Use the same engine and fixed responses with only the Space key.
+ await page.route('https://fonts.googleapis.com/**',route=>route.fulfill({body:'',contentType:'text/css'}));
+ await page.setViewportSize({width:1280,height:800});
+ await page.goto(`${origin}/html/oneclick.html?switch=single`);
+ await page.evaluate(async()=>{
+  const module=await import('/js/oneclick/browser.mjs');
+  window.testKeyboard=module.keyboard;clearInterval(module.animationTimer);
+  testKeyboard.audio_checkbox.checked=false;
+ });
+ await page.waitForFunction(()=>testKeyboard.full_init && testKeyboard.engine_snapshot.word_response_complete);
+ async function choose(group){
+  await page.evaluate(group=>{
+   const k=testKeyboard;
+   const now=Math.max(k.engine_snapshot.words.latest_time,k.engine_snapshot.letters.latest_time)+0.04;
+   k.now=()=>now;k.animate();
+   k.single.start=now-k.single.period*(group==='letters'?0.25:0.75);
+   k.single.frame(now);
+  },group);
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space'); // repeated keydown must not activate the target
+  await page.keyboard.up('Space');
+  assert.equal(await page.evaluate(()=>testKeyboard.single.group),group);
+ }
+ await choose('letters');
+ assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.observations.length),0);
+ async function aimLetter(target){
+  await page.evaluate(target=>{
+   const k=testKeyboard, l=k.engine_snapshot.letters, n=l.num_divs_time;
+   const phase=target==='words'?l.shortcut.phase:l.phases[target];
+   const ticks=Math.round((n/2-phase+n)%n);
+   let now=l.latest_time;
+   k.now=()=>now;
+   for(let i=0;i<ticks;i++){now+=l.period/n;k.animate();}
+  },target);
+ }
+ await aimLetter(0);
+ await page.keyboard.press('Space');
+ await page.waitForFunction(()=>testKeyboard.engine_snapshot.word_response_complete && testKeyboard.engine_snapshot.observations.length===1);
+ assert.equal(await page.evaluate(()=>testKeyboard.single.group),'letters');
+ const firstDeadline=await page.evaluate(()=>testKeyboard.single.deadline);
+ let release;
+ predictionGate=new Promise(resolve=>{release=resolve;});
+ await aimLetter(1);
+ await page.keyboard.press('Space');
+ assert.equal(await page.evaluate(()=>testKeyboard.single.group),'letters');
+ assert.ok(await page.evaluate(()=>testKeyboard.single.deadline)>firstDeadline);
+ await aimLetter('words');
+ await page.keyboard.press('Space');
+ await page.keyboard.press('Space');
+ assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.observations.length),2);
+ assert.equal(await page.evaluate(()=>testKeyboard.single.group),'words');
+ // A response slower than the normal selection window still leaves three turns.
+ await page.evaluate(()=>{
+  const k=testKeyboard, later=k.now()+15;
+  k.now=()=>later;k.animate();
+ });
+ assert.equal(await page.evaluate(()=>testKeyboard.single.group),'words');
+ release();
+ await page.waitForFunction(()=>testKeyboard.engine_snapshot.word_response_complete && testKeyboard.engine_snapshot.observations.length===2);
+ assert.ok(await page.evaluate(()=>{
+  const k=testKeyboard;k.animate();
+  return k.single.deadline-k.now() >= 3*k.engine_snapshot.words.period-1e-6;
+ }));
+ await aimAt(81);await page.keyboard.press('Space');
+ await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='aa ' && testKeyboard.engine_snapshot.word_response_complete);
+ assert.equal(await page.evaluate(()=>testKeyboard.single.group),null);
+ await choose('letters');
+ await page.evaluate(()=>{
+  const k=testKeyboard, end=k.single.deadline;
+  k.now=()=>end+0.01;k.animate();
+ });
+ assert.equal(await page.evaluate(()=>testKeyboard.single.group),null);
+ assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.typed),'aa ');
+ await choose('words');
+ await aimAt(85);await page.keyboard.press('Space');
+ await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='' && testKeyboard.engine_snapshot.word_response_complete);
+ await page.evaluate(()=>testKeyboard.animate());
+ await page.evaluate(()=>{
+  const k=testKeyboard;
+  k.last_press_time=k.now()-11;k.animate();
+ });
+ await choose('words');
+ await aimAt(86);await page.keyboard.press('Space');
+ await page.waitForFunction(()=>testKeyboard.settings.open && testKeyboard.engine_snapshot.word_response_complete);
+ // Choosing Done just before the Settings idle limit counts as activity.
+ const beforeDone=await page.evaluate(()=>{
+  testKeyboard.settings.last_press-=19;
+  return performance.now()/1000;
+ });
+ await choose('words');
+ assert.ok(await page.evaluate(()=>testKeyboard.settings.last_press)>=beforeDone);
+ await page.keyboard.press('Space');
+ assert.equal(await page.evaluate(()=>testKeyboard.settings.open),false);
+ console.log('Single switch passed: sticky letters, Words shortcut, Settings, delayed response, group choice, repeat, letter, word, timeout and Undo.');
  if(process.env.QUICKCLICK_SCREENSHOT)await page.screenshot({path:process.env.QUICKCLICK_SCREENSHOT});
+ await page.locator('#switch-bar a').focus();
+ await page.keyboard.press('Enter');
+ await page.waitForURL(url=>!url.searchParams.has('switch'),{timeout:3000});
+ await page.locator('#instructions-overlay').waitFor({state:'visible'});
  assert.deepEqual(errors,[]);
  console.log(`Browser smoke passed: ${requests.length} prediction requests; Space, BEST commit, both Undo modes, speed, resize and rendered clock angles.`);
 }finally{

@@ -45,7 +45,7 @@ function phaseAngle(group, id) {
 
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
-    useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, commands = []} = {}) {
+    wordShortcut = false, useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, commands = []} = {}) {
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
     // How many completions one letter's key may show; the clock IDs keep n_pred slots per letter either way.
     if (!Number.isInteger(wordsPerLetter) || wordsPerLetter < 1 || wordsPerLetter > keys.n_pred) throw new RangeError('Invalid wordsPerLetter');
@@ -104,6 +104,20 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
         }
         valid.forEach((id, i) => {words.phases[id] = Math.floor(i * words.num_divs_time / valid.length);});
     }
+    // Reserve a gap on each side of the Words shortcut. Keep the existing
+    // circular order and use fractional phases even at fast rotation speeds.
+    // The shortcut itself keeps moving through prediction responses.
+    function reserveShortcut() {
+        const n = letters.num_divs_time;
+        const gap = Math.min(0.36 / letters.period, 0.14);
+        const phase = letters.shortcut?.phase ?? 0;
+        letters.shortcut = {phase, tolerance: gap * letters.period / 2};
+        const order = alphabet.map((_, id) => id).sort((a, b) => letters.phases[a] - letters.phases[b]);
+        order.forEach((id, rank) => {
+            const fraction = gap + rank * (1 - 2 * gap) / (order.length - 1);
+            letters.phases[id] = (phase + n * fraction) % n;
+        });
+    }
     function rephaseLetters() {
         let prior = null;
         const last = observations[observations.length - 1];
@@ -120,6 +134,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
         const sorted = alphabet.map((_, i) => i).sort((a,b) => scores[b] - scores[a]);
         const spaced = new SpacedArray(letters.num_divs_time).arr;
         sorted.forEach((id, rank) => {letters.phases[id] = spaced[rank % letters.num_divs_time];});
+        if (wordShortcut) reserveShortcut();
         if (prior && scores[sorted[0]] - scores[sorted[1]] > config.max_init_diff) {
             scores[sorted[0]] = scores[sorted[1]] + config.max_init_diff;
         }
@@ -178,6 +193,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                 if (!ready) break;
                 const group = event.group === 'letters' ? letters : words;
                 group.latest_time = event.time;
+                if (group.shortcut) group.shortcut.phase = (group.shortcut.phase + 1) % group.num_divs_time;
                 group.phases = group.phases.map(phase => (phase + 1) % group.num_divs_time);
                 break;
             }
@@ -214,7 +230,10 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                 if (!Number.isInteger(event.index) || !config.period_li[event.index]) throw new RangeError('Invalid speed index');
                 rotateIndex = event.index;
                 // Preserve the existing UI: changing speed only changes letter clocks.
-                if (ready) letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
+                if (ready) {
+                    letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
+                    if (wordShortcut) reserveShortcut();
+                }
                 break;
             case 'word-clock-reflow': if (ready) placeWords(); break;
             // The host saw a rest: an idle command is offered until the next press.

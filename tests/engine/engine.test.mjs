@@ -112,11 +112,29 @@ test('reference source hashes match the pre-extraction manifest',()=>{
   assert.equal(hash,manifest.sha256[`js/oneclick/${name}`],name);
  }
 });
-function readyEngine() {
- const engine=createOneClickEngine();
+function readyEngine(options) {
+ const engine=createOneClickEngine(options);
  for(const step of traces[0].steps.slice(0,29))for(const event of step.events)engine.dispatch(event);
  assert.ok(engine.getSnapshot().ready);return engine;
 }
+test('Words shortcut stays separated from every letter across speeds and prediction updates',()=>{
+ const engine=readyEngine({wordShortcut:true});
+ function check({letters:{shortcut,period,phases,num_divs_time:n}}){
+  assert.equal(new Set(phases).size,27);
+  for(const phase of phases){
+   const delta=Math.abs(phase-shortcut.phase);
+   assert.ok(Math.min(delta,n-delta)*period/n >= 2*shortcut.tolerance-1e-9);
+  }
+ }
+ for(let index=0;index<=20;index++){
+  check(engine.dispatch({type:'speed-change',index}).snapshot);
+  const frame=engine.dispatch({type:'frame',group:'letters',time:3+index}).snapshot;
+  check(frame);
+  const updated=engine.dispatch({type:'prediction-response',time:3+index,data:{prefix:[],best:[]}}).snapshot;
+  assert.deepEqual(updated.letters.shortcut,frame.letters.shortcut);
+  check(updated);
+ }
+});
 test('snapshots, response inputs and effects cannot mutate engine state',()=>{
  const engine=readyEngine();
  const data={prefix:[{text:'hello',logprob:-0.1}],best:[]};
