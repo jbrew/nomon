@@ -217,6 +217,33 @@ test('top5 keeps the literal clock even for a matching or missing prediction', (
  assert.deepEqual(one.valid_word_indices,[0,CLOCK_IDS.literal,CLOCK_IDS.undo]);
  assert.equal(pressWithOffset(engine,CLOCK_IDS.literal,0).typed,text+' ');
 });
+test('top6 offers three next words, then six ranked choices until commit or Undo', () => {
+ const engine = offsetEngine({top6:true, wordsPerLetter:1});
+ const options = texts => texts.map((text,i) => ({text, logprob:-i}));
+ const reply = data => engine.dispatch({type:'prediction-response', time:engine.getSnapshot().words.latest_time, data}).snapshot;
+ const labels = state => state.valid_word_indices.map(id => state.words.clocks[id].label);
+ const start = () => {
+  const s = reply({prefix:options(['the','they','there','i','and'])});
+  assert.deepEqual(labels(s), ['the','they','there','Undo']);
+  assert.equal(s.literal_word,null);
+ };
+ start();
+ engine.dispatch({type:'space',time:0});
+ const completions = ['the','they','there','then','this','thanks','more'];
+ const s = reply({prefix:options(completions)});
+ assert.deepEqual(labels(s), [...completions.slice(0,6),s.literal_word.text,'Undo']);
+ assert.deepEqual(labels(engine.dispatch({type:'word-clock-reflow'}).snapshot),labels(s));
+ assert.equal(pressWithOffset(engine,CLOCK_IDS.undo,0).observations.length,0);
+ start();
+ for (let i=0; i<2; i++) engine.dispatch({type:'space',time:engine.getSnapshot().words.latest_time});
+ const whole = ['in','to','as','on','at','it','of'];
+ const full = reply({best:options(whole)});
+ assert.deepEqual(labels(full), [...whole.slice(0,6),full.literal_word.text,'Undo']);
+ assert.deepEqual(full.best_words.map(w => w.clock_id), [0,1,2,3,4,5]);
+ assert.equal(pressWithOffset(engine,5,0).typed,'it ');
+ start();
+ assert.throws(()=>createOneClickEngine({top5:true,top6:true}),/top5 and top6/);
+});
 test('a command word offers its clock, and choosing it types nothing',()=>{
  const engine=offsetEngine({commands:[{word:'set',label:'Settings'}]});
  for(let i=0;i<3;i++)engine.dispatch({type:'space',time:engine.getSnapshot().letters.latest_time+0.01*(i+1)});
@@ -252,8 +279,25 @@ test('an idle command is offered after a rest, until the next press',()=>{
  assert.ok(!engine.getSnapshot().valid_word_indices.includes(CLOCK_IDS.command));
  engine.dispatch({type:'idle'});
  assert.ok(engine.getSnapshot().valid_word_indices.includes(CLOCK_IDS.command));
- engine.dispatch({type:'space',time:engine.getSnapshot().letters.latest_time+0.01});
+ const pending=engine.dispatch({type:'space',time:engine.getSnapshot().letters.latest_time+0.01}).snapshot;
+ assert.ok(!pending.valid_word_indices.includes(CLOCK_IDS.command));
  engine.dispatch({type:'prediction-response',time:latest(),data:{prefix:[{text:'hello',logprob:0}],best:[]}});
  assert.ok(!engine.getSnapshot().valid_word_indices.includes(CLOCK_IDS.command));
  assert.throws(()=>createOneClickEngine({commands:[{label:'Settings'}]}),/commands/);
+});
+test('an idle Settings clock can preserve a partial word and restore the original clock spacing',()=>{
+ const engine=offsetEngine({commands:[{idle:true,preserveInput:true,label:'Settings',name:'settings'}]});
+ engine.dispatch({type:'space',time:0});
+ loadOffsetWord(engine);
+ const before=engine.getSnapshot();
+ const idle=engine.dispatch({type:'idle'}).snapshot;
+ assert.deepEqual(idle.valid_word_indices,[...before.valid_word_indices,CLOCK_IDS.command]);
+ const after=pressWithOffset(engine,CLOCK_IDS.command,0);
+ assert.equal(after.last_selection.command,'settings');
+ assert.deepEqual(after.observations,before.observations);
+ assert.deepEqual(after.words_by_letter,before.words_by_letter);
+ assert.deepEqual(after.literal_word,before.literal_word);
+ assert.equal(after.word_response_complete,true);
+ assert.deepEqual(after.valid_word_indices,before.valid_word_indices);
+ for(const id of before.valid_word_indices)assert.equal(after.words.phases[id],before.words.phases[id]);
 });

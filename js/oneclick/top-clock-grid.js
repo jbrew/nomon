@@ -1,11 +1,11 @@
 import {CLOCK_IDS} from './engine/index.mjs';
 import {key_chars, n_pred} from './kconfig.js';
-import {theme, top5} from './theme.js';
+import {theme, rankedLayout} from './theme.js';
 import {Clock, draw_card, getFontFamily} from './widgets.js';
 
 function predictionRows(state, narrow) {
     const literal = state.literal_word ? [{title: 'As typed', ids: [CLOCK_IDS.literal]}] : [];
-    if (top5) {
+    if (rankedLayout) {
         const ids = state.valid_word_indices.filter(id => id < CLOCK_IDS.literal);
         const predictions = slots => ({title: 'Predictions', ids: slots});
         const count = ids.length + literal.length;
@@ -123,9 +123,10 @@ export class TopClockGrid {
         const {x, width, height} = this.actionCard;
         const radius = Math.min(width * 0.086, height * 0.14);
         for (const [i, id] of [CLOCK_IDS.undo, CLOCK_IDS.command].entries()) {
+            const item = state.words.clocks[id];
+            if (!item?.active) continue;
             const y = height * 0.52 * i;
             draw_card(face.ctx, x, y, width, height * 0.48);
-            const item = state.words.clocks[id];
             const clock = new Clock(face, hand, x + radius * 1.75, y + height * 0.24, radius, item.label, true);
             clock.text_scale = 0.94;
             clock.text_gap = 1.65;

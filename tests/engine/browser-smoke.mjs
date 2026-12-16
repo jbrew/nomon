@@ -300,8 +300,18 @@ async function checkSimulatedRetries(browser) {
   presses.filter(p => p.selected !== 'Undo').map(p => p.selected));
  const replay = await run('an cats an', {enterNoiseMs: 1000, seed: '7'});
  assert.deepEqual(replay.simulation.enter_presses, presses);
- // With cats, Undo and Settings active, this first Enter lands on Settings.
+ // Simulate a rest before the trial. With cats, Undo and Settings active, the first Enter lands on Settings.
  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&layout=top&reference=cats`);
+ await page.waitForFunction(() => window.quickClickExperiment?.state().ready);
+ await page.keyboard.press('Space');
+ await page.evaluate(async () => {
+  const {keyboard, animationTimer} = await import(document.getElementById('quickclick-module').src);
+  clearInterval(animationTimer);
+  keyboard.note_press();
+  const time = keyboard.last_press_time + 10;
+  keyboard.now = () => time;
+  keyboard.animate();
+ });
  const top = await simulatePhrase(page, {enterNoiseMs: 3000, seed: '298'});
  assert.equal(top.layout, 'top');
  assert.equal(top.simulation.enter_presses[0].selected, 'Settings');
@@ -347,12 +357,13 @@ async function checkWordsPerLetter(browser) {
 
 async function checkTopLayout(browser, layoutName) {
  const top5 = layoutName === 'top5';
- const screenshot = top5 ? process.env.QUICKCLICK_TOP5_SCREENSHOT : process.env.QUICKCLICK_TOP_SCREENSHOT;
+ const ranked = top5 || layoutName === 'top6';
+ const screenshot = process.env[`QUICKCLICK_${layoutName.toUpperCase()}_SCREENSHOT`];
  const page = await browser.newPage({viewport:{width:1440,height:900}});
  page.setDefaultTimeout(10000);
  const errors = [];
  page.on('pageerror',error => errors.push(error.message));
- const predictions = ['there', 'i', 'thanks', 'a', 'throughout', 'o'];
+ const predictions = ['there', 'i', 'thanks', 'a', 'throughout', 'this', 'o'];
  await mockTextSlinger(page, 'subword', [], () => predictions);
  await page.route('https://code.jquery.com/**', route => route.fulfill({body:'', contentType:'text/javascript'}));
  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({body:'', contentType:'text/css'}));
@@ -366,12 +377,13 @@ async function checkTopLayout(browser, layoutName) {
  });
  await page.waitForFunction(() => testKeyboard.full_init);
  await page.keyboard.press('Space');
- async function checkClocks(expected) {
+ async function checkClocks(expected, settings = false) {
   const layout = await page.evaluate(() => {
    const {clockgrid, keygrid, engine_snapshot: state, clockface_canvas, clockface_canvas_word} = testKeyboard;
    return {
     rows:keygrid.target_layout.map(row => row.length),
     letters:clockgrid.clocks.map(c => c.text),
+    settingsDrawn:clockgrid.wordClocks.has(86),
     words:state.valid_word_indices.map(id => {
      const clock = clockgrid.get_clock_for_word_logical_index(id);
      const positioned = id < 85 ? clock.face_canvas === clockface_canvas && clock.label_pos === 'below'
@@ -383,60 +395,96 @@ async function checkTopLayout(browser, layoutName) {
   });
   assert.deepEqual(layout.rows,[9,9,9]);
   assert.deepEqual(layout.letters,alphabet);
-  assert.equal(layout.words.length,expected);
+  assert.equal(layout.settingsDrawn,settings);
+  assert.equal(layout.words.length,expected + Number(settings));
   assert.ok(layout.words.every(([,inPlace,matched]) => inPlace && matched));
-  assert.deepEqual(layout.words.slice(-2).map(c => c[0]),['Undo','Settings']);
-  if (top5) {
-   const cards = layout.words.slice(0,-2);
-   assert.deepEqual(cards.slice(0,5).map(c => c[0]), predictions.slice(0,5));
+  const actions = settings ? ['Undo','Settings'] : ['Undo'];
+  assert.deepEqual(layout.words.slice(-actions.length).map(c => c[0]),actions);
+  if (ranked) {
+   const cards = layout.words.slice(0,-actions.length);
+   const count = expected === atStart ? atStart - 1 : midWord - 2;
+   assert.deepEqual(cards.slice(0,count).map(c => c[0]), predictions.slice(0,count));
    const rows = new Set(cards.map(c => c[4]));
-   assert.equal(rows.size, page.viewportSize().width < 1050 ? 2 : 1);
+   assert.equal(rows.size, page.viewportSize().width < 1050 && cards.length > 3 ? 2 : 1);
    for (let i=1; i<cards.length; i++) {
     assert.ok(cards[i][4] > cards[i-1][4] || (cards[i][4] === cards[i-1][4] && cards[i][3] > cards[i-1][3]));
    }
   }
  }
- await checkClocks(top5 ? 7 : 5);
+ const atStart = top5 ? 6 : 4;
+ const midWord = top5 ? 7 : 8;
+ async function rest(seconds) {
+  await page.evaluate(seconds => {
+   const time = testKeyboard.last_press_time + seconds;
+   testKeyboard.now = () => time;
+   testKeyboard.animate();
+  },seconds);
+ }
+ await page.evaluate(() => testKeyboard.animate());
+ await checkClocks(atStart);
+ if (screenshot && layoutName === 'top6') await page.screenshot({path:screenshot + '.start.png'});
+ await rest(9.9);
+ await checkClocks(atStart);
+ await rest(10);
+ await checkClocks(atStart,true);
  await page.keyboard.press('Space');
  await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
- await checkClocks(top5 ? 8 : 9);
+ await checkClocks(midWord);
  if (screenshot) {
   await page.evaluate(() => document.getAnimations().forEach(animation => animation.finish()));
   await page.screenshot({path:screenshot});
  }
  await page.setViewportSize({width:900,height:850});
  await page.waitForFunction(() => testKeyboard.keygrid_canvas.window_width === 900);
- await checkClocks(top5 ? 8 : 9);
+ await checkClocks(midWord);
  if (screenshot) {
   await page.screenshot({path:screenshot + '.narrow.png'});
  }
+ await rest(9.9);
+ await checkClocks(midWord);
+ await rest(10);
+ await checkClocks(midWord,true);
  await aimAt(page,86);
  await page.keyboard.press('Enter');
  assert.equal(await page.locator('.ts-panel').isVisible(),true);
  await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(() => testKeyboard.engine_snapshot.observations.length),1);
+ await checkClocks(midWord);
+ await rest(9.9);
+ await checkClocks(midWord);
+ await rest(10);
+ await checkClocks(midWord,true);
  const literal = await page.evaluate(() => testKeyboard.engine_snapshot.literal_word.text);
  assert.equal(await page.evaluate(() => testKeyboard.clockgrid.get_clock_for_word_logical_index(84).text), `“${literal}”`);
  await aimAt(page,84);
  await page.keyboard.press('Enter');
  await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
  assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' ');
- await checkClocks(top5 ? 7 : 5);
+ await checkClocks(atStart);
  await aimAt(page,85);
  await page.keyboard.press('Enter');
  await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
  assert.equal(await page.evaluate(() => testKeyboard.typed),'');
- await aimAt(page,top5 ? 2 : 58);
+ await checkClocks(atStart);
+ await aimAt(page,ranked ? 2 : 58);
  await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(() => testKeyboard.typed),'thanks ');
- if (top5) {
+ if (ranked) {
   // A whole-word fallback can be anywhere in the ranking, here at index 1.
   await page.goto(url + '&experiment=1&reference=z&words=1');
   const report = await simulatePhrase(page, {retries:0});
-  assert.equal(report.layout,'top5');
+  assert.equal(report.layout,layoutName);
   assert.equal(report.words_per_letter,null);
   assert.equal(report.output,'i');
   assert.equal(report.simulation.words[0].outcome,'top-whole-word');
+ }
+ if (layoutName === 'top6') {
+  // The sixth prediction shares its next letter with several other candidates.
+  await page.goto(url + '&experiment=1&reference=this&words=1');
+  const report = await simulatePhrase(page);
+  assert.equal(report.output,'this');
+  assert.equal(report.summary.presses,2);
+  assert.equal(report.simulation.enter_presses[0].selected_id,5);
  }
  assert.deepEqual(errors,[]);
  await page.close();
@@ -445,6 +493,7 @@ async function checkTopLayout(browser, layoutName) {
 let browser;
 try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
+ await checkTopLayout(browser, 'top6');
  await checkTopLayout(browser, 'top5');
  await checkTopLayout(browser, 'top');
  for (const mode of ['subword', 'ngram', 'legacy']) {

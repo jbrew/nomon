@@ -33,9 +33,9 @@ function normalizeWords(options, type) {
     }
     return result.sort((a, b) => b.logprob - a.logprob);
 }
-// Compare the two pools before any per-letter or per-type limits. Rank IDs 0–4
-// are independent of the letter slots, so five words can share a next letter.
-function topFiveWords(data, length) {
+// Rank across both pools before applying the display limit. Clock IDs are ranks,
+// so any number of the displayed completions can share a next letter.
+function rankWords(data, length, limit) {
     const candidates = [
         ...(data.prefix ?? []).filter(w => typeof w?.text === 'string' && w.text.length > length),
         ...(data.best ?? []).filter(w => length && typeof w?.text === 'string' && w.text.length === length)
@@ -48,7 +48,7 @@ function topFiveWords(data, length) {
         seen.add(key);
         result.push({text, logprob: logprob ?? 0, type: text.length === length ? 'best' : 'prefix',
             clock_id: result.length});
-        if (result.length === 5) break;
+        if (result.length === limit) break;
     }
     return result;
 }
@@ -64,21 +64,24 @@ function phaseAngle(group, id) {
 
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
-    useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, commands = []} = {}) {
+    useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false, commands = []} = {}) {
+    if (top5 && top6) throw new TypeError('Choose only one of top5 and top6');
+    const ranked = top5 || top6;
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
     // How many completions one letter's key may show; the clock IDs keep n_pred slots per letter either way.
     if (!Number.isInteger(wordsPerLetter) || wordsPerLetter < 1 || wordsPerLetter > keys.n_pred) throw new RangeError('Invalid wordsPerLetter');
     // Commands: one more word clock that offers the command, either when the letters typed so far can be its
     // word ({word: 'set', label: 'Settings'}), or after the host reports a rest with an 'idle' event, until the
-    // next press ({idle: true, label: 'Settings', name: 'settings'}). Choosing it with Enter types nothing and
-    // clears the letters; the host sees last_selection.command (the word, or the name) and acts on it.
+    // next press ({idle: true, label: 'Settings', name: 'settings'}). An idle command can preserve
+    // pending input when selected. The host acts on last_selection.command.
     if (!Array.isArray(commands) || commands.some(c => typeof c?.label !== 'string' ||
         (typeof c?.word !== 'string' && c?.idle !== true && c?.always !== true))) {
         throw new TypeError('commands must be [{word, label}] or have an idle or always trigger with a label and name');
     }
     commands = commands.map(c => {
         if (c.always === true) return {always: true, label: c.label, name: String(c.name ?? c.label)};
-        if (c.idle === true) return {idle: true, label: c.label, name: String(c.name ?? 'idle')};
+        if (c.idle === true) return {idle: true, preserveInput: c.preserveInput === true,
+            label: c.label, name: String(c.name ?? 'idle')};
         return {word: c.word.toLowerCase(), label: c.label, name: c.word.toLowerCase()};
     });
     let initialized = false, ready = false, responseGate = false, wordComplete = false;
@@ -113,7 +116,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
     function placeWords() {
         layoutRevision++;
         const length = observations.length;
-        if (top5) {
+        if (ranked) {
             bestWords = rankedWords.filter(w => w.type === 'best');
             topWord = rankedWords[0]?.text ?? '';
             valid = rankedWords.map(w => w.clock_id);
@@ -134,6 +137,12 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
             if (removed) undoHint = {text: removed, style: 'bold'};
         }
         valid.forEach((id, i) => {words.phases[id] = Math.floor(i * words.num_divs_time / valid.length);});
+    }
+    function dismissIdle() {
+        if (!idleOffered) return;
+        idleOffered = false;
+        // Remove the clock immediately, even while the next prediction is in flight.
+        if (command?.idle) placeWords();
     }
     function rephaseLetters() {
         let prior = null;
@@ -172,7 +181,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
         if (id === CLOCK_IDS.undo) return 'Undo';
         if (id === CLOCK_IDS.command) return command?.label ?? '';
         if (id === CLOCK_IDS.literal) return literal?.text ?? '';
-        if (top5) return rankedWords[id]?.text ?? '';
+        if (ranked) return rankedWords[id]?.text ?? '';
         if (id >= CLOCK_IDS.best) return bestWords[id - CLOCK_IDS.best]?.text ?? '';
         return wordsByLetter[alphabet[Math.floor(id / keys.n_pred)]]?.[id % keys.n_pred]?.text ?? '';
     }
@@ -203,8 +212,9 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                 if (alphabet.every((_, i) => matrix[i])) responseCompleted(event.time);
                 break;
             case 'prediction-response':
-                if (top5) {
-                    rankedWords = topFiveWords(event.data, observations.length);
+                if (ranked) {
+                    const limit = top5 ? 5 : (observations.length === 0 ? 3 : 6);
+                    rankedWords = rankWords(event.data, observations.length, limit);
                 } else {
                     prefix = normalizeWords(event.data.prefix, 'prefix');
                     best = normalizeWords(event.data.best, 'best');
@@ -220,7 +230,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
             }
             case 'space':
                 if (!ready) break;
-                idleOffered = false;
+                dismissIdle();
                 pressSeq++;
                 observations.push(letters.phases.map(phase => delay.log_likelihood(
                     phase * letters.period / letters.num_divs_time + (event.time - letters.latest_time) - letters.period * config.frac_period)));
@@ -235,10 +245,11 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                     if (Math.abs(value - offset) < distance) {winner = id; location = value; distance = Math.abs(value - offset);}
                 }
                 lastSelection = {id: winner, location};
+                const selectedCommand = command;
+                dismissIdle();
                 if (winner === CLOCK_IDS.command) {
-                    lastSelection.command = command.name;
-                    // Persistent controls may be opened mid-word. Keep its clicks and predictions.
-                    if (command.always) break;
+                    lastSelection.command = selectedCommand.name;
+                    if (selectedCommand.always || selectedCommand.preserveInput) break;
                 } else if (winner === CLOCK_IDS.undo) {
                     if (!observations.length && history.length) {typed = history.pop(); delay.rollback();}
                 } else {
@@ -246,7 +257,6 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                     if (!committed) break;
                     history.push(typed); typed += committed + ' '; delay.update(location);
                 }
-                idleOffered = false;
                 observations = []; requestWords(); break;
             }
             case 'speed-change':

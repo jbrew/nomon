@@ -14,9 +14,20 @@ Each click sends one word request with the current word’s click likelihoods, a
 
 Set `?words=2` or `?words=3` to allow that many predictions in each letter box. The default is one, including when the value is invalid. The keyboard displays the top three eligible completions across the grid. In multi-word mode, each displayed completion has its own Enter clock to the right of the letter clock, or below it in narrow boxes. Combine options with `&`, for example `?model=ngram&words=2`. Experiment reports record the setting in `words_per_letter`.
 
-Open [the top prediction layout](http://127.0.0.1:8000/html/oneclick.html?layout=top) with `?layout=top`. Enter selects a completion, a whole word, or the literal spelling under **As typed** above the three rows of letter clocks. Undo and Settings stay in the lower right. Opening Settings preserves a partial word. This layout allows all three completions to share the same next letter by default. Add `&words=1` or `&words=2` to limit them.
+Open [the top prediction layout](http://127.0.0.1:8000/html/oneclick.html?layout=top) with `?layout=top`. Enter selects a completion, a whole word, or the literal spelling under **As typed** above the three rows of letter clocks. This layout allows all three completions to share the same next letter by default. Add `&words=1` or `&words=2` to limit them.
 
-Open [the five-prediction layout](http://127.0.0.1:8000/html/oneclick.html?layout=top5) with `?layout=top5` to combine completions and whole words in one list. The five highest-scoring distinct words appear in descending order, reading left to right and then across the second row on narrow screens. All five can share the same next letter. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction. This layout ignores `words`. Experiment reports record `layout` as `inline`, `top` or `top5`, with `words_per_letter` set to `null` for `top5`.
+Two layouts rank completions and whole words together. Both use the same 0.5 mixture as the other layouts.
+
+| Layout | Before the first letter | After one or more letters |
+| --- | --- | --- |
+| [`?layout=top5`](http://127.0.0.1:8000/html/oneclick.html?layout=top5) | Up to five next words | Up to five predictions plus the literal spelling |
+| [`?layout=top6`](http://127.0.0.1:8000/html/oneclick.html?layout=top6) | Up to three next words | Up to six predictions plus the literal spelling |
+
+The highest-scoring distinct words appear in descending order, reading left to right and then across the second row on narrow screens. All predictions can share the same next letter. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction. Both layouts ignore `words`. Experiment reports record the layout name and set `words_per_letter` to `null` for `top5` and `top6`.
+
+Including Undo, `top6` and `top` each offer up to four Enter clocks at word start and eight mid-word during continuous typing. The difference is that `top6` can use all six prediction slots for either kind of prediction, while `top` reserves three slots for each kind.
+
+In all three top layouts, **Undo** stays in the lower right. After 10 seconds without a switch press, **Settings** appears below it. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
 
 Apache serves the keyboard at `https://quickclick.imagineville.org/`. The browser connects directly to TextSlinger for predictions. In the JSON configuration passed to `textslinger-server` with `--config`, add `"https://quickclick.imagineville.org"` to the top-level `allowed_origins` list, preserve any existing entries, and restart the prediction service. To use the local keyboard against that same service, also add `"http://127.0.0.1:8000"`.
 
@@ -50,6 +61,40 @@ The driver waits for each word response. It selects the reference word as soon a
 
 The JSON includes the retry limit, each word’s actual Undo count, the selected word and how it was chosen. Every Undo, repeated letter and final selection counts as a press. Use `--noise-sd-ms 80 --seed 7` to apply Gaussian timing noise with an 80 ms standard deviation to both letter and Enter presses, including Undo. The default is 0 ms. Override either clock separately with `--noise-ms` for letters or `--enter-noise-ms` for Enter. For example, `--noise-sd-ms 80 --enter-noise-ms 0` keeps Enter precise. Each retry gets fresh offsets paired across conditions by reference position and attempt.
 
+A mistimed word selection commits the selected word and advances to the next reference word. An actual Undo retries the current reference word from the resulting keyboard state. The report records the intended and selected clock and the sampled jitter for each Enter. Clock frames are advanced synthetically; API latency uses real elapsed time. Use `--url` to point the driver at a local experiment page.
+
+### Houston layout comparison at 160 ms
+
+Run `scripts/run-houston-layouts.py` to compare the deployed `top` and `top5` layouts with the original Houston `inline` trials. The archive includes the baseline and simulator. From a source checkout, prepare the baseline once with `python3 scripts/run-houston-layouts.py --prepare test-results/houston.zip`.
+
+Use Python 3.9+, Node 22+ and Playwright on Linux or macOS. After extracting the archive, run the smoke test from its directory. The runner uses Houston's existing Chromium installation. If Chromium is missing, run `npx playwright install chromium`.
+
+```sh
+conda activate textslinger-server
+npm ci
+python3 scripts/run-houston-layouts.py --smoke
+```
+
+The smoke test uses one phrase on both layouts and saves its files separately in `test-results/houston-layouts-160-r1-smoke/`. After it reports one complete comparison, start the full experiment.
+
+```sh
+nohup python3 scripts/run-houston-layouts.py >> experiment.log 2>&1 < /dev/null &
+tail -f experiment.log
+```
+
+The runner replays 348 COMM2 phrases on each layout, for 696 new trials. Each phrase uses the original seed, TextSlinger subword, Bloom at speed 5, 160 ms Gaussian timing noise on Space and Enter, and one planned Undo retry per word. The two layouts run consecutively for each phrase with alternating order. The archived inline baseline and `top` both use `words=3`. The `top5` layout takes the five highest-scoring predictions together and has no per-letter limit. Both new layouts offer the literal spelling separately. A mistimed Settings selection costs a press to open and one to exit, followed by another selection attempt with fresh jitter.
+
+Restart with the same command after an interruption. Each trial is saved independently. The runner validates saved trials, retries browser failures up to ten total attempts and reports only phrases with both layouts complete. Reports refresh every 24 trials and on exit. To rebuild them while stopped, run `python3 scripts/run-houston-layouts.py --report-only`.
+
+Results are in `test-results/houston-layouts-160-r1/`.
+
+- `summary.csv` pools presses and errors across matched phrases and latency across accepted post-startup word requests for each layout.
+- `differences.csv` gives top minus inline, top5 minus inline and top5 minus top. Rate differences use percentage points. Positive KS and negative error differences indicate improvements.
+- `trials.csv` contains one row per phrase and layout. Join by phrase ID and seed.
+- `raw/` contains the two new browser reports per phrase, including request timings and clock selections.
+
+For the full run, each summary row should have 348 phrases. To collect the results, run `python3 -m zip -c houston-layouts-160-r1.zip test-results/houston-layouts-160-r1`. The historical baseline was collected at a different time, so network and server conditions may affect latency comparisons. The simulator measures selection outcomes, not visual search effort.
+
 ### Comparing the top layout with Houston's inline results
 
 Use Python 3.9+, Node 22+ and Playwright on Linux or macOS. From a checkout, build the compact baseline once with `python3 scripts/run-houston-top.py --prepare test-results/houston.zip`. The Houston top bundle already includes it.
@@ -68,10 +113,7 @@ If Enter opens Settings, the simulator presses Enter to close it and tries the s
 
 Restart with the same command to validate and skip saved trials. The runner retries browser failures up to ten total attempts per trial. Under `test-results/houston-top-r1-w3/`, `raw/` contains each top trial, `trials.csv` pairs individual results and `summary.csv` pools counts and request times by condition. CSV files refresh every 24 trials and on completion. Use `--report-only` while stopped to rebuild them. Deltas are top minus inline, with rates in percentage points. Smoke output goes to `test-results/houston-top-r1-w3-smoke/`.
 
-This replay measures simulated selections, including changes in clock spacing from the persistent Settings clock. It cannot measure visual search time or user preference. Differences in latency may reflect network or server changes between runs.
-
-
-A mistimed word selection commits the selected word and advances to the next reference word. An actual Undo retries the current reference word from the resulting keyboard state. The report records the intended and selected clock and the sampled jitter for each Enter. Clock frames are advanced synthetically; API latency uses real elapsed time. Use `--url` to point the driver at a local experiment page.
+This replay measures simulated selections. The original Houston runs of `top` and `top5` used an always-visible Settings clock. Runs on the updated site use the 10-second delay, so keep their results separate from earlier runs. It cannot measure visual search time or user preference. Differences in latency may reflect network or server changes between runs.
 
 ## Shared algorithm module
 

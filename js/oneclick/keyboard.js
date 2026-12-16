@@ -3,7 +3,7 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
-import {theme, wordsPerLetter, topLayout, top5} from './theme.js';
+import {theme, wordsPerLetter, layout, topLayout, rankedLayout} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
 import {Settings} from './settings.js';
 import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
@@ -19,8 +19,7 @@ import {makeCorsRequest} from "../cors_request.js";
 const words_loading_delay = 300;
 
 /**
- * Resting this many seconds offers Settings in Finish the word (Bloom themes), chosen with Enter; the next
- * press takes it away again. The way in the team picked on 6 Nov, instead of typing "set".
+ * Seconds without a switch press before Settings joins the Enter clocks.
  * @type {number}
  */
 const settings_rest_s = 10;
@@ -115,9 +114,9 @@ export class Keyboard{
         this.trial = trial;
         if (trial) {
             trial.theme = theme.name;
-            trial.layout = top5 ? 'top5' : topLayout ? 'top' : 'inline';
+            trial.layout = layout;
             trial.initialSpeed = this.rotate_index;
-            trial.wordsPerLetter = top5 ? null : wordsPerLetter;
+            trial.wordsPerLetter = rankedLayout ? null : wordsPerLetter;
         }
         this.now = now;
         this.transport = transport ?? createPredictionTransport(new URLSearchParams(location.search), message => {
@@ -131,11 +130,11 @@ export class Keyboard{
             document.getElementById('latency-mean').textContent = mean === null ? '—' : Math.round(mean);
             document.getElementById('latency-max').textContent = maximum === null ? '—' : Math.round(maximum);
         }, trial);
-        // In the Bloom themes, a rest offers Settings in Finish the word (see settings_rest_s).
+        const hasSettings = topLayout || theme.finish_card;
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
-            wordsPerLetter, top5,
-            commands: topLayout || theme.finish_card ? [{always: topLayout, idle: !topLayout, label: 'Settings', name: 'settings'}] : []});
-        this.last_press_time = this.now();
+            wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6',
+            commands: hasSettings ? [{idle: true, preserveInput: topLayout, label: 'Settings', name: 'settings'}] : []});
+        this.last_press_time = null;
         this.idle_offered = false;
         this.engine_snapshot = this.engine.getSnapshot();
 
@@ -148,7 +147,7 @@ export class Keyboard{
         this.word_options = [];
         this.word_clock_start_times = []; // Track when each word clock started
         this.init_ui();
-        this.settings = topLayout || theme.finish_card ? new Settings(this) : null;
+        this.settings = hasSettings ? new Settings(this) : null;
         this.press_sign = theme.finish_card ? new PressSign() : null;
         this.send_engine_event({type: "initialize", time: this.now()});
     }
@@ -940,8 +939,14 @@ export class Keyboard{
         if (this.full_init) {
             this.send_engine_event({type: "frame", group: "letters", time: this.now()});
             this.send_engine_event({type: "frame", group: "words", time: this.now()});
-            if (!topLayout && this.settings && !this.settings.open && !this.in_info_screen && !this.idle_offered &&
-                this.now() - this.last_press_time >= settings_rest_s) {
+            if (!this.settings || this.settings.open || this.in_info_screen || this.idle_offered) return;
+            if (this.last_press_time === null) {
+                // Reading the welcome screen does not count as a typing pause.
+                const intro = document.getElementById('instructions-overlay');
+                if (intro && intro.style.display !== 'none') return;
+                this.note_press();
+            }
+            if (this.now() - this.last_press_time >= settings_rest_s) {
                 this.idle_offered = true;
                 this.send_engine_event({type: "idle"});
             }
