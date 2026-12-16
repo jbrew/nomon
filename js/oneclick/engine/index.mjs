@@ -33,6 +33,25 @@ function normalizeWords(options, type) {
     }
     return result.sort((a, b) => b.logprob - a.logprob);
 }
+// Compare the two pools before any per-letter or per-type limits. Rank IDs 0–4
+// are independent of the letter slots, so five words can share a next letter.
+function topFiveWords(data, length) {
+    const candidates = [
+        ...(data.prefix ?? []).filter(w => typeof w?.text === 'string' && w.text.length > length),
+        ...(data.best ?? []).filter(w => length && typeof w?.text === 'string' && w.text.length === length)
+    ];
+    candidates.sort((a, b) => (b.logprob ?? 0) - (a.logprob ?? 0) || (a.rank ?? 0) - (b.rank ?? 0));
+    const seen = new Set(), result = [];
+    for (const {text, logprob} of candidates) {
+        const key = text.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push({text, logprob: logprob ?? 0, type: text.length === length ? 'best' : 'prefix',
+            clock_id: result.length});
+        if (result.length === 5) break;
+    }
+    return result;
+}
 function createClocks(count, period, time) {
     const divisions = Math.round(period / config.ideal_wait_s);
     const spaced = new SpacedArray(divisions).arr;
@@ -45,7 +64,7 @@ function phaseAngle(group, id) {
 
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
-    useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, commands = []} = {}) {
+    useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, commands = []} = {}) {
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
     // How many completions one letter's key may show; the clock IDs keep n_pred slots per letter either way.
     if (!Number.isInteger(wordsPerLetter) || wordsPerLetter < 1 || wordsPerLetter > keys.n_pred) throw new RangeError('Invalid wordsPerLetter');
@@ -64,7 +83,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
     });
     let initialized = false, ready = false, responseGate = false, wordComplete = false;
     let letters = null, words = null, delay = null, matrix = [];
-    let typed = '', history = [], observations = [], prefix = [], best = [];
+    let typed = '', history = [], observations = [], prefix = [], best = [], rankedWords = [];
     let wordsByLetter = {}, bestWords = [], literal = null, topWord = '', valid = [], undoHint = null, command = null;
     let idleOffered = false;
     let scores = [], pressSeq = 0, phasedSeq = -1, lastSelection = null;
@@ -75,9 +94,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
         effects.push({type: 'predict-words', left: typed, distribs: formattedObservations(),
             numBest: keys.num_best_fetch, numPrefix: keys.num_prefix_fetch, config: 'nomon'});
     }
-    function placeWords() {
-        layoutRevision++;
-        const length = observations.length;
+    function placeGroupedWords(length) {
         wordsByLetter = {};
         let count = 0;
         for (const option of prefix) {
@@ -89,10 +106,21 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
         }
         bestWords = length > 0 ? best.filter(w => w.text.length === length).slice(0, keys.n_best) : [];
         topWord = bestWords[0]?.text ?? prefix.find(w => w.text.length > length)?.text ?? '';
-        literal = length > 0 ? {text: observations.map(row => alphabet[argMax(row)]).join('')} : null;
         valid = [];
         alphabet.forEach((letter, i) => (wordsByLetter[letter] || []).forEach((_, slot) => valid.push(i * keys.n_pred + slot)));
         bestWords.forEach((_, slot) => valid.push(CLOCK_IDS.best + slot));
+    }
+    function placeWords() {
+        layoutRevision++;
+        const length = observations.length;
+        if (top5) {
+            bestWords = rankedWords.filter(w => w.type === 'best');
+            topWord = rankedWords[0]?.text ?? '';
+            valid = rankedWords.map(w => w.clock_id);
+        } else {
+            placeGroupedWords(length);
+        }
+        literal = length > 0 ? {text: observations.map(row => alphabet[argMax(row)]).join('')} : null;
         if (literal) valid.push(CLOCK_IDS.literal);
         valid.push(CLOCK_IDS.undo);
         command = commands.find(c => c.always) ?? (length > 0 ? commands.find(c => c.word && (literal?.text === c.word ||
@@ -144,6 +172,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
         if (id === CLOCK_IDS.undo) return 'Undo';
         if (id === CLOCK_IDS.command) return command?.label ?? '';
         if (id === CLOCK_IDS.literal) return literal?.text ?? '';
+        if (top5) return rankedWords[id]?.text ?? '';
         if (id >= CLOCK_IDS.best) return bestWords[id - CLOCK_IDS.best]?.text ?? '';
         return wordsByLetter[alphabet[Math.floor(id / keys.n_pred)]]?.[id % keys.n_pred]?.text ?? '';
     }
@@ -174,7 +203,12 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                 if (alphabet.every((_, i) => matrix[i])) responseCompleted(event.time);
                 break;
             case 'prediction-response':
-                prefix = normalizeWords(event.data.prefix, 'prefix'); best = normalizeWords(event.data.best, 'best');
+                if (top5) {
+                    rankedWords = topFiveWords(event.data, observations.length);
+                } else {
+                    prefix = normalizeWords(event.data.prefix, 'prefix');
+                    best = normalizeWords(event.data.best, 'best');
+                }
                 wordComplete = true; responseCompleted(event.time); break;
             case 'frame': {
                 if (!['letters', 'words'].includes(event.group)) throw new TypeError('frame.group must be letters or words');

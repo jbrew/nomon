@@ -1,9 +1,32 @@
 import {CLOCK_IDS} from './engine/index.mjs';
 import {key_chars, n_pred} from './kconfig.js';
-import {theme} from './theme.js';
+import {theme, top5} from './theme.js';
 import {Clock, draw_card, getFontFamily} from './widgets.js';
 
-// The engine keeps its letter-based prediction IDs. Only their positions change.
+function predictionRows(state, narrow) {
+    const literal = state.literal_word ? [{title: 'As typed', ids: [CLOCK_IDS.literal]}] : [];
+    if (top5) {
+        const ids = state.valid_word_indices.filter(id => id < CLOCK_IDS.literal);
+        const predictions = slots => ({title: 'Predictions', ids: slots});
+        const count = ids.length + literal.length;
+        if (narrow && count > 3) {
+            const split = Math.ceil(count / 2);
+            return [[predictions(ids.slice(0, split))], [predictions(ids.slice(split)), ...literal]];
+        }
+        return [ids.length ? [predictions(ids), ...literal] : literal];
+    }
+    // Recover the service ranking after grouping completions by next letter.
+    const prefix = state.valid_word_indices.filter(id => id < CLOCK_IDS.best);
+    const score = id => state.words_by_letter[key_chars[Math.floor(id / n_pred)]][id % n_pred].logprob;
+    prefix.sort((a, b) => score(b) - score(a));
+    const groups = [
+        {title: 'Completions', ids: prefix},
+        {title: 'Whole words', ids: state.best_words.map((_, i) => CLOCK_IDS.best + i)},
+        ...literal
+    ].filter(group => group.ids.length);
+    return narrow && groups.length > 1 ? [groups.slice(0, 1), groups.slice(1)] : [groups];
+}
+
 export class TopClockGrid {
     constructor(keyboard) {
         this.keyboard = keyboard;
@@ -48,19 +71,10 @@ export class TopClockGrid {
             layer.ctx.clearRect(0, 0, width, height);
         }
         this.wordClocks.clear();
-        // Recover the service ranking after grouping completions by next letter.
-        const prefix = state.valid_word_indices.filter(id => id < CLOCK_IDS.best);
-        const score = id => state.words_by_letter[key_chars[Math.floor(id / n_pred)]][id % n_pred].logprob;
-        prefix.sort((a, b) => score(b) - score(a));
-        const groups = [
-            {title: 'Completions', ids: prefix},
-            {title: 'Whole words', ids: state.best_words.map((_, i) => CLOCK_IDS.best + i)},
-            {title: 'As typed', ids: state.literal_word ? [CLOCK_IDS.literal] : []}
-        ].filter(group => group.ids.length);
-        const rows = keygrid.predictionRows === 2 && groups.length > 1
-            ? [groups.slice(0, 1), groups.slice(1)] : [groups];
+        const rows = predictionRows(state, keygrid.predictionRows === 2);
         const rowHeight = height / rows.length;
         for (const [index, row] of rows.entries()) {
+            if (!row.length) continue;
             const slots = row.reduce((sum, group) => sum + group.ids.length, 0);
             const pitch = width / slots;
             let start = 0;

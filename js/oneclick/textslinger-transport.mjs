@@ -24,11 +24,12 @@ function matrixResponses(effects, data) {
 
 function wordResponse(data, clicks) {
     const prefix = [], best = [];
-    for (const {word, probability} of data.words.predictions) {
+    for (const [rank, {word, probability}] of data.words.predictions.entries()) {
         const logprob = logValue(probability.log_retained_joint_mass);
         if (!Number.isFinite(logprob)) continue;
-        if (word.length > clicks) prefix.push({text: word, logprob});
-        else if (clicks > 0 && word.length === clicks) best.push({text: word, logprob});
+        // Preserve service order for equal scores when the two lists are merged.
+        if (word.length > clicks) prefix.push({text: word, logprob, rank});
+        else if (clicks > 0 && word.length === clicks) best.push({text: word, logprob, rank});
     }
     return [{type: 'prediction-response', data: {prefix, best}}];
 }

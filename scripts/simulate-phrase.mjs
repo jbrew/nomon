@@ -59,8 +59,9 @@ export async function simulatePhrase(page, {
     if (await page.locator('#instructions-overlay').isVisible()) await page.keyboard.press('Space');
     const words = [];
     const enterPresses = [];
+    let settingsExits = 0;
     for (const [wordIndex, target] of reference.split(' ').entries()) {
-        let undos = 0;
+        let undos = 0, reopened = 0;
         while (true) {
             const state = await page.evaluate(() => window.quickClickExperiment.state());
             const count = state.observations.length;
@@ -80,7 +81,7 @@ export async function simulatePhrase(page, {
                 id = CLOCK_IDS.undo;
                 outcome = 'retry';
             } else if (state.best_words.length) {
-                id = CLOCK_IDS.best;
+                id = state.best_words[0].clock_id ?? CLOCK_IDS.best;
                 outcome = 'top-whole-word';
             } else {
                 id = CLOCK_IDS.literal;
@@ -90,16 +91,28 @@ export async function simulatePhrase(page, {
             const offset = use_click_offset && delay.n_samples >= delay.bootstrap_n ? delay.mu : 0;
             // One Enter ends each attempt. A separate seed key pairs the jitter across
             // conditions even when they need different numbers of letter presses.
-            const jitter = timingError(seed, wordIndex, undos, 'enter', enterNoiseMs);
+            const key = reopened ? `enter-after-settings-${reopened}` : 'enter';
+            const jitter = timingError(seed, wordIndex, undos, key, enterNoiseMs);
             await pressClock(page, 'words', id, offset + jitter);
             const selected = await page.evaluate(() => window.trialDriver.keyboard.engine_snapshot.last_selection?.id);
-            if (!state.valid_word_indices.includes(selected) || selected === CLOCK_IDS.command) {
+            if (!state.valid_word_indices.includes(selected)) {
                 throw new Error('Unexpected non-text clock selection');
             }
             if (!enterNoiseMs && selected !== id) throw new Error('Simulated Enter missed its intended clock');
             enterPresses.push({word_index: wordIndex, attempt: undos, jitter_ms: jitter * 1000,
                 intended_id: id, selected_id: selected, intended: state.words.clocks[id].label,
                 selected: state.words.clocks[selected].label});
+            if (selected === CLOCK_IDS.command) {
+                // Settings intercepts the exit Enter before the trial recorder sees it.
+                if (!await page.evaluate(() => window.trialDriver.keyboard.settings?.open)) {
+                    throw new Error('Unexpected command selection');
+                }
+                await page.keyboard.press('Enter');
+                settingsExits++;
+                if (++reopened > 20) throw new Error('Repeated Settings selections');
+                continue;
+            }
+            reopened = 0;
             if (selected === CLOCK_IDS.undo) {
                 undos++;
                 continue;
@@ -110,7 +123,11 @@ export async function simulatePhrase(page, {
         }
     }
     const report = await page.evaluate(() => window.quickClickExperiment.finish());
-    report.simulation = {max_retries_per_word: retries, noise_ms: noiseMs, enter_noise_ms: enterNoiseMs,
+    if (settingsExits) {
+        report.summary.presses += settingsExits;
+        report.summary.keystroke_savings_pct = 100 * (1 - report.summary.presses / report.summary.baseline_presses);
+    }
+    report.simulation = {settings_exits: settingsExits, max_retries_per_word: retries, noise_ms: noiseMs, enter_noise_ms: enterNoiseMs,
         enter_presses: enterPresses, seed: String(seed), words};
     return report;
 }

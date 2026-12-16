@@ -115,7 +115,8 @@ export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 
 
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
-export const topLayout = params.get('layout') === 'top';
+export const top5 = params.get('layout') === 'top5';
+export const topLayout = top5 || params.get('layout') === 'top';
 const base = themes[params.get('theme')] || bloom;
 const mono = params.get('clocks') === 'mono';
 const roles = mono ? null : bluegreen[base.name];
@@ -124,7 +125,7 @@ const roles = mono ? null : bluegreen[base.name];
 const dot = base !== classic && !['hand', 'hands'].includes(params.get('clock'));
 // Keep the default single-word layout unless a supported multi-word count is requested.
 const wordCount = params.get('words');
-export const wordsPerLetter = topLayout && wordCount === null ? 3
+export const wordsPerLetter = top5 || (topLayout && wordCount === null) ? 3
     : wordCount === '2' || wordCount === '3' ? Number(wordCount) : 1;
 
 /**

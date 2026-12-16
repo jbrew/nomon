@@ -70,13 +70,15 @@ Effects are data, not automatically executed operations:
 - `transition_matrix`: normalized character rows; missing rows appear as null while loading.
 - `cscores`, `press_seq`, `phased_seq`, `word_response_complete`, `last_selection`: parity/debug information. `last_selection` is null or `{id, location}`, where location is relative click time in seconds; it persists until another Enter selection.
 
-Word IDs are stable: prefix clocks 0–80 (`letterIndex * 3 + slot`), BEST clocks 81–83, literal clock 84, Undo 85. `CLOCK_IDS` exports the BEST base, literal, and Undo IDs. Selection ties retain the first clock in `valid_word_indices`.
+The default placement uses prefix clocks 0–80 (`letterIndex * 3 + slot`) and BEST clocks 81–83. The literal clock is 84 and Undo is 85 in every layout. `CLOCK_IDS` exports the BEST base, literal, and Undo IDs. Selection ties retain the first clock in `valid_word_indices`.
+
+With `createOneClickEngine({top5: true})`, clocks 0–4 follow the combined ranking of exact-length BEST words and longer prefix completions. The engine compares `logprob` before any group limits, uses the optional service `rank` to break ties and keeps the highest-scoring spelling of each case-insensitive word. It ignores the per-letter cap. Read active predictions from `words.clocks` in rank order. `words_by_letter` is empty, `top_word` is the leading prediction and `best_words` contains only displayed whole words with their actual `clock_id`.
 
 Snapshots describe logical phase angles. Existing canvas widgets may retain their previous hand drawing until the next frame, just as before extraction. Do not mutate snapshots expecting to change a session; use events. Snapshot serialization is for inspection/transport, not checkpoint restoration. Predictor input is expected to follow the existing service contract; malformed/non-finite service probabilities have not acquired a new recovery policy in this refactor.
 
 ## Preserved behavior and boundaries
 
-- Word clocks are ordered by alphabet slot, then BEST, literal, and Undo. Word candidates are deduplicated case-insensitively with the first occurrence kept before sorting.
+- With default placement, word clocks are ordered by alphabet slot, then BEST, literal, and Undo. Word candidates are deduplicated case-insensitively with the first occurrence kept before sorting.
 - Midword Undo discards the click attempt; between-word Undo removes the last text commit. Every non-Undo commit trains the delay model, with no simulator correctness oracle. Rollback stores only one prior model update, so repeated text Undo does not repeatedly undo learning.
 - Word-response arrival order is authoritative. There are no revision IDs or stale-response filtering. Repeated responses can reset phases without recomputing a fresh letter prior.
 - The original shared response gate is retained: usually readiness follows both character and word loading, but two word responses can open the gate before the matrix completes. Missing matrix rows prevent transition-based reordering.

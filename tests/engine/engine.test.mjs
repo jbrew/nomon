@@ -182,6 +182,41 @@ test('wordsPerLetter caps the completions in one key and keeps the clock IDs',()
  assert.equal(one.s.words.clocks[CLOCK_IDS.undo].label,'Undo');
  for(const wordsPerLetter of [0,4,1.5])assert.throws(()=>createOneClickEngine({wordsPerLetter}),/wordsPerLetter/);
 });
+test('top5 ranks across both pools before applying a single limit and keeps the literal separate', () => {
+ const engine = offsetEngine({top5:true, wordsPerLetter:1});
+ const reply = data => engine.dispatch({type:'prediction-response', time:0, data}).snapshot;
+ const labels = s => s.valid_word_indices.map(id => s.words.clocks[id].label);
+ const options = texts => texts.map((text,i) => ({text, logprob:-i}));
+ const start = reply({prefix:options(['this','the','to','try','time','today'])});
+ assert.deepEqual(labels(start), ['this','the','to','try','time','Undo']);
+ assert.equal(start.literal_word, null);
+ for (let i=0; i<2; i++) engine.dispatch({type:'space',time:0});
+ const mixed = reply({
+  prefix:[{text:'we',logprob:0},{text:'hot',logprob:-4},{text:'HeLLo',logprob:-9},
+          {text:'hello',logprob:-1},{text:'hill',logprob:-2,rank:2},{text:'hold',logprob:-3}],
+  best:[{text:'a',logprob:0},{text:'he',logprob:-2,rank:1},{text:'hi',logprob:-5}]
+ });
+ const literal = mixed.literal_word.text;
+ assert.deepEqual(labels(mixed), ['hello','he','hill','hold','hot',literal,'Undo']);
+ assert.equal(mixed.top_word,'hello');
+ assert.deepEqual(mixed.best_words.map(w => w.clock_id), [1]);
+ assert.deepEqual(labels(engine.dispatch({type:'word-clock-reflow'}).snapshot), labels(mixed));
+ const allBest = reply({best:options(['in','to','as','on','at','it'])});
+ assert.deepEqual(labels(allBest), ['in','to','as','on','at',literal,'Undo']);
+ assert.equal(allBest.best_words.length,5);
+ assert.equal(pressWithOffset(engine,4,0).typed,'at ');
+});
+test('top5 keeps the literal clock even for a matching or missing prediction', () => {
+ const engine = offsetEngine({top5:true});
+ engine.dispatch({type:'space',time:0});
+ const reply = best => engine.dispatch({type:'prediction-response', time:0, data:{best}}).snapshot;
+ const empty = reply([]);
+ assert.deepEqual(empty.valid_word_indices,[CLOCK_IDS.literal,CLOCK_IDS.undo]);
+ const text = empty.literal_word.text;
+ const one = reply([{text,logprob:-1}]);
+ assert.deepEqual(one.valid_word_indices,[0,CLOCK_IDS.literal,CLOCK_IDS.undo]);
+ assert.equal(pressWithOffset(engine,CLOCK_IDS.literal,0).typed,text+' ');
+});
 test('a command word offers its clock, and choosing it types nothing',()=>{
  const engine=offsetEngine({commands:[{word:'set',label:'Settings'}]});
  for(let i=0;i<3;i++)engine.dispatch({type:'space',time:engine.getSnapshot().letters.latest_time+0.01*(i+1)});

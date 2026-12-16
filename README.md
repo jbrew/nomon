@@ -10,11 +10,13 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Open [the OneClick keyboard](http://127.0.0.1:8000/html/oneclick.html). The browser uses the shared JavaScript engine directly; Node is not needed to use the page. QuickClick opens a WebSocket to `wss://textslinger.imagineville.org:8443/api/v1/ws` and uses the `subword` model for both letter-clock initialization and word predictions. Open [QuickClick with ngram](http://127.0.0.1:8000/html/oneclick.html?model=ngram) to switch models, or [QuickClick with the legacy API](http://127.0.0.1:8000/html/oneclick.html?api=legacy) for comparison. These parameters also work at the PHP site root.
 
-Each click sends one word request with the current word’s click likelihoods, a 0.5 mixture, up to 200 candidates and zero insertion and deletion probabilities. Exact-length words appear in Finish the word. Longer words appear under the next letter. Committing or undoing refreshes predictions for the resulting text.
+Each click sends one word request with the current word’s click likelihoods, a 0.5 mixture, up to 200 candidates and zero insertion and deletion probabilities. In the default layout, exact-length words appear in Finish the word and longer words appear under the next letter. Committing or undoing refreshes predictions for the resulting text.
 
 Set `?words=2` or `?words=3` to allow that many predictions in each letter box. The default is one, including when the value is invalid. The keyboard displays the top three eligible completions across the grid. In multi-word mode, each displayed completion has its own Enter clock to the right of the letter clock, or below it in narrow boxes. Combine options with `&`, for example `?model=ngram&words=2`. Experiment reports record the setting in `words_per_letter`.
 
-Open [the top prediction layout](http://127.0.0.1:8000/html/oneclick.html?layout=top) with `?layout=top`. Enter selects a completion, a whole word, or the literal spelling under **As typed** above the three rows of letter clocks. Undo and Settings stay in the lower right. Opening Settings preserves a partial word. This layout allows all three completions to share the same next letter by default. Add `&words=1` or `&words=2` to limit them. Experiment reports identify the layout as `top` or `inline`.
+Open [the top prediction layout](http://127.0.0.1:8000/html/oneclick.html?layout=top) with `?layout=top`. Enter selects a completion, a whole word, or the literal spelling under **As typed** above the three rows of letter clocks. Undo and Settings stay in the lower right. Opening Settings preserves a partial word. This layout allows all three completions to share the same next letter by default. Add `&words=1` or `&words=2` to limit them.
+
+Open [the five-prediction layout](http://127.0.0.1:8000/html/oneclick.html?layout=top5) with `?layout=top5` to combine completions and whole words in one list. The five highest-scoring distinct words appear in descending order, reading left to right and then across the second row on narrow screens. All five can share the same next letter. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction. This layout ignores `words`. Experiment reports record `layout` as `inline`, `top` or `top5`, with `words_per_letter` set to `null` for `top5`.
 
 Apache serves the keyboard at `https://quickclick.imagineville.org/`. The browser connects directly to TextSlinger for predictions. In the JSON configuration passed to `textslinger-server` with `--config`, add `"https://quickclick.imagineville.org"` to the top-level `allowed_origins` list, preserve any existing entries, and restart the prediction service. To use the local keyboard against that same service, also add `"http://127.0.0.1:8000"`.
 
@@ -47,6 +49,27 @@ node scripts/simulate-phrase.mjs --reference "cat dog" --model subword --retries
 The driver waits for each word response. It selects the reference word as soon as it appears on a prediction clock. After one letter press per reference character, a missing target triggers an Enter on **Undo**, followed by a fresh attempt at the same word. The default allows **one Undo per reference word** (two attempts total). Set `--retries N` to any nonnegative integer. Use `--retries 0` to skip planned retries or `--retries 2` for up to three attempts per word. A mistimed Enter can still select Undo after the planned retry limit. After exhausting the budget, the driver selects the highest-ranked displayed whole word, or the literal clock if there are no whole-word predictions. The next word uses the actual committed text.
 
 The JSON includes the retry limit, each word’s actual Undo count, the selected word and how it was chosen. Every Undo, repeated letter and final selection counts as a press. Use `--noise-sd-ms 80 --seed 7` to apply Gaussian timing noise with an 80 ms standard deviation to both letter and Enter presses, including Undo. The default is 0 ms. Override either clock separately with `--noise-ms` for letters or `--enter-noise-ms` for Enter. For example, `--noise-sd-ms 80 --enter-noise-ms 0` keeps Enter precise. Each retry gets fresh offsets paired across conditions by reference position and attempt.
+
+### Comparing the top layout with Houston's inline results
+
+Use Python 3.9+, Node 22+ and Playwright on Linux or macOS. From a checkout, build the compact baseline once with `python3 scripts/run-houston-top.py --prepare test-results/houston.zip`. The Houston top bundle already includes it.
+
+```sh
+conda activate textslinger-server
+npm ci
+python3 scripts/run-houston-top.py --smoke
+nohup python3 scripts/run-houston-top.py >> experiment.log 2>&1 < /dev/null &
+tail -f experiment.log
+```
+
+The runner defaults to Houston's existing Playwright Chromium installation. If necessary, install it with `npx playwright install chromium`. The smoke test runs one phrase at both noise levels in a separate directory. The full run replays 348 phrases at 80 and 160 ms noise on both keys (696 trials). It uses subword, one planned Undo retry per word and the top layout’s default of three completions per next letter. This allows all three completions to share a next letter. The comparison uses only matching inline trials with the same settings, order, phrases and seeds.
+
+If Enter opens Settings, the simulator presses Enter to close it and tries the same selection with fresh jitter. This costs two extra presses without using an Undo. The website records the opening press. The simulator adds the exit press to the total and records it in `simulation.settings_exits`.
+
+Restart with the same command to validate and skip saved trials. The runner retries browser failures up to ten total attempts per trial. Under `test-results/houston-top-r1-w3/`, `raw/` contains each top trial, `trials.csv` pairs individual results and `summary.csv` pools counts and request times by condition. CSV files refresh every 24 trials and on completion. Use `--report-only` while stopped to rebuild them. Deltas are top minus inline, with rates in percentage points. Smoke output goes to `test-results/houston-top-r1-w3-smoke/`.
+
+This replay measures simulated selections, including changes in clock spacing from the persistent Settings clock. It cannot measure visual search time or user preference. Differences in latency may reflect network or server changes between runs.
+
 
 A mistimed word selection commits the selected word and advances to the next reference word. An actual Undo retries the current reference word from the resulting keyboard state. The report records the intended and selected clock and the sampled jitter for each Enter. Clock frames are advanced synthetically; API latency uses real elapsed time. Use `--url` to point the driver at a local experiment page.
 

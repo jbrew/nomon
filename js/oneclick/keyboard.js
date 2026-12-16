@@ -3,7 +3,7 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
-import {theme, wordsPerLetter, topLayout} from './theme.js';
+import {theme, wordsPerLetter, topLayout, top5} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
 import {Settings} from './settings.js';
 import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
@@ -115,9 +115,9 @@ export class Keyboard{
         this.trial = trial;
         if (trial) {
             trial.theme = theme.name;
-            trial.layout = topLayout ? 'top' : 'inline';
+            trial.layout = top5 ? 'top5' : topLayout ? 'top' : 'inline';
             trial.initialSpeed = this.rotate_index;
-            trial.wordsPerLetter = wordsPerLetter;
+            trial.wordsPerLetter = top5 ? null : wordsPerLetter;
         }
         this.now = now;
         this.transport = transport ?? createPredictionTransport(new URLSearchParams(location.search), message => {
@@ -133,7 +133,7 @@ export class Keyboard{
         }, trial);
         // In the Bloom themes, a rest offers Settings in Finish the word (see settings_rest_s).
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
-            wordsPerLetter,
+            wordsPerLetter, top5,
             commands: topLayout || theme.finish_card ? [{always: topLayout, idle: !topLayout, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = this.now();
         this.idle_offered = false;

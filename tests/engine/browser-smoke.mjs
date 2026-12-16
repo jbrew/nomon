@@ -300,6 +300,14 @@ async function checkSimulatedRetries(browser) {
   presses.filter(p => p.selected !== 'Undo').map(p => p.selected));
  const replay = await run('an cats an', {enterNoiseMs: 1000, seed: '7'});
  assert.deepEqual(replay.simulation.enter_presses, presses);
+ // With cats, Undo and Settings active, this first Enter lands on Settings.
+ await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&layout=top&reference=cats`);
+ const top = await simulatePhrase(page, {enterNoiseMs: 3000, seed: '298'});
+ assert.equal(top.layout, 'top');
+ assert.equal(top.simulation.enter_presses[0].selected, 'Settings');
+ assert.ok(top.simulation.settings_exits > 0);
+ assert.equal(top.summary.presses, top.actions.length + top.simulation.settings_exits);
+ assert.equal(top.output, 'cats');
  await page.close();
  console.log('Simulated retry, recovery, per-word reset, ranked fallback and literal fallback passed');
 }
@@ -337,15 +345,19 @@ async function checkWordsPerLetter(browser) {
  await page.close();
 }
 
-async function checkTopLayout(browser) {
+async function checkTopLayout(browser, layoutName) {
+ const top5 = layoutName === 'top5';
+ const screenshot = top5 ? process.env.QUICKCLICK_TOP5_SCREENSHOT : process.env.QUICKCLICK_TOP_SCREENSHOT;
  const page = await browser.newPage({viewport:{width:1440,height:900}});
  page.setDefaultTimeout(10000);
  const errors = [];
  page.on('pageerror',error => errors.push(error.message));
- await mockTextSlinger(page, 'subword', [], () => ['there', 'thanks', 'throughout', 'i', 'a', 'o']);
+ const predictions = ['there', 'i', 'thanks', 'a', 'throughout', 'o'];
+ await mockTextSlinger(page, 'subword', [], () => predictions);
  await page.route('https://code.jquery.com/**', route => route.fulfill({body:'', contentType:'text/javascript'}));
  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({body:'', contentType:'text/css'}));
- await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?layout=top`);
+ const url = `http://127.0.0.1:${server.address().port}/html/oneclick.html?layout=${layoutName}`;
+ await page.goto(url);
  await page.evaluate(async () => {
   const module = await import(document.getElementById('quickclick-module').src);
   window.testKeyboard = module.keyboard;
@@ -365,7 +377,7 @@ async function checkTopLayout(browser) {
      const positioned = id < 85 ? clock.face_canvas === clockface_canvas && clock.label_pos === 'below'
         && clock.y_pos + 2.1 * clock.radius < keygrid.y_positions[0][0]
         : clock.face_canvas === clockface_canvas_word && clock.x_pos > clockface_canvas_word.screen_width * 0.75;
-     return [clock.text, positioned, clock.angle === state.words.clocks[id].angle];
+     return [clock.text, positioned, clock.angle === state.words.clocks[id].angle, clock.x_pos, clock.y_pos];
     })
    };
   });
@@ -374,20 +386,29 @@ async function checkTopLayout(browser) {
   assert.equal(layout.words.length,expected);
   assert.ok(layout.words.every(([,inPlace,matched]) => inPlace && matched));
   assert.deepEqual(layout.words.slice(-2).map(c => c[0]),['Undo','Settings']);
+  if (top5) {
+   const cards = layout.words.slice(0,-2);
+   assert.deepEqual(cards.slice(0,5).map(c => c[0]), predictions.slice(0,5));
+   const rows = new Set(cards.map(c => c[4]));
+   assert.equal(rows.size, page.viewportSize().width < 1050 ? 2 : 1);
+   for (let i=1; i<cards.length; i++) {
+    assert.ok(cards[i][4] > cards[i-1][4] || (cards[i][4] === cards[i-1][4] && cards[i][3] > cards[i-1][3]));
+   }
+  }
  }
- await checkClocks(5);
+ await checkClocks(top5 ? 7 : 5);
  await page.keyboard.press('Space');
  await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
- await checkClocks(9);
- if (process.env.QUICKCLICK_TOP_SCREENSHOT) {
+ await checkClocks(top5 ? 8 : 9);
+ if (screenshot) {
   await page.evaluate(() => document.getAnimations().forEach(animation => animation.finish()));
-  await page.screenshot({path:process.env.QUICKCLICK_TOP_SCREENSHOT});
+  await page.screenshot({path:screenshot});
  }
  await page.setViewportSize({width:900,height:850});
  await page.waitForFunction(() => testKeyboard.keygrid_canvas.window_width === 900);
- await checkClocks(9);
- if (process.env.QUICKCLICK_TOP_SCREENSHOT) {
-  await page.screenshot({path:process.env.QUICKCLICK_TOP_SCREENSHOT + '.narrow.png'});
+ await checkClocks(top5 ? 8 : 9);
+ if (screenshot) {
+  await page.screenshot({path:screenshot + '.narrow.png'});
  }
  await aimAt(page,86);
  await page.keyboard.press('Enter');
@@ -400,14 +421,23 @@ async function checkTopLayout(browser) {
  await page.keyboard.press('Enter');
  await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
  assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' ');
- await checkClocks(5);
+ await checkClocks(top5 ? 7 : 5);
  await aimAt(page,85);
  await page.keyboard.press('Enter');
  await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
  assert.equal(await page.evaluate(() => testKeyboard.typed),'');
- await aimAt(page,58);
+ await aimAt(page,top5 ? 2 : 58);
  await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(() => testKeyboard.typed),'thanks ');
+ if (top5) {
+  // A whole-word fallback can be anywhere in the ranking, here at index 1.
+  await page.goto(url + '&experiment=1&reference=z&words=1');
+  const report = await simulatePhrase(page, {retries:0});
+  assert.equal(report.layout,'top5');
+  assert.equal(report.words_per_letter,null);
+  assert.equal(report.output,'i');
+  assert.equal(report.simulation.words[0].outcome,'top-whole-word');
+ }
  assert.deepEqual(errors,[]);
  await page.close();
 }
@@ -415,7 +445,8 @@ async function checkTopLayout(browser) {
 let browser;
 try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
- await checkTopLayout(browser);
+ await checkTopLayout(browser, 'top5');
+ await checkTopLayout(browser, 'top');
  for (const mode of ['subword', 'ngram', 'legacy']) {
   await checkKeyboard(browser, mode);
   await checkKeyboard(browser, mode, true);
