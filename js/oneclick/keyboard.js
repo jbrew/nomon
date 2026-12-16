@@ -3,7 +3,8 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
-import {theme, wordsPerLetter} from './theme.js';
+import {theme, wordsPerLetter, topLayout} from './theme.js';
+import {TopClockGrid} from './top-clock-grid.js';
 import {Settings} from './settings.js';
 import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
 
@@ -114,6 +115,7 @@ export class Keyboard{
         this.trial = trial;
         if (trial) {
             trial.theme = theme.name;
+            trial.layout = topLayout ? 'top' : 'inline';
             trial.initialSpeed = this.rotate_index;
             trial.wordsPerLetter = wordsPerLetter;
         }
@@ -132,7 +134,7 @@ export class Keyboard{
         // In the Bloom themes, a rest offers Settings in Finish the word (see settings_rest_s).
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
             wordsPerLetter,
-            commands: theme.finish_card ? [{idle: true, label: 'Settings', name: 'settings'}] : []});
+            commands: topLayout || theme.finish_card ? [{always: topLayout, idle: !topLayout, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = this.now();
         this.idle_offered = false;
         this.engine_snapshot = this.engine.getSnapshot();
@@ -146,7 +148,7 @@ export class Keyboard{
         this.word_options = [];
         this.word_clock_start_times = []; // Track when each word clock started
         this.init_ui();
-        this.settings = theme.finish_card ? new Settings(this) : null;
+        this.settings = topLayout || theme.finish_card ? new Settings(this) : null;
         this.press_sign = theme.finish_card ? new PressSign() : null;
         this.send_engine_event({type: "initialize", time: this.now()});
     }
@@ -188,9 +190,8 @@ export class Keyboard{
                 this.refresh_gaussian_plot();
             }
             const selection = snapshot.last_selection;
-            if (event.type === "enter" && selection?.command === "settings" && this.settings &&
-                JSON.stringify(selection) !== JSON.stringify(previous.last_selection)) {
-                this.textbox.draw_text(snapshot.typed);
+            if (event.type === "enter" && selection?.command === "settings" && this.settings) {
+                if (!topLayout) this.textbox.draw_text(snapshot.typed);
                 this.settings.show();
             }
             if (event.type === "frame") this.render_clock_hands(event.group);
@@ -213,6 +214,10 @@ export class Keyboard{
 
     render_word_clocks(){
         const state = this.engine_snapshot;
+        if (topLayout) {
+            this.clockgrid.update(state);
+            return;
+        }
         this.clockgrid.update_word_clocks(state.words_by_letter);
         this.eowgrid.update(state.best_words, state.literal_word);
         const command = state.valid_word_indices.includes(CLOCK_IDS.command) ? state.words.clocks[CLOCK_IDS.command].label : null;
@@ -238,6 +243,10 @@ export class Keyboard{
     }
 
     set_word_clocks_stale(stale){
+        if (topLayout) {
+            this.clockgrid.stale = stale;
+            return;
+        }
         for (const clock of this.clockgrid.clocks.concat(this.eowgrid.clocks)) {
             if (clock.is_word_clock) clock.stale = stale;
         }
@@ -365,20 +374,22 @@ export class Keyboard{
         }
 
 
-        this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, kconfig.alpha_target_layout);
-        this.clockgrid = new widgets.ClockGrid(this, this.clockface_canvas, this.clockhand_canvas, this.keygrid, 
-            kconfig.alpha_target_layout, kconfig.key_chars);
         this.textbox = new widgets.Textbox(this.output_canvas);
-
-        // The WordGrid hosts the UNDO clock alone in the top of the right column. Prefix
-        // word predictions live under each letter cell on the main ClockGrid; the BEST
-        // decodings plus the argmax-actual-typed word fill the End of Word box below
-        // UNDO. The EOW keyboard cell those words used to occupy now holds the plot of
-        // the click-delay model.
-        this.wordgrid = new widgets.WordGrid(this.clockface_canvas_word, this.clockhand_canvas_word, this.output_canvas, 1);
-        this.eowgrid = new widgets.EowGrid(this.clockface_canvas_word, this.clockhand_canvas_word,
-            this.output_canvas, kconfig.n_best + 1);
-        this.gaussian_plot = new widgets.GaussianPlot(this.clockface_canvas, this.clockgrid);
+        if (topLayout) {
+            const letters = kconfig.key_chars;
+            const rows = [letters.slice(0, 9), letters.slice(9, 18), letters.slice(18)];
+            this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, rows);
+            this.clockgrid = new TopClockGrid(this);
+            this.gaussian_plot = new widgets.GaussianPlot(this.output_canvas, this.clockgrid);
+        } else {
+            this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, kconfig.alpha_target_layout);
+            this.clockgrid = new widgets.ClockGrid(this, this.clockface_canvas, this.clockhand_canvas, this.keygrid,
+                kconfig.alpha_target_layout, kconfig.key_chars);
+            this.wordgrid = new widgets.WordGrid(this.clockface_canvas_word, this.clockhand_canvas_word, this.output_canvas, 1);
+            this.eowgrid = new widgets.EowGrid(this.clockface_canvas_word, this.clockhand_canvas_word,
+                this.output_canvas, kconfig.n_best + 1);
+            this.gaussian_plot = new widgets.GaussianPlot(this.clockface_canvas, this.clockgrid);
+        }
         this.valid_word_indices = [];
         this.words_by_letter = {};
 
@@ -929,7 +940,7 @@ export class Keyboard{
         if (this.full_init) {
             this.send_engine_event({type: "frame", group: "letters", time: this.now()});
             this.send_engine_event({type: "frame", group: "words", time: this.now()});
-            if (this.settings && !this.settings.open && !this.in_info_screen && !this.idle_offered &&
+            if (!topLayout && this.settings && !this.settings.open && !this.in_info_screen && !this.idle_offered &&
                 this.now() - this.last_press_time >= settings_rest_s) {
                 this.idle_offered = true;
                 this.send_engine_event({type: "idle"});
@@ -965,9 +976,6 @@ export class Keyboard{
 
         this.clockface_canvas.calculate_size();
         this.clockhand_canvas.calculate_size();
-        this.clockgrid.clocks = [];
-        this.clockgrid.generate_layout();
-        this.clockgrid.draw_all_faces();
 
         // Everything the word clocks are drawn into has to be resized before
         // update_inline_word_clocks repopulates them. The output canvas (textbox, UNDO and
@@ -977,14 +985,21 @@ export class Keyboard{
         this.output_canvas.calculate_size(word_canvas_y);
         this.clockface_canvas_word.calculate_size(word_canvas_y);
         this.clockhand_canvas_word.calculate_size(word_canvas_y);
-        this.wordgrid.calculate_size();
-        this.eowgrid.calculate_size();
-        this.eowgrid.generate_clocks();
+        if (topLayout) {
+            this.clockgrid.generate_layout();
+        } else {
+            this.clockgrid.clocks = [];
+            this.clockgrid.generate_layout();
+            this.clockgrid.draw_all_faces();
+            this.wordgrid.calculate_size();
+            this.eowgrid.calculate_size();
+            this.eowgrid.generate_clocks();
+        }
         this.textbox.calculate_size();
 
         if (this.engine_snapshot?.ready){
             this.update_inline_word_clocks();
-        } else {
+        } else if (!topLayout) {
             this.wordgrid.draw_box();
             this.eowgrid.draw_box();
         }

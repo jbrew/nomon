@@ -134,7 +134,7 @@ export class Settings {
         const kb = this.keyboard, keys = document.getElementById('key_grid').getBoundingClientRect();
         Object.assign(this.panel.style, {left: keys.left + scrollX + 'px', top: keys.top + scrollY + 'px',
             width: keys.width + 'px', height: keys.height + 'px'});
-        const out = kb.output_canvas.canvas.getBoundingClientRect(), card = kb.wordgrid.card;
+        const out = kb.output_canvas.canvas.getBoundingClientRect(), card = kb.wordgrid?.card ?? kb.clockgrid.actionCard;
         const res = kb.output_canvas.screen_width / out.width;
         Object.assign(this.leave.style, {left: out.left + scrollX + card.x / res + 'px', top: out.top + scrollY + card.y / res + 'px',
             width: card.width / res + 'px', height: card.height / res + 'px'});

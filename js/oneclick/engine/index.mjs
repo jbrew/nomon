@@ -54,11 +54,14 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
     // next press ({idle: true, label: 'Settings', name: 'settings'}). Choosing it with Enter types nothing and
     // clears the letters; the host sees last_selection.command (the word, or the name) and acts on it.
     if (!Array.isArray(commands) || commands.some(c => typeof c?.label !== 'string' ||
-        (typeof c?.word !== 'string' && c?.idle !== true))) {
-        throw new TypeError('commands must be [{word, label}] or [{idle: true, label, name}]');
+        (typeof c?.word !== 'string' && c?.idle !== true && c?.always !== true))) {
+        throw new TypeError('commands must be [{word, label}] or have an idle or always trigger with a label and name');
     }
-    commands = commands.map(c => c.idle === true ? {idle: true, label: c.label, name: String(c.name ?? 'idle')}
-        : {word: c.word.toLowerCase(), label: c.label, name: c.word.toLowerCase()});
+    commands = commands.map(c => {
+        if (c.always === true) return {always: true, label: c.label, name: String(c.name ?? c.label)};
+        if (c.idle === true) return {idle: true, label: c.label, name: String(c.name ?? 'idle')};
+        return {word: c.word.toLowerCase(), label: c.label, name: c.word.toLowerCase()};
+    });
     let initialized = false, ready = false, responseGate = false, wordComplete = false;
     let letters = null, words = null, delay = null, matrix = [];
     let typed = '', history = [], observations = [], prefix = [], best = [];
@@ -92,7 +95,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
         bestWords.forEach((_, slot) => valid.push(CLOCK_IDS.best + slot));
         if (literal) valid.push(CLOCK_IDS.literal);
         valid.push(CLOCK_IDS.undo);
-        command = (length > 0 ? commands.find(c => c.word && (literal?.text === c.word ||
+        command = commands.find(c => c.always) ?? (length > 0 ? commands.find(c => c.word && (literal?.text === c.word ||
             bestWords.some(w => w.text.toLowerCase() === c.word))) : null) ??
             (idleOffered ? commands.find(c => c.idle) : null) ?? null;
         if (command) valid.push(CLOCK_IDS.command);
@@ -200,6 +203,8 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                 lastSelection = {id: winner, location};
                 if (winner === CLOCK_IDS.command) {
                     lastSelection.command = command.name;
+                    // Persistent controls may be opened mid-word. Keep its clicks and predictions.
+                    if (command.always) break;
                 } else if (winner === CLOCK_IDS.undo) {
                     if (!observations.length && history.length) {typed = history.pop(); delay.rollback();}
                 } else {

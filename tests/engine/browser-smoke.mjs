@@ -67,6 +67,21 @@ async function mockTextSlinger(page, model, requests, wordList) {
  return state;
 }
 
+async function aimAt(page, id){
+  await page.evaluate(id=>{
+   const s=testKeyboard.engine_snapshot;
+   // Generate explicit frames as the browser does; keep time under test control.
+   const ticks=(Math.floor(s.words.num_divs_time/2)-s.words.phases[id]+s.words.num_divs_time)%s.words.num_divs_time;
+   let time=Math.max(s.words.latest_time,s.letters.latest_time);
+   for(let i=0;i<ticks;i++){
+    time+=0.04;testKeyboard.now=()=>time;testKeyboard.animate();
+   }
+   const w=testKeyboard.engine_snapshot.words;
+   const pressTime=w.latest_time+w.period/2-w.phases[id]*w.period/w.num_divs_time;
+   testKeyboard.now=()=>pressTime;
+  },id);
+ }
+
 async function checkKeyboard(browser, mode, experiment = false) {
  const page=await browser.newPage({viewport:{width:1400,height:1000}});
  page.setDefaultTimeout(10000);
@@ -132,21 +147,7 @@ async function checkKeyboard(browser, mode, experiment = false) {
   assert.deepEqual(one.best_words.map(w=>w.text), ['a']);
   assert.equal(one.words_by_letter.a[0].text, 'cats');
  }
- async function aimAt(id){
-  await page.evaluate(id=>{
-   const s=testKeyboard.engine_snapshot;
-   // Generate explicit frames as the browser does; keep time under test control.
-   const ticks=(Math.floor(s.words.num_divs_time/2)-s.words.phases[id]+s.words.num_divs_time)%s.words.num_divs_time;
-   let time=Math.max(s.words.latest_time,s.letters.latest_time);
-   for(let i=0;i<ticks;i++){
-    time+=0.04;testKeyboard.now=()=>time;testKeyboard.animate();
-   }
-   const w=testKeyboard.engine_snapshot.words;
-   const pressTime=w.latest_time+w.period/2-w.phases[id]*w.period/w.num_divs_time;
-   testKeyboard.now=()=>pressTime;
-  },id);
- }
- await aimAt(81);await page.keyboard.press('Enter');
+ await aimAt(page, 81);await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='a ' && testKeyboard.engine_snapshot.word_response_complete);
  if (experiment) {
   const report = await page.evaluate(()=>quickClickExperiment.report());
@@ -178,13 +179,13 @@ async function checkKeyboard(browser, mode, experiment = false) {
   assert.equal(requests.at(-1).left_context, 'a ');
   assert.deepEqual(requests.at(-1).input_events, []);
  }
- await aimAt(85);await page.keyboard.press('Enter');
+ await aimAt(page, 85);await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='' && testKeyboard.engine_snapshot.word_response_complete);
  assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.delay_model.n_samples),0);
  // Midword Undo clears observations, preserving committed text.
  await page.keyboard.press('Space');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.observations.length===1 && testKeyboard.engine_snapshot.word_response_complete);
- await aimAt(85);await page.keyboard.press('Enter');
+ await aimAt(page, 85);await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.observations.length===0 && testKeyboard.engine_snapshot.word_response_complete);
  console.log('Click, commit and Undo checks passed');
  const beforeSpeed=await page.evaluate(()=>testKeyboard.engine_snapshot.words.period);
@@ -336,9 +337,85 @@ async function checkWordsPerLetter(browser) {
  await page.close();
 }
 
+async function checkTopLayout(browser) {
+ const page = await browser.newPage({viewport:{width:1440,height:900}});
+ page.setDefaultTimeout(10000);
+ const errors = [];
+ page.on('pageerror',error => errors.push(error.message));
+ await mockTextSlinger(page, 'subword', [], () => ['there', 'thanks', 'throughout', 'i', 'a', 'o']);
+ await page.route('https://code.jquery.com/**', route => route.fulfill({body:'', contentType:'text/javascript'}));
+ await page.route('https://fonts.googleapis.com/**', route => route.fulfill({body:'', contentType:'text/css'}));
+ await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?layout=top`);
+ await page.evaluate(async () => {
+  const module = await import(document.getElementById('quickclick-module').src);
+  window.testKeyboard = module.keyboard;
+  clearInterval(module.animationTimer);
+  testKeyboard.audio_checkbox.checked = false;
+ });
+ await page.waitForFunction(() => testKeyboard.full_init);
+ await page.keyboard.press('Space');
+ async function checkClocks(expected) {
+  const layout = await page.evaluate(() => {
+   const {clockgrid, keygrid, engine_snapshot: state, clockface_canvas, clockface_canvas_word} = testKeyboard;
+   return {
+    rows:keygrid.target_layout.map(row => row.length),
+    letters:clockgrid.clocks.map(c => c.text),
+    words:state.valid_word_indices.map(id => {
+     const clock = clockgrid.get_clock_for_word_logical_index(id);
+     const positioned = id < 85 ? clock.face_canvas === clockface_canvas && clock.label_pos === 'below'
+        && clock.y_pos + 2.1 * clock.radius < keygrid.y_positions[0][0]
+        : clock.face_canvas === clockface_canvas_word && clock.x_pos > clockface_canvas_word.screen_width * 0.75;
+     return [clock.text, positioned, clock.angle === state.words.clocks[id].angle];
+    })
+   };
+  });
+  assert.deepEqual(layout.rows,[9,9,9]);
+  assert.deepEqual(layout.letters,alphabet);
+  assert.equal(layout.words.length,expected);
+  assert.ok(layout.words.every(([,inPlace,matched]) => inPlace && matched));
+  assert.deepEqual(layout.words.slice(-2).map(c => c[0]),['Undo','Settings']);
+ }
+ await checkClocks(5);
+ await page.keyboard.press('Space');
+ await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
+ await checkClocks(9);
+ if (process.env.QUICKCLICK_TOP_SCREENSHOT) {
+  await page.evaluate(() => document.getAnimations().forEach(animation => animation.finish()));
+  await page.screenshot({path:process.env.QUICKCLICK_TOP_SCREENSHOT});
+ }
+ await page.setViewportSize({width:900,height:850});
+ await page.waitForFunction(() => testKeyboard.keygrid_canvas.window_width === 900);
+ await checkClocks(9);
+ if (process.env.QUICKCLICK_TOP_SCREENSHOT) {
+  await page.screenshot({path:process.env.QUICKCLICK_TOP_SCREENSHOT + '.narrow.png'});
+ }
+ await aimAt(page,86);
+ await page.keyboard.press('Enter');
+ assert.equal(await page.locator('.ts-panel').isVisible(),true);
+ await page.keyboard.press('Enter');
+ assert.equal(await page.evaluate(() => testKeyboard.engine_snapshot.observations.length),1);
+ const literal = await page.evaluate(() => testKeyboard.engine_snapshot.literal_word.text);
+ assert.equal(await page.evaluate(() => testKeyboard.clockgrid.get_clock_for_word_logical_index(84).text), `“${literal}”`);
+ await aimAt(page,84);
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
+ assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' ');
+ await checkClocks(5);
+ await aimAt(page,85);
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
+ assert.equal(await page.evaluate(() => testKeyboard.typed),'');
+ await aimAt(page,58);
+ await page.keyboard.press('Enter');
+ assert.equal(await page.evaluate(() => testKeyboard.typed),'thanks ');
+ assert.deepEqual(errors,[]);
+ await page.close();
+}
+
 let browser;
 try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
+ await checkTopLayout(browser);
  for (const mode of ['subword', 'ngram', 'legacy']) {
   await checkKeyboard(browser, mode);
   await checkKeyboard(browser, mode, true);

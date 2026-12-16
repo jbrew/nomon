@@ -1,0 +1,130 @@
+import {CLOCK_IDS} from './engine/index.mjs';
+import {key_chars, n_pred} from './kconfig.js';
+import {theme} from './theme.js';
+import {Clock, draw_card, getFontFamily} from './widgets.js';
+
+// The engine keeps its letter-based prediction IDs. Only their positions change.
+export class TopClockGrid {
+    constructor(keyboard) {
+        this.keyboard = keyboard;
+        this.stale = false;
+        this.wordClocks = new Map();
+        this.generate_layout();
+    }
+
+    get_letter_clock_index(id) {
+        return id;
+    }
+
+    get_clock_for_word_logical_index(id) {
+        return this.wordClocks.get(id);
+    }
+
+    generate_layout() {
+        const {keygrid, clockface_canvas, clockhand_canvas, output_canvas} = this.keyboard;
+        this.clocks = [];
+        this.wordClocks.clear();
+        for (const [row, letters] of keygrid.target_layout.entries()) {
+            const [top, bottom] = keygrid.y_positions[row];
+            for (const [col, letter] of letters.entries()) {
+                const [left, right] = keygrid.x_positions[row][col];
+                const radius = Math.min((right - left) * 0.32, (bottom - top) * (theme.dot ? 0.32 : 0.25));
+                const y = (top + bottom) / 2 + radius * (theme.dot ? 0.05 : -0.48);
+                const clock = new Clock(clockface_canvas, clockhand_canvas, (left + right) / 2, y, radius, letter);
+                clock.label_pos = theme.dot ? 'inside' : 'below';
+                clock.draw_face();
+                this.clocks.push(clock);
+            }
+        }
+        const width = output_canvas.screen_width;
+        this.actionCard = {x: width * 0.76, y: 0, width: width * 0.235, height: output_canvas.screen_height * 0.918};
+    }
+
+    update(state) {
+        const {keygrid, clockface_canvas, clockhand_canvas} = this.keyboard;
+        const width = clockface_canvas.screen_width;
+        const height = keygrid.predictionHeight;
+        for (const layer of [clockface_canvas, clockhand_canvas]) {
+            layer.ctx.clearRect(0, 0, width, height);
+        }
+        this.wordClocks.clear();
+        // Recover the service ranking after grouping completions by next letter.
+        const prefix = state.valid_word_indices.filter(id => id < CLOCK_IDS.best);
+        const score = id => state.words_by_letter[key_chars[Math.floor(id / n_pred)]][id % n_pred].logprob;
+        prefix.sort((a, b) => score(b) - score(a));
+        const groups = [
+            {title: 'Completions', ids: prefix},
+            {title: 'Whole words', ids: state.best_words.map((_, i) => CLOCK_IDS.best + i)},
+            {title: 'As typed', ids: state.literal_word ? [CLOCK_IDS.literal] : []}
+        ].filter(group => group.ids.length);
+        const rows = keygrid.predictionRows === 2 && groups.length > 1
+            ? [groups.slice(0, 1), groups.slice(1)] : [groups];
+        const rowHeight = height / rows.length;
+        for (const [index, row] of rows.entries()) {
+            const slots = row.reduce((sum, group) => sum + group.ids.length, 0);
+            const pitch = width / slots;
+            let start = 0;
+            for (const group of row) {
+                this.drawGroup(state, group, start, index * rowHeight, pitch, rowHeight);
+                start += group.ids.length * pitch;
+            }
+        }
+        this.drawActions(state);
+    }
+
+    drawGroup(state, group, left, top, pitch, height) {
+        const {clockface_canvas, clockhand_canvas} = this.keyboard;
+        const ctx = clockface_canvas.ctx;
+        const gap = Math.min(12, height * 0.045, pitch * 0.04);
+        const header = Math.min(54, height * 0.27);
+        const radius = Math.min((height - header - gap) * 0.23, pitch * 0.17);
+        ctx.save();
+        ctx.font = '600 ' + Math.min(25, header * 0.52, pitch * 0.13) + 'px ' + getFontFamily();
+        ctx.fillStyle = theme.text_secondary;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(group.title.toUpperCase(), left + 2 * gap, top + header / 2);
+        ctx.restore();
+        for (const [i, id] of group.ids.entries()) {
+            const x = left + i * pitch + gap;
+            const y = top + header;
+            const w = pitch - 2 * gap;
+            const h = height - header - gap;
+            draw_card(ctx, x, y, w, h);
+            const item = state.words.clocks[id];
+            const label = id === CLOCK_IDS.literal ? `“${item.label}”` : item.label;
+            const clock = new Clock(clockface_canvas, clockhand_canvas,
+                x + w / 2, y + h / 2 - radius * 0.46, radius, label, true);
+            clock.label_pos = 'below';
+            clock.text_scale = 0.94;
+            clock.text_max_width = w * 0.92;
+            clock.stale = this.stale;
+            this.drawWord(clock, item);
+        }
+    }
+
+    drawActions(state) {
+        const {clockface_canvas_word: face, clockhand_canvas_word: hand} = this.keyboard;
+        face.ctx.clearRect(0, 0, face.screen_width, face.screen_height);
+        hand.ctx.clearRect(0, 0, hand.screen_width, hand.screen_height);
+        const {x, width, height} = this.actionCard;
+        const radius = Math.min(width * 0.086, height * 0.14);
+        for (const [i, id] of [CLOCK_IDS.undo, CLOCK_IDS.command].entries()) {
+            const y = height * 0.52 * i;
+            draw_card(face.ctx, x, y, width, height * 0.48);
+            const item = state.words.clocks[id];
+            const clock = new Clock(face, hand, x + radius * 1.75, y + height * 0.24, radius, item.label, true);
+            clock.text_scale = 0.94;
+            clock.text_gap = 1.65;
+            clock.text_max_width = width - radius * 4;
+            if (id === CLOCK_IDS.undo) clock.hint = state.undo_hint?.text;
+            this.drawWord(clock, item);
+        }
+    }
+
+    drawWord(clock, item) {
+        clock.angle = item.angle;
+        clock.draw_face();
+        clock.draw_hand();
+        this.wordClocks.set(item.id, clock);
+    }
+}

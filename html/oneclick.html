@@ -23,8 +23,13 @@
 <script data-cfasync="false" type="importmap">
 {
     "imports": {
-        "../js/oneclick/keyboard.js?v=trial1": "../js/oneclick/keyboard.js?v=04b9450",
-        "../js/oneclick/theme.js": "../js/oneclick/theme.js?v=04b9450"
+        "../js/oneclick/keyboard.js?v=trial1": "../js/oneclick/keyboard.js?v=top1",
+        "../js/oneclick/settings.js": "../js/oneclick/settings.js?v=top1",
+        "../js/oneclick/widgets.js": "../js/oneclick/widgets.js?v=top2",
+        "../js/oneclick/top-clock-grid.js": "../js/oneclick/top-clock-grid.js?v=top2",
+        "../js/oneclick/engine/index.mjs": "../js/oneclick/engine/index.mjs?v=top1",
+        "../js/oneclick/experiment.mjs": "../js/oneclick/experiment.mjs?v=top1",
+        "../js/oneclick/theme.js": "../js/oneclick/theme.js?v=top1"
     }
 }
 </script>
@@ -255,6 +260,10 @@ html.theme-contrast .ts-leave { box-shadow: inset 0 0 0 2px var(--line); }
 /* The letters not yet committed stay a clear grey, so they still look different from the message. */
 html.theme-contrast.theme-bloom .output_text span[style*="grey"] { color: #6E6E73 !important; }
 html.theme-contrast.theme-bloom-dark .output_text span[style*="grey"] { color: #AEAEB2 !important; }
+:where(html.top-predictions) { --bg: #eee; --card: white; --label: black; --label2: #444; --fill: #eee; }
+html.top-predictions .output_text { min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+html.top-predictions .ts-leave { padding: 8px 14px; gap: 4px; overflow: auto; }
+html.top-predictions .ts-done { flex-basis: 52px; }
 /* The sign that a press registered: the screen's edge, in the colour of the clocks that switch picks. */
 .press-sign { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 10px var(--sign); }
 </style>
@@ -262,7 +271,7 @@ html.theme-contrast.theme-bloom-dark .output_text span[style*="grey"] { color: #
 <div id="instructions-overlay">
     <div id="instructions-box">
         <h2>Welcome to Nomon QuickClick! </h2>
-        <p>In this version, you only need to press the <strong>Space bar</strong> once to select a letter: press it when the clock is aligned at noon for the letter you want. As you select letters, a list of predicted words will appear in the box at the bottom-right of your screen. Once you see your desired word, press the <strong>Enter</strong> key when the clock is aligned at noon for that word to select it. </p>
+        <p>In this version, you only need to press the <strong>Space bar</strong> once to select a letter: press it when the clock is aligned at noon for the letter you want. As you select letters, a list of predicted words will appear <span id="prediction-location">in the box at the bottom-right of your screen</span>. Once you see your desired word, press the <strong>Enter</strong> key when the clock is aligned at noon for that word to select it. </p>
         <div class="dismiss-hint">
           Press <strong>Space bar</strong> to start typing, or press <strong>Enter</strong> to watch a demo first.
         </div>

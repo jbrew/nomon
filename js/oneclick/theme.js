@@ -115,6 +115,7 @@ export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 
 
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+export const topLayout = params.get('layout') === 'top';
 const base = themes[params.get('theme')] || bloom;
 const mono = params.get('clocks') === 'mono';
 const roles = mono ? null : bluegreen[base.name];
@@ -123,12 +124,14 @@ const roles = mono ? null : bluegreen[base.name];
 const dot = base !== classic && !['hand', 'hands'].includes(params.get('clock'));
 // Keep the default single-word layout unless a supported multi-word count is requested.
 const wordCount = params.get('words');
-export const wordsPerLetter = wordCount === '2' || wordCount === '3' ? Number(wordCount) : 1;
+export const wordsPerLetter = topLayout && wordCount === null ? 3
+    : wordCount === '2' || wordCount === '3' ? Number(wordCount) : 1;
 
 /**
  * A Bloom theme's look: its colours with the blue and green roles, and high contrast on top when asked.
  */
 function look(name, high) {
+    if (name === 'classic') return {...classic, dot_track: bloom.dot_track, dot_mark: bloom.dot_mark};
     const own = themes[name], roles = mono ? null : bluegreen[name];
     const ring = {...own.ring, ...roles?.ring}, hand = {...own.hand, ...roles?.hand};
     if (!high) return {...own, ring, hand};
@@ -141,8 +144,8 @@ function look(name, high) {
 // The Bloom choices made in Settings come back from the page URL: ?contrast=high and ?hand=<size name>.
 const high_contrast = params.get('contrast') === 'high';
 export const theme = base === classic
-    ? {...classic, beside: wordsPerLetter > 1, letter_below: wordsPerLetter > 1}
-    : {...look(base.name, high_contrast), dot, one_word: wordsPerLetter === 1, contrast: high_contrast,
+    ? {...look('classic', false), beside: wordsPerLetter > 1, letter_below: wordsPerLetter > 1, cut_long_words: topLayout}
+    : {...look(base.name, high_contrast), dot, one_word: topLayout || wordsPerLetter === 1, contrast: high_contrast,
     hand_scale: (hand_sizes.find(size => size.name === params.get('hand')) || {scale: 1}).scale};
 
 /**
@@ -260,6 +263,11 @@ function rebuild_top_bar() {
 
 // Resolves once a non-classic theme's font can be drawn on the canvases (or after 3 s).
 export let theme_ready = Promise.resolve();
+if (typeof document !== 'undefined' && topLayout) {
+    document.documentElement.classList.add('top-predictions');
+    const locationHint = document.getElementById('prediction-location');
+    if (locationHint) locationHint.textContent = 'above the letters';
+}
 if (typeof document !== 'undefined' && theme.name !== 'classic') {
     document.documentElement.classList.add('theme-' + theme.name);
     document.documentElement.classList.toggle('theme-contrast', theme.contrast);

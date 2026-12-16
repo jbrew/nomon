@@ -1,5 +1,5 @@
 import * as kconfig from './kconfig.js';
-import {theme, rounded_rect} from './theme.js';
+import {theme, rounded_rect, topLayout} from './theme.js';
 
 // Global variable to track font setting
 var current_font = 'regular';
@@ -8,7 +8,7 @@ var current_font = 'regular';
  * Get the appropriate font family based on font setting.
  * @returns {string} Font family string
  */
-function getFontFamily() {
+export function getFontFamily() {
     return current_font === 'dyslexic' ? "'OpenDyslexic'" : theme.font;
 }
 
@@ -47,7 +47,7 @@ function fit_ends(ctx, word, max_width) {
         var text = head + "\u2026" + word.slice(word.length - tail);
         if (ctx.measureText(text).width <= max_width) return text;
     }
-    return head + "\u2026";
+    return head + "\u2026" + (word.endsWith('”') ? '”' : '');
 }
 
 /**
@@ -85,7 +85,7 @@ export class KeyboardCanvas{
      * Calculates the size of the keyboard based on the available screen space. Styles the canvas position and resolution. Needs to be recalled for each canvas upon any window resizing events.
      * @param {number} bottom_height_factor - The proportion of screen space to allocate for the output canvas on the bottom (the textbox and histogram).
      */
-    calculate_size(bottom_height_factor=0.4){
+    calculate_size(bottom_height_factor=topLayout ? 0.28 : 0.4){
         this.window_width = window.innerWidth;
         this.window_height = window.innerHeight;
 
@@ -146,7 +146,7 @@ export class OutputCanvas{
 
         this.resolution_factor = 2;
         this.screen_fill_factor = 0.98;
-        this.bottom_height_factor = 0.38;
+        this.bottom_height_factor = topLayout ? 0.26 : 0.38;
 
         this.canvas.width = this.window_width * this.resolution_factor;
         this.canvas.height = (this.window_height - this.topbar_height) * (this.bottom_height_factor) * this.resolution_factor;
@@ -176,8 +176,11 @@ export class KeyGrid {
      * Calculates the pixel positions for the bounding rectangles in the keygrid. Needs to be recalled on any window resizing event.
      */
     generate_layout() {
-        var y_height = this.keygrid_canvas.screen_height / this.target_layout.length * 0.95;
-        var y_spacing = this.keygrid_canvas.screen_height / (this.target_layout.length + 1) * 0.05;
+        this.predictionRows = this.keygrid_canvas.window_width < 1050 ? 2 : 1;
+        this.predictionHeight = topLayout ? this.keygrid_canvas.screen_height * (this.predictionRows === 2 ? 0.46 : 0.32) : 0;
+        const letterHeight = this.keygrid_canvas.screen_height - this.predictionHeight;
+        var y_height = letterHeight / this.target_layout.length * 0.95;
+        var y_spacing = letterHeight / (this.target_layout.length + 1) * 0.05;
         var x_width;
         var x_spacing;
 
@@ -198,7 +201,7 @@ export class KeyGrid {
 
         this.y_positions = [];
         for (var row in this.target_layout) {
-            var y_start = row * y_spacing + row * y_height + y_spacing;
+            var y_start = this.predictionHeight + row * y_spacing + row * y_height + y_spacing;
             var y_end = y_start + y_height;
             this.y_positions.push([y_start, y_end]);
         }
@@ -864,8 +867,9 @@ export class Clock{
                 ctx.save();
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
+                const belowGap = topLayout && this.is_word_clock ? 1.58 : 1.26;
                 ctx.fillText(rendered_text, this.x_pos, this.label_pos === 'below'
-                    ? this.y_pos + this.radius * 1.26 + font_height * 0.36 : this.y_pos + this.radius * 0.03);
+                    ? this.y_pos + this.radius * belowGap + font_height * 0.36 : this.y_pos + this.radius * 0.03);
                 ctx.restore();
             } else {
                 var text_x = this.x_pos + this.radius * (this.text_gap || 1.25);
@@ -1141,6 +1145,14 @@ export class GaussianPlot{
     }
 
     calculate_size(){
+        if (topLayout) {
+            const {screen_width: width, screen_height: height} = this.face_canvas;
+            this.box_x_offset = width * 0.61;
+            this.box_y_offset = 0;
+            this.box_width = width * 0.14;
+            this.box_height = height * 0.918;
+            return;
+        }
         // The EOW cell is the grid cell right after the 27 letters. It holds no clocks;
         // this plot is its entire content.
         var cell = this.clockgrid.cell_bounds[this.clockgrid.key_chars.length];
@@ -1165,6 +1177,7 @@ export class GaussianPlot{
         // pause-green) cell fill and its border.
         ctx.clearRect(this.box_x_offset, this.box_y_offset, this.box_width, this.box_height);
 
+        if (topLayout) draw_card(ctx, this.box_x_offset, this.box_y_offset, this.box_width, this.box_height);
         var pad_x = this.box_width * 0.08;
         var pad_y = this.box_height * 0.10;
         var inner_x = this.box_x_offset + pad_x;
@@ -1252,7 +1265,7 @@ export class GaussianPlot{
  * Fills a box with the theme's card colour: an outlined rectangle in the classic look, a rounded
  * card without an outline in the Bloom themes.
  */
-function draw_card(ctx, x, y, width, height) {
+export function draw_card(ctx, x, y, width, height) {
     ctx.beginPath();
     ctx.fillStyle = theme.box;
     rounded_rect(ctx, x, y, width, height, theme.box_radius * Math.min(width, height));
