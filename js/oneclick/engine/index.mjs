@@ -10,6 +10,12 @@ export const CLOCK_IDS = Object.freeze({best: keys.key_chars.length * keys.n_pre
 const alphabet = keys.key_chars;
 const copy = value => structuredClone(value);
 
+// Leave distinct Enter phases for the literal, Undo and idle Settings even at the fastest speed.
+const maxLikelyCount = Math.round(Math.min(...config.period_li) / config.ideal_wait_s) - 3;
+export function isLikelyCount(count) {
+    return Number.isInteger(count) && count >= 1 && count <= maxLikelyCount;
+}
+
 // Preserve the service's original normalization, including flooring absent characters.
 function formatCharacters(results) {
     const probabilities = {};
@@ -64,9 +70,14 @@ function phaseAngle(group, id) {
 
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
-    useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false, commands = []} = {}) {
-    if (top5 && top6) throw new TypeError('Choose only one of top5 and top6');
-    const ranked = top5 || top6;
+    useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
+    likelyCount = null, commands = []} = {}) {
+    if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
+    if ([top5, top6, likelyCount !== null].filter(Boolean).length > 1) {
+        throw new TypeError('Choose at most one of likelyCount, top5 and top6');
+    }
+    const fixedCount = top5 ? 5 : likelyCount;
+    const ranked = fixedCount !== null || top6;
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
     // How many completions one letter's key may show; the clock IDs keep n_pred slots per letter either way.
     if (!Number.isInteger(wordsPerLetter) || wordsPerLetter < 1 || wordsPerLetter > keys.n_pred) throw new RangeError('Invalid wordsPerLetter');
@@ -95,7 +106,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
     function requestWords() {
         wordComplete = false;
         effects.push({type: 'predict-words', left: typed, distribs: formattedObservations(),
-            numBest: keys.num_best_fetch, numPrefix: keys.num_prefix_fetch, config: 'nomon'});
+            numBest: Math.max(keys.num_best_fetch, fixedCount ?? 0), numPrefix: keys.num_prefix_fetch, config: 'nomon'});
     }
     function placeGroupedWords(length) {
         wordsByLetter = {};
@@ -213,7 +224,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                 break;
             case 'prediction-response':
                 if (ranked) {
-                    const limit = top5 ? 5 : (observations.length === 0 ? 3 : 6);
+                    const limit = fixedCount ?? (observations.length === 0 ? 3 : 6);
                     rankedWords = rankWords(event.data, observations.length, limit);
                 } else {
                     prefix = normalizeWords(event.data.prefix, 'prefix');

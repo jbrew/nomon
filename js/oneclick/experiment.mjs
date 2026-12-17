@@ -121,7 +121,8 @@ export class Experiment {
         const wordErrors = editDistance(targetWords, output ? output.split(' ') : []);
         return structuredClone({schema_version: 2, started_at: this.startedAt, duration_ms: this.elapsed(),
             model: this.model, theme: this.theme, initial_speed_index: this.initialSpeed,
-            layout: this.layout, words_per_letter: this.wordsPerLetter, phrase_id: this.phraseId, seed: this.seed,
+            layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
+            phrase_id: this.phraseId, seed: this.seed,
             reference: this.reference, output, pending_letters: state.observations.length,
             ready_ms: this.readyMs, completed: false, actions: this.actions, requests: this.requests,
             connection_events: this.connectionEvents,

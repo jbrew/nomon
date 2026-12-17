@@ -3,6 +3,8 @@
 // are the Bloom · Beside design (Apple-style light and dark colours, a soft clock ring, bigger clocks
 // with the letter beside them, and words on chips). Only colours, shapes and positions change, never timing.
 
+import {isLikelyCount} from './engine/index.mjs';
+
 const classic = {
     name: 'classic',
     font: 'Helvetica, sans-serif',
@@ -116,17 +118,19 @@ export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 const requestedLayout = params.get('layout');
-export const layout = ['top', 'top5', 'top6'].includes(requestedLayout) ? requestedLayout : 'inline';
+export const layout = ['top', 'top5', 'top6', 'likely'].includes(requestedLayout) ? requestedLayout : 'inline';
 export const topLayout = layout !== 'inline';
-export const rankedLayout = layout === 'top5' || layout === 'top6';
+export const rankedLayout = layout === 'top5' || layout === 'top6' || layout === 'likely';
 const base = themes[params.get('theme')] || bloom;
 const mono = params.get('clocks') === 'mono';
 const roles = mono ? null : bluegreen[base.name];
 // The Bloom themes draw each clock as a dot travelling a track, with the letter inside; ?clock=hands
 // draws hand clocks instead.
 const dot = base !== classic && !['hand', 'hands'].includes(params.get('clock'));
-// Keep the default single-word layout unless a supported multi-word count is requested.
+// Likely uses one total for every prediction menu. Inline and Top use a per-letter cap.
 const wordCount = params.get('words');
+export const likelyCount = layout !== 'likely' ? null
+    : /^\d+$/.test(wordCount) && isLikelyCount(Number(wordCount)) ? Number(wordCount) : 6;
 export const wordsPerLetter = rankedLayout || (topLayout && wordCount === null) ? 3
     : wordCount === '2' || wordCount === '3' ? Number(wordCount) : 1;
 

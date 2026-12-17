@@ -244,6 +244,45 @@ test('top6 offers three next words, then six ranked choices until commit or Undo
  start();
  assert.throws(()=>createOneClickEngine({top5:true,top6:true}),/top5 and top6/);
 });
+test('likely keeps the same ranked count at sentence start, mid-word, after commit and after Undo', () => {
+ const options = ['there','they','then','these','thus','that','those','the','their'].map((text,i) => ({text,logprob:-i}));
+ for (const likelyCount of [1,4,6,8]) {
+  const engine = offsetEngine({likelyCount, wordsPerLetter:1});
+  const reply = data => engine.dispatch({type:'prediction-response',time:engine.getSnapshot().words.latest_time,data}).snapshot;
+  const labels = s => s.valid_word_indices.map(id => s.words.clocks[id].label);
+  const start = () => {
+   const s = reply({prefix:options});
+   assert.deepEqual(labels(s),[...options.slice(0,likelyCount).map(w=>w.text),'Undo']);
+   assert.equal(s.literal_word,null);
+  };
+  start();
+  engine.dispatch({type:'space',time:0});
+  const mid = reply({prefix:[...options,{text:'THERE',logprob:-1.5}],best:[{text:'i',logprob:-0.5}]});
+  const expected = ['there','i','they','then','these','thus','that','those'].slice(0,likelyCount);
+  assert.deepEqual(labels(mid),[...expected,mid.literal_word.text,'Undo']);
+  assert.deepEqual(labels(engine.dispatch({type:'word-clock-reflow'}).snapshot),labels(mid));
+  assert.equal(pressWithOffset(engine,likelyCount-1,0).typed,expected.at(-1)+' ');
+  start();
+  assert.equal(pressWithOffset(engine,CLOCK_IDS.undo,0).typed,'');
+  start();
+  assert.deepEqual(labels(reply({prefix:options.slice(0,1)})),['there','Undo']);
+ }
+});
+test('likely leaves distinct phases for all controls at the fastest speed and rejects unsafe counts', () => {
+ const engine = offsetEngine({likelyCount:18, commands:[{idle:true,label:'Settings'}]});
+ const {effects} = engine.dispatch({type:'space',time:0});
+ assert.ok(effects[0].numBest >= 18);
+ const best = [...'abcdefghijklmnopqrst'].map((text,i) => ({text,logprob:-i}));
+ engine.dispatch({type:'prediction-response',time:0,data:{best}});
+ const s = engine.dispatch({type:'idle'}).snapshot;
+ assert.deepEqual(s.valid_word_indices,[...Array(18).keys(),CLOCK_IDS.literal,CLOCK_IDS.undo,CLOCK_IDS.command]);
+ assert.equal(new Set(s.valid_word_indices.map(id=>s.words.phases[id])).size,21);
+ assert.equal(pressWithOffset(engine,17,0).typed,'r ');
+ for (const likelyCount of [0,-1,19,1.5,'5',NaN]) {
+  assert.throws(()=>createOneClickEngine({likelyCount}),/likelyCount/);
+ }
+ for (const flag of ['top5','top6']) assert.throws(()=>createOneClickEngine({[flag]:true,likelyCount:4}),/likelyCount/);
+});
 test('a command word offers its clock, and choosing it types nothing',()=>{
  const engine=offsetEngine({commands:[{word:'set',label:'Settings'}]});
  for(let i=0;i<3;i++)engine.dispatch({type:'space',time:engine.getSnapshot().letters.latest_time+0.01*(i+1)});

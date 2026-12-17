@@ -3,7 +3,7 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
-import {theme, wordsPerLetter, layout, topLayout, rankedLayout} from './theme.js';
+import {theme, wordsPerLetter, layout, topLayout, rankedLayout, likelyCount} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
 import {Settings} from './settings.js';
 import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
@@ -117,6 +117,7 @@ export class Keyboard{
             trial.layout = layout;
             trial.initialSpeed = this.rotate_index;
             trial.wordsPerLetter = rankedLayout ? null : wordsPerLetter;
+            trial.likelyCount = likelyCount;
         }
         this.now = now;
         this.transport = transport ?? createPredictionTransport(new URLSearchParams(location.search), message => {
@@ -132,7 +133,7 @@ export class Keyboard{
         }, trial);
         const hasSettings = topLayout || theme.finish_card;
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
-            wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6',
+            wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
             commands: hasSettings ? [{idle: true, preserveInput: topLayout, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;

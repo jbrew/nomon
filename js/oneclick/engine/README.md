@@ -73,7 +73,13 @@ Effects are data, not automatically executed operations:
 
 The default placement uses prefix clocks 0–80 (`letterIndex * 3 + slot`) and BEST clocks 81–83. The literal clock is 84 and Undo is 85 in every layout. `CLOCK_IDS` exports the BEST base, literal, and Undo IDs. Selection ties retain the first clock in `valid_word_indices`.
 
-Use `createOneClickEngine({top5: true})` or `createOneClickEngine({top6: true})` to rank exact-length BEST words and longer prefix completions together. These options are mutually exclusive. Top5 uses clocks 0–4 throughout. Top6 uses clocks 0–2 with no observations and clocks 0–5 once the first letter is entered. After a commit or Undo, the next prediction response uses the three-word limit again. The engine compares `logprob` before any group limits, uses the optional service `rank` to break ties and keeps the highest-scoring spelling of each case-insensitive word. It ignores the per-letter cap. Read active predictions from `words.clocks` in rank order. `words_by_letter` is empty, `top_word` is the leading prediction and `best_words` contains only displayed whole words with their actual `clock_id`.
+Pass one of these mutually exclusive options to `createOneClickEngine` to rank exact-length BEST words and longer prefix completions together.
+
+- `{likelyCount: 4}` uses clocks 0–3 at sentence start, mid-word and after a commit or Undo. The count accepts integers 1–18. The fastest rotation has 21 phases, leaving three for the literal, Undo and Settings. The browser defaults to six for `?layout=likely`.
+- `{top5: true}` uses clocks 0–4 throughout.
+- `{top6: true}` uses clocks 0–2 with no observations and clocks 0–5 once the first letter is entered. After a commit or Undo, the next prediction response uses the three-word limit again.
+
+The engine compares `logprob` before any group limits, uses the optional service `rank` to break ties and keeps the highest-scoring spelling of each case-insensitive word. It ignores the per-letter cap. Only available predictions get clocks. The literal is a separate choice once observations exist. Read active predictions from `words.clocks` in rank order. `words_by_letter` is empty, `top_word` is the leading prediction and `best_words` contains only displayed whole words with their actual `clock_id`.
 
 Snapshots describe logical phase angles. Existing canvas widgets may retain their previous hand drawing until the next frame, just as before extraction. Do not mutate snapshots expecting to change a session; use events. Snapshot serialization is for inspection/transport, not checkpoint restoration. Predictor input is expected to follow the existing service contract; malformed/non-finite service probabilities have not acquired a new recovery policy in this refactor.
 

@@ -1,5 +1,5 @@
 import * as kconfig from './kconfig.js';
-import {theme, rounded_rect, topLayout} from './theme.js';
+import {theme, rounded_rect, topLayout, likelyCount} from './theme.js';
 
 // Global variable to track font setting
 var current_font = 'regular';
@@ -176,8 +176,14 @@ export class KeyGrid {
      * Calculates the pixel positions for the bounding rectangles in the keygrid. Needs to be recalled on any window resizing event.
      */
     generate_layout() {
-        this.predictionRows = this.keygrid_canvas.window_width < 1050 ? 2 : 1;
-        this.predictionHeight = topLayout ? this.keygrid_canvas.screen_height * (this.predictionRows === 2 ? 0.46 : 0.32) : 0;
+        const narrow = this.keygrid_canvas.window_width < 1050;
+        this.predictionRows = narrow ? 2 : 1;
+        if (likelyCount !== null) {
+            // Size for the literal too, so entering a letter never moves the letter clocks.
+            this.predictionRows = Math.min(3, Math.ceil((likelyCount + 1) / (narrow ? 4 : 7)));
+        }
+        const predictionShare = [0, 0.32, 0.46, 0.55][this.predictionRows];
+        this.predictionHeight = topLayout ? this.keygrid_canvas.screen_height * predictionShare : 0;
         const letterHeight = this.keygrid_canvas.screen_height - this.predictionHeight;
         var y_height = letterHeight / this.target_layout.length * 0.95;
         var y_spacing = letterHeight / (this.target_layout.length + 1) * 0.05;

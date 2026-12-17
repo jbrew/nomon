@@ -388,13 +388,15 @@ async function checkWordsPerLetter(browser) {
 
 async function checkTopLayout(browser, layoutName) {
  const top5 = layoutName === 'top5';
- const ranked = top5 || layoutName === 'top6';
+ const likely = layoutName === 'likely';
+ const ranked = top5 || layoutName === 'top6' || likely;
  const screenshot = process.env[`QUICKCLICK_${layoutName.toUpperCase()}_SCREENSHOT`];
  const page = await browser.newPage({viewport:{width:1440,height:900}});
  page.setDefaultTimeout(10000);
  const errors = [];
  page.on('pageerror',error => errors.push(error.message));
  const predictions = ['there', 'i', 'thanks', 'a', 'throughout', 'this', 'o'];
+ if (likely) predictions.push('the','then','their','to','they','that','and','therefore','through','though','together','those');
  await mockTextSlinger(page, 'subword', [], () => predictions);
  await page.route('https://code.jquery.com/**', route => route.fulfill({body:'', contentType:'text/javascript'}));
  await page.route('https://fonts.googleapis.com/**', route => route.fulfill({body:'', contentType:'text/css'}));
@@ -442,7 +444,7 @@ async function checkTopLayout(browser, layoutName) {
    }
   }
  }
- const atStart = top5 ? 6 : 4;
+ const atStart = likely ? 7 : top5 ? 6 : 4;
  const midWord = top5 ? 7 : 8;
  async function rest(seconds) {
   await page.evaluate(seconds => {
@@ -453,7 +455,7 @@ async function checkTopLayout(browser, layoutName) {
  }
  await page.evaluate(() => testKeyboard.animate());
  await checkClocks(atStart);
- if (screenshot && layoutName === 'top6') await page.screenshot({path:screenshot + '.start.png'});
+ if (screenshot && (layoutName === 'top6' || likely)) await page.screenshot({path:screenshot + '.start.png'});
  await rest(9.9);
  await checkClocks(atStart);
  await rest(10);
@@ -502,12 +504,38 @@ async function checkTopLayout(browser, layoutName) {
  assert.equal(await page.evaluate(() => testKeyboard.typed),'thanks ');
  if (ranked) {
   // A whole-word fallback can be anywhere in the ranking, here at index 1.
-  await page.goto(url + '&experiment=1&reference=z&words=1');
+  await page.goto(url + '&experiment=1&reference=z&words=' + (likely ? 4 : 1));
   const report = await simulatePhrase(page, {retries:0});
   assert.equal(report.layout,layoutName);
   assert.equal(report.words_per_letter,null);
+  assert.equal(report.likely_count,likely ? 4 : null);
+  if (likely) assert.deepEqual(report.actions.map(a=>a.enter_clock_count),[5,6]);
   assert.equal(report.output,'i');
   assert.equal(report.simulation.words[0].outcome,'top-whole-word');
+ }
+ if (likely) {
+  for (const [query,count] of [['',6],['&words=1',1],['&words=0',6],['&words=2.5',6],['&words=19',6],['&words=18',18]]) {
+   const reference = predictions[count-1];
+   await page.goto(url + '&experiment=1&reference=' + reference + query);
+   const report = await simulatePhrase(page);
+   assert.equal(report.likely_count,count);
+   assert.equal(report.summary.presses,1);
+   assert.equal(report.output,reference);
+   assert.deepEqual(report.actions[0].enter_clocks.map(c=>c.label),[...predictions.slice(0,count),'Undo']);
+   const cards = await page.evaluate(() => {
+    const {clockgrid, keygrid} = window.trialDriver.keyboard;
+    const predictions = [...clockgrid.wordClocks].filter(([id])=>id<84).map(([,c])=>c);
+    return {labels:predictions.map(c=>c.text),rowCount:new Set(predictions.map(c=>c.y_pos)).size,
+     aboveLetters:predictions.every(c=>c.y_pos+2.1*c.radius<keygrid.y_positions[0][0])};
+   });
+   assert.deepEqual(cards.labels,predictions.slice(0,count));
+   assert.equal(cards.aboveLetters,true);
+   assert.equal(cards.rowCount,count===18 ? 3 : count===1 ? 1 : 2);
+   if (screenshot && count===18) {
+    await page.evaluate(() => document.getAnimations().forEach(animation => animation.finish()));
+    await page.screenshot({path:screenshot + '.max.png'});
+   }
+  }
  }
  if (layoutName === 'top6') {
   // The sixth prediction shares its next letter with several other candidates.
@@ -535,6 +563,7 @@ async function checkTopLayout(browser, layoutName) {
 let browser;
 try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
+ await checkTopLayout(browser, 'likely');
  await checkTopLayout(browser, 'top6');
  await checkTopLayout(browser, 'top5');
  await checkTopLayout(browser, 'top');

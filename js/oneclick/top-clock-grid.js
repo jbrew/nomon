@@ -3,17 +3,19 @@ import {key_chars, n_pred} from './kconfig.js';
 import {theme, rankedLayout} from './theme.js';
 import {Clock, draw_card, getFontFamily} from './widgets.js';
 
-function predictionRows(state, narrow) {
+function predictionRows(state, maxRows) {
     const literal = state.literal_word ? [{title: 'As typed', ids: [CLOCK_IDS.literal]}] : [];
     if (rankedLayout) {
         const ids = state.valid_word_indices.filter(id => id < CLOCK_IDS.literal);
-        const predictions = slots => ({title: 'Predictions', ids: slots});
         const count = ids.length + literal.length;
-        if (narrow && count > 3) {
-            const split = Math.ceil(count / 2);
-            return [[predictions(ids.slice(0, split))], [predictions(ids.slice(split)), ...literal]];
-        }
-        return [ids.length ? [predictions(ids), ...literal] : literal];
+        const rows = count > 3 ? maxRows : 1;
+        // Balance the cards across rows in rank order, with the literal last.
+        return Array.from({length: rows}, (_, row) => {
+            const slots = ids.slice(Math.ceil(row * count / rows), Math.ceil((row + 1) * count / rows));
+            const groups = slots.length ? [{title: 'Predictions', ids: slots}] : [];
+            if (row === rows - 1) groups.push(...literal);
+            return groups;
+        });
     }
     // Recover the service ranking after grouping completions by next letter.
     const prefix = state.valid_word_indices.filter(id => id < CLOCK_IDS.best);
@@ -24,7 +26,7 @@ function predictionRows(state, narrow) {
         {title: 'Whole words', ids: state.best_words.map((_, i) => CLOCK_IDS.best + i)},
         ...literal
     ].filter(group => group.ids.length);
-    return narrow && groups.length > 1 ? [groups.slice(0, 1), groups.slice(1)] : [groups];
+    return maxRows > 1 && groups.length > 1 ? [groups.slice(0, 1), groups.slice(1)] : [groups];
 }
 
 export class TopClockGrid {
@@ -71,7 +73,7 @@ export class TopClockGrid {
             layer.ctx.clearRect(0, 0, width, height);
         }
         this.wordClocks.clear();
-        const rows = predictionRows(state, keygrid.predictionRows === 2);
+        const rows = predictionRows(state, keygrid.predictionRows);
         const rowHeight = height / rows.length;
         for (const [index, row] of rows.entries()) {
             if (!row.length) continue;

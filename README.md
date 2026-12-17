@@ -16,18 +16,23 @@ Set `?words=2` or `?words=3` to allow that many predictions in each letter box. 
 
 Open [the top prediction layout](http://127.0.0.1:8000/html/oneclick.html?layout=top) with `?layout=top`. Enter selects a completion, a whole word, or the literal spelling under **As typed** above the three rows of letter clocks. This layout allows all three completions to share the same next letter by default. Add `&words=1` or `&words=2` to limit them.
 
-Two layouts rank completions and whole words together. Both use the same 0.5 mixture as the other layouts.
+Three layouts rank completions and whole words together using the same 0.5 mixture as the other layouts.
 
 | Layout | Before the first letter | After one or more letters |
 | --- | --- | --- |
 | [`?layout=top5`](http://127.0.0.1:8000/html/oneclick.html?layout=top5) | Up to five next words | Up to five predictions plus the literal spelling |
 | [`?layout=top6`](http://127.0.0.1:8000/html/oneclick.html?layout=top6) | Up to three next words | Up to six predictions plus the literal spelling |
+| [`?layout=likely&words=4`](http://127.0.0.1:8000/html/oneclick.html?layout=likely&words=4) | Four next words | Four predictions plus the literal spelling |
 
-The highest-scoring distinct words appear in descending order, reading left to right and then across the second row on narrow screens. All predictions can share the same next letter. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction. Both layouts ignore `words`. Experiment reports record the layout name and set `words_per_letter` to `null` for `top5` and `top6`.
+For **Likely**, `words` sets the total number of predictions from sentence start through every word, including after a commit or Undo. Choose an integer from 1 to 18. [`?layout=likely`](http://127.0.0.1:8000/html/oneclick.html?layout=likely) defaults to six, as does an invalid count. Top5 and Top6 ignore `words`.
+
+The highest-scoring distinct words appear in descending order, left to right and then down the rows. All predictions can share the same next letter. If the predictor returns fewer eligible words than requested, the keyboard shows all available choices. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction.
+
+Experiment reports set `words_per_letter` to `null` for all three ranked layouts. The `likely_count` field records the configured total for Likely and is `null` for other layouts. Each action's `enter_clocks` lists the actual choices, including controls.
 
 Including Undo, `top6` and `top` each offer up to four Enter clocks at word start and eight mid-word during continuous typing. The difference is that `top6` can use all six prediction slots for either kind of prediction, while `top` reserves three slots for each kind.
 
-In all three top layouts, **Undo** stays in the lower right. After 10 seconds without a switch press, **Settings** appears below it. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
+In all four layouts with predictions above the letters, **Undo** stays in the lower right. After 10 seconds without a switch press, **Settings** appears below it. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
 
 Apache serves the keyboard at `https://quickclick.imagineville.org/`. The browser connects directly to TextSlinger for predictions. In the JSON configuration passed to `textslinger-server` with `--config`, add `"https://quickclick.imagineville.org"` to the top-level `allowed_origins` list, preserve any existing entries, and restart the prediction service. To use the local keyboard against that same service, also add `"http://127.0.0.1:8000"`.
 
