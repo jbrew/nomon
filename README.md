@@ -68,30 +68,119 @@ After installing Playwright and Chromium (see below), run one phrase against the
 node scripts/simulate-phrase.mjs --reference "cat dog" --model subword --retries 1 > trial.json
 ```
 
-The driver waits for each word response. It selects the reference word as soon as it appears on a prediction clock. After one letter press per reference character, a missing target triggers an Enter on **Undo**, followed by a fresh attempt at the same word. The default allows **one Undo per reference word** (two attempts total). Set `--retries N` to any nonnegative integer. Use `--retries 0` to skip planned retries or `--retries 2` for up to three attempts per word. A mistimed Enter can still select Undo after the planned retry limit. After exhausting the budget, the driver selects the highest-ranked displayed whole word, or the literal clock if there are no whole-word predictions. The next word uses the actual committed text.
+The driver waits for each word response and selects the reference word as soon as it appears. A matching prediction takes priority (`target-prediction`). If only **As typed** matches, the driver aims Enter at that clock immediately (`target-literal`), even when a different whole word is available or the retry budget is zero. Both selections use the usual clock timing and Enter noise.
+
+After one letter press per reference character, the driver plans an **Undo** only if neither choice matches. The default allows **one Undo per reference word** (two attempts total). Set `--retries N` to any nonnegative integer. Use `--retries 0` to skip planned retries or `--retries 2` for up to three attempts per word. A mistimed Enter can still select Undo after the planned retry limit. If neither choice matches and no retries remain, the driver selects the highest-ranked displayed whole word (`top-whole-word`) or, if none is available, the literal clock (`literal-fallback`). The next word uses the actual committed text.
+
+New trial reports record `simulation.selection_policy` as `prediction-then-literal`. Earlier runs, including Houston 4, could retry even when **As typed** was correct. Keep those results separate from new trials.
 
 The JSON includes the retry limit, each word’s actual Undo count, the selected word and how it was chosen. Every Undo, repeated letter and final selection counts as a press. Use `--noise-sd-ms 80 --seed 7` to apply Gaussian timing noise with an 80 ms standard deviation to both letter and Enter presses, including Undo. The default is 0 ms. Override either clock separately with `--noise-ms` for letters or `--enter-noise-ms` for Enter. For example, `--noise-sd-ms 80 --enter-noise-ms 0` keeps Enter precise. Each retry gets fresh offsets paired across conditions by reference position and attempt.
 
 A mistimed word selection commits the selected word and advances to the next reference word. An actual Undo retries the current reference word from the resulting keyboard state. The report records the intended and selected clock and the sampled jitter for each Enter. Clock frames are advanced synthetically; API latency uses real elapsed time. Use `--url` to point the driver at a local experiment page.
 
+### Houston Likely rerun with both models at 0 ms
+
+The paired runner collects fresh subword and n-gram trials using the same 348 COMM2 phrases and seeds as Houston 4. Each model gets 2,958 reference words per prediction count. Both use Bloom, speed 5, zero added timing noise on Space and Enter, and up to one planned retry per word. The simulator selects a matching prediction first and a matching **As typed** spelling before Undo. The runner checks the model, selection policy, menus and actual Enter choices on new and saved trials.
+
+Choose one range before starting. Each range has its own results directory and counterbalanced order. The models run consecutively at each count, with each model first for 174 phrases. Counts 1–5 follow Houston 4's order. Counts 1–6 use six rotations so that each count occurs in every position 58 times.
+
+| Prediction counts | Trials for both models | Estimated time on one Houston runner |
+| --- | ---: | ---: |
+| 1–5 (default) | 3,480 | About 16 hours |
+| 1–6 | 4,176 | About 19 hours |
+
+Houston 4 took 7 h 32 min for subword alone. The estimates use the recorded Houston browser and request times, first-attempt presses to exclude obsolete retries, and a local pilot with 24 n-gram trials spanning phrases of 3–14 words and four subword trials at six predictions. The n-gram timings on Houston remain uncertain. The runner updates its estimate every 24 trials.
+
+#### Run on Houston
+
+Use Python 3.9+, Node 22+ and Playwright Chromium. From the directory containing the archive, set `MAX=5` for the original range or `MAX=6` to include the sixth prediction.
+
+```sh
+conda activate textslinger-server
+tar -xzf quickclick-houston-likely-models-0-r1.tar.gz
+cd quickclick-houston-likely-models-0-r1
+npm ci
+MAX=5
+python3 scripts/run-houston-likely-models.py --max-predictions "$MAX" --smoke
+```
+
+The smoke test uses “i love a sale”, a phrase affected by the old literal rule. Its outputs go into a separate directory ending in `-smoke`. If Chromium is missing, run `npx playwright install chromium` and repeat the test. After `1/1 complete comparisons`, start the full experiment.
+
+```sh
+nohup python3 scripts/run-houston-likely-models.py --max-predictions "$MAX" >> experiment.log 2>&1 < /dev/null &
+tail -f experiment.log
+```
+
+After an interruption, set `MAX` to the same value and repeat the launch command to validate and skip saved trials. To rebuild reports while stopped, use `python3 scripts/run-houston-likely-models.py --max-predictions "$MAX" --report-only`. After `348/348 complete comparisons`, collect the full results.
+
+```sh
+python3 -m zipfile -c "houston-likely-models-1-${MAX}.zip" "test-results/houston-likely-models-1-${MAX}-0-r1"
+```
+
+#### Read the paired reports
+
+Only phrases complete for both models at every count enter the reports. All saved trials remain in `raw/`.
+
+- `summary.csv` lists the two models in consecutive rows for each count. `model-differences.csv` gives n-gram minus subword at the same count. Percentage differences use percentage points.
+- The `subword/` and `ngram/` directories each contain `summary.csv`, `trials.csv`, `press-clocks.csv`, `differences.csv` for all pairs of counts, and `marginal.csv` for adjacent counts. The six-count run includes the 5→6 gain.
+
+### Houston Likely comparison with n-gram at 0 ms
+
+This run repeats Houston 4 with the TextSlinger n-gram model. It uses the same 348 COMM2 phrases, seeds and counterbalanced order for Likely with one through five predictions. That gives 1,740 trials and 2,958 reference words per setting. The runner selects `model=ngram` automatically, as in [Likely with three predictions](https://quickclick.imagineville.org/?layout=likely&words=3&model=ngram).
+
+Space and Enter both have 0 ms added timing noise. The simulator uses Bloom, speed 5 and at most one planned Undo retry per word. It takes a matching prediction first, then a matching **As typed** spelling before considering Undo. Each new or resumed trial must report the n-gram model and this selection policy.
+
+#### Run on Houston
+
+Use Python 3.9+, Node 22+ and Playwright Chromium. The archive includes the phrase list. Run these commands from the directory containing the archive.
+
+```sh
+conda activate textslinger-server
+tar -xzf quickclick-houston-likely-ngram-0-r1.tar.gz
+cd quickclick-houston-likely-ngram-0-r1
+npm ci
+python3 scripts/run-houston-likely-ngram.py --smoke
+```
+
+If Chromium is missing, run `npx playwright install chromium` and repeat the smoke test. It runs one phrase at all five counts in a separate directory ending in `-smoke`. After `1/1 complete comparisons`, start the full run.
+
+```sh
+nohup python3 scripts/run-houston-likely-ngram.py >> experiment.log 2>&1 < /dev/null &
+tail -f experiment.log
+```
+
+After an interruption, repeat the launch command to validate and skip completed trials. Reports refresh every 24 trials and on exit. They include only phrases completed at all five counts. To rebuild reports while stopped, run `python3 scripts/run-houston-likely-ngram.py --report-only`. Once the log shows `348/348 complete comparisons`, collect the results.
+
+```sh
+python3 -m zipfile -c houston-likely-ngram-0-r1.zip test-results/houston-likely-ngram-0-r1
+```
+
+#### Read the results
+
+- `summary.csv` reports keystroke savings, word errors, estimated WPM and literal selections per setting. `trials.csv` breaks these down by phrase.
+- `marginal.csv` measures the letters and presses saved by each additional prediction. `differences.csv` compares all ten pairs of counts.
+- `press-clocks.csv` records the displayed Enter clocks, target rank and timing for each press. The JSON files in `raw/` contain the full traces.
+
+For a comparison with the corrected Houston 4 subword results, use `first_attempt_ks_pct` to exclude retries. Only two Houston 4 trials were rerun with the corrected literal rule. The remaining traces include retries that affect total presses and estimated WPM.
+
 ### Houston Likely comparison at 0 ms
 
 How many Space presses does each additional prediction save? Run each of the 348 Houston COMM2 phrases once at each of [one](https://quickclick.imagineville.org/?layout=likely&words=1), [two](https://quickclick.imagineville.org/?layout=likely&words=2), [three](https://quickclick.imagineville.org/?layout=likely&words=3), [four](https://quickclick.imagineville.org/?layout=likely&words=4) and [five](https://quickclick.imagineville.org/?layout=likely&words=5) predictions. This gives 1,740 fresh trials with 2,958 reference words per condition. The original Houston block supplies only the phrase IDs, texts and seeds.
 
-Both Space and Enter have **0 ms added timing noise**. The simulator still waits for the target clock, applies its usual learned delay and selects a predicted target as soon as it appears. Keep TextSlinger subword, Bloom, speed 5 and one planned Undo retry per word. A word missing after all its letters can still trigger a retry or fallback. Zero jitter removes random timing misses while preserving prediction errors. This experiment measures utility with precise timing. It cannot measure the extra visual search or timing difficulty a person might experience.
+Both Space and Enter have **0 ms added timing noise**. The simulator waits for the target clock and applies its usual learned delay. It selects a matching prediction first, then a matching **As typed** spelling before considering Undo. The experiment uses TextSlinger subword, Bloom, speed 5 and up to one planned retry per word. It measures utility with precise timing and excludes human visual search time.
 
 For a setting of N, the keyboard normally has N + 1 Enter clocks at word start (predictions plus Undo) and N + 2 after a letter (also the literal). The runner checks the actual menus, count setting, both noise levels, zero jitter and intended Enter choices. All five versions of each phrase run consecutively. A ten-phrase Williams design balances order. Over 348 phrases, each count appears in each position 69 or 70 times and each ordered transition within a phrase occurs 69 or 70 times.
 
 #### Run on Houston
 
-Allow **about nine hours** on one sequential runner. Houston 3 took 6 h 33 min for 1,392 trials. Scaling by trial count gives 8 h 11 min. Fewer predictions may require more presses and network requests. Budget up to ten hours if the server is slower or the press count increases.
+Allow **about eight hours** on one sequential runner. Houston 4 took 7 h 32 min for 1,740 trials with the earlier selection policy. The revised run uses a separate results directory.
 
 Use Python 3.9+, Node 22+ and Playwright Chromium. The bundle includes the phrase list. From a source checkout, prepare the inputs once with `python3 scripts/run-houston-likely.py --prepare test-results/houston.zip`.
 
 ```sh
 conda activate textslinger-server
-tar -xzf quickclick-houston-likely-0-r1.tar.gz
-cd quickclick-houston-likely-0-r1
+tar -xzf quickclick-houston-likely-0-r1-literal.tar.gz
+cd quickclick-houston-likely-0-r1-literal
 npm ci
 python3 scripts/run-houston-likely.py --smoke
 ```
@@ -106,7 +195,7 @@ tail -f experiment.log
 Restart with the same command to validate and skip completed trials. Reports refresh every 24 trials and on exit using only phrases with all five counts. Use `python3 scripts/run-houston-likely.py --report-only` while stopped to rebuild the reports. After `348/348 complete comparisons`, collect the results.
 
 ```sh
-python3 -m zipfile -c houston-likely-0-r1.zip test-results/houston-likely-0-r1
+python3 -m zipfile -c houston-likely-0-r1-literal.zip test-results/houston-likely-0-r1-literal
 ```
 
 #### Read the results

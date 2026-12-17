@@ -81,7 +81,8 @@ export async function simulatePhrase(page, {
         while (true) {
             const state = await page.evaluate(() => window.quickClickExperiment.state());
             const count = state.observations.length;
-            const match = state.words.clocks.find(c => c.active && c.id < CLOCK_IDS.literal && c.label === target);
+            // Prediction clocks precede As typed in ID order. Use either exact match before Undo.
+            const match = state.words.clocks.find(c => c.active && c.id <= CLOCK_IDS.literal && c.label === target);
             if (!match && count < target.length) {
                 const letter = state.letters.clocks.find(c => c.label === target[count]);
                 const offset = timingError(seed, wordIndex, undos, count, noiseMs);
@@ -93,7 +94,7 @@ export async function simulatePhrase(page, {
             let id, outcome;
             if (match) {
                 id = match.id;
-                outcome = 'target-prediction';
+                outcome = id === CLOCK_IDS.literal ? 'target-literal' : 'target-prediction';
             } else if (undos < retries) {
                 id = CLOCK_IDS.undo;
                 outcome = 'retry';
@@ -156,7 +157,7 @@ export async function simulatePhrase(page, {
         report.summary.presses += settingsExits;
         report.summary.keystroke_savings_pct = 100 * (1 - report.summary.presses / report.summary.baseline_presses);
     }
-    report.simulation = {clock_start_s: clockStart, settings_exits: settingsExits,
+    report.simulation = {selection_policy: 'prediction-then-literal', clock_start_s: clockStart, settings_exits: settingsExits,
         max_retries_per_word: retries, noise_ms: noiseMs, enter_noise_ms: enterNoiseMs,
         enter_presses: enterPresses, seed: String(seed), words};
     return report;

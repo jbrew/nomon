@@ -280,7 +280,24 @@ async function checkSimulatedRetries(browser) {
   await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&theme=classic&reference=${encodeURIComponent(reference)}`);
   return simulatePhrase(page, options);
  }
- const exhausted = await run('an cats an');
+ // The literal is correct even though the model prefers "at". Commit it immediately.
+ const exact = await run('an cats an');
+ assert.equal(exact.simulation.selection_policy, 'prediction-then-literal');
+ assert.equal(exact.output, 'an cats an');
+ assert.equal(exact.summary.presses, 7);
+ assert.deepEqual(exact.simulation.words.map(w=>w.outcome), ['target-literal','target-prediction','target-literal']);
+ assert.deepEqual(exact.simulation.enter_presses.map(p=>p.intended_id), [84,6,84]);
+ assert.ok(exact.simulation.words.every(w=>w.undos===0));
+ assert.ok(requests.some(r=>r.left_context === 'an cats '));
+ correctOn = 1;
+ const duplicate = await run('an');
+ assert.equal(duplicate.simulation.words[0].outcome,'target-prediction');
+ assert.equal(duplicate.simulation.enter_presses[0].intended_id,81);
+ assert.equal(duplicate.actions.at(-1).enter_clocks.filter(c=>c.label==='an').length,2);
+ correctOn = Infinity;
+ // Deliberately misspell the literal to exercise retries and fallback. Keep Enter precise.
+ const misspell = {noiseMs:600, enterNoiseMs:0, seed:'7'};
+ const exhausted = await run('an cats an', misspell);
  assert.equal(exhausted.output, 'at cats at');
  const times = [exhausted.simulation.clock_start_s, ...exhausted.actions.map(a => a.engine_time_s)];
  assert.ok(times.slice(1).every((t, i) => t > times[i]));
@@ -295,14 +312,19 @@ async function checkSimulatedRetries(browser) {
  }
  assert.deepEqual(exhausted.actions.filter(a=>a.choice==='Undo').map(a=>a.pending_letters_before),[2,2]);
  correctOn = 2;
- const recovered = await run('an', {retries: 2});
+ const recovered = await run('an', {...misspell, retries: 2});
  assert.equal(recovered.output, 'an');
  assert.equal(recovered.simulation.words[0].outcome, 'target-prediction');
  assert.equal(recovered.simulation.words[0].undos, 1);
  correctOn = Infinity;
- assert.equal((await run('an', {retries: 0})).summary.presses, 3);
+ const noRetries = await run('an', {retries: 0});
+ assert.equal(noRetries.summary.presses, 3);
+ assert.equal(noRetries.simulation.words[0].outcome, 'target-literal');
  empty = true;
- const literal = await run('an', {retries: 2});
+ const onlyLiteral = await run('an', {retries: 2});
+ assert.equal(onlyLiteral.simulation.words[0].outcome, 'target-literal');
+ assert.equal(onlyLiteral.simulation.words[0].undos, 0);
+ const literal = await run('an', {...misspell, retries: 2});
  assert.equal(literal.simulation.words[0].outcome, 'literal-fallback');
  assert.equal(literal.simulation.words[0].undos, 2);
  empty = false;
@@ -344,7 +366,7 @@ async function checkSimulatedRetries(browser) {
  assert.equal(top.summary.presses, top.actions.length + top.simulation.settings_exits);
  assert.equal(top.output, 'cats');
  await page.close();
- console.log('Simulated retry, recovery, per-word reset, ranked fallback and literal fallback passed');
+ console.log('Simulated literal matches, retry, recovery, per-word reset, ranked fallback and literal fallback passed');
 }
 
 async function checkWordsPerLetter(browser) {
@@ -503,15 +525,21 @@ async function checkTopLayout(browser, layoutName) {
  await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(() => testKeyboard.typed),'thanks ');
  if (ranked) {
-  // A whole-word fallback can be anywhere in the ranking, here at index 1.
   await page.goto(url + '&experiment=1&reference=z&words=' + (likely ? 4 : 1));
   const report = await simulatePhrase(page, {retries:0});
   assert.equal(report.layout,layoutName);
   assert.equal(report.words_per_letter,null);
   assert.equal(report.likely_count,likely ? 4 : null);
   if (likely) assert.deepEqual(report.actions.map(a=>a.enter_clock_count),[5,6]);
-  assert.equal(report.output,'i');
-  assert.equal(report.simulation.words[0].outcome,'top-whole-word');
+  assert.equal(report.output,'z');
+  assert.equal(report.simulation.words[0].outcome,'target-literal');
+  assert.equal(report.simulation.enter_presses[0].selected_id,84);
+  // A misspelled literal still falls back to the displayed whole word at rank two.
+  await page.reload();
+  const fallback = await simulatePhrase(page, {retries:0, noiseMs:600, seed:'7'});
+  assert.equal(fallback.output,'i');
+  assert.equal(fallback.simulation.words[0].outcome,'top-whole-word');
+  assert.equal(fallback.simulation.enter_presses[0].selected_id,1);
  }
  if (likely) {
   for (const [query,count] of [['',6],['&words=1',1],['&words=0',6],['&words=2.5',6],['&words=19',6],['&words=18',18]]) {
