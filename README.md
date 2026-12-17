@@ -74,6 +74,48 @@ The JSON includes the retry limit, each word’s actual Undo count, the selected
 
 A mistimed word selection commits the selected word and advances to the next reference word. An actual Undo retries the current reference word from the resulting keyboard state. The report records the intended and selected clock and the sampled jitter for each Enter. Clock frames are advanced synthetically; API latency uses real elapsed time. Use `--url` to point the driver at a local experiment page.
 
+### Houston Likely comparison at 0 ms
+
+How many Space presses does each additional prediction save? Run each of the 348 Houston COMM2 phrases once at each of [one](https://quickclick.imagineville.org/?layout=likely&words=1), [two](https://quickclick.imagineville.org/?layout=likely&words=2), [three](https://quickclick.imagineville.org/?layout=likely&words=3), [four](https://quickclick.imagineville.org/?layout=likely&words=4) and [five](https://quickclick.imagineville.org/?layout=likely&words=5) predictions. This gives 1,740 fresh trials with 2,958 reference words per condition. The original Houston block supplies only the phrase IDs, texts and seeds.
+
+Both Space and Enter have **0 ms added timing noise**. The simulator still waits for the target clock, applies its usual learned delay and selects a predicted target as soon as it appears. Keep TextSlinger subword, Bloom, speed 5 and one planned Undo retry per word. A word missing after all its letters can still trigger a retry or fallback. Zero jitter removes random timing misses while preserving prediction errors. This experiment measures utility with precise timing. It cannot measure the extra visual search or timing difficulty a person might experience.
+
+For a setting of N, the keyboard normally has N + 1 Enter clocks at word start (predictions plus Undo) and N + 2 after a letter (also the literal). The runner checks the actual menus, count setting, both noise levels, zero jitter and intended Enter choices. All five versions of each phrase run consecutively. A ten-phrase Williams design balances order. Over 348 phrases, each count appears in each position 69 or 70 times and each ordered transition within a phrase occurs 69 or 70 times.
+
+#### Run on Houston
+
+Allow **about nine hours** on one sequential runner. Houston 3 took 6 h 33 min for 1,392 trials. Scaling by trial count gives 8 h 11 min. Fewer predictions may require more presses and network requests. Budget up to ten hours if the server is slower or the press count increases.
+
+Use Python 3.9+, Node 22+ and Playwright Chromium. The bundle includes the phrase list. From a source checkout, prepare the inputs once with `python3 scripts/run-houston-likely.py --prepare test-results/houston.zip`.
+
+```sh
+conda activate textslinger-server
+tar -xzf quickclick-houston-likely-0-r1.tar.gz
+cd quickclick-houston-likely-0-r1
+npm ci
+python3 scripts/run-houston-likely.py --smoke
+```
+
+Install Chromium with `npx playwright install chromium` if needed. The smoke run uses a separate directory. After it prints `1/1 complete comparisons`, start the full experiment.
+
+```sh
+nohup python3 scripts/run-houston-likely.py >> experiment.log 2>&1 < /dev/null &
+tail -f experiment.log
+```
+
+Restart with the same command to validate and skip completed trials. Reports refresh every 24 trials and on exit using only phrases with all five counts. Use `python3 scripts/run-houston-likely.py --report-only` while stopped to rebuild the reports. After `348/348 complete comparisons`, collect the results.
+
+```sh
+python3 -m zipfile -c houston-likely-0-r1.zip test-results/houston-likely-0-r1
+```
+
+#### Read the results
+
+- Start with `marginal.csv`. For 1→2, 2→3, 3→4 and 4→5 it pairs the same phrase and reference word across counts. It reports how many words needed fewer, equal or more letters before the first Enter. Positive `first_attempt_letters_saved` and `first_attempt_ks_gain_pp` mean fewer letter presses, excluding retries. The `presses_saved` and `ks_gain_pp` columns include all presses and retries. Both gains use the literal baseline of one press per letter and one Enter per word.
+- `summary.csv` pools counts and times, and `trials.csv` gives one row per phrase and setting. Compare keystroke savings, WER and estimated WPM together. The first-attempt percentages measure targets predicted before typing any letters (`target_at_start_pct`), by the first Enter (`target_at_enter_pct`), or at rank N when selected (`last_rank_use_pct`). A target appearing at rank N after its final letter can save zero letters. Use the marginal comparisons to measure actual benefit.
+- `press-clocks.csv` gives the requested count, actual predictions, total Enter clocks, clock time and one-based target rank for every press. A blank rank means the target was absent from the predictions. The `short_menus` column in the summaries counts presses with fewer than N predictions. Check `raw/` for the full labels and clock phases.
+- `differences.csv` includes all ten paired conditions, higher count minus lower count. Rate differences use percentage points. Estimated WPM counts output characters in groups of five, including internal spaces, divided by simulated selection time plus prediction waits between presses. Clock-only WPM excludes those waits.
+
 ### Houston entry-rate comparison at 160 ms
 
 This experiment runs 348 COMM2 phrases on each of four layouts at [QuickClick](https://quickclick.imagineville.org/). All 1,392 trials are fresh. Only the phrases and seeds come from the original Houston run.
