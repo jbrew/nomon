@@ -49,6 +49,12 @@ The report includes individual prediction attempts with operation, action number
 
 Keystroke savings is `100 × (1 − presses / baseline_presses)`. Every task Space or Enter counts, including Undo. The literal baseline is one press per letter or apostrophe plus one word-selection press per reference word. CER and WER are edit distances divided by reference character and word counts respectively. Scoring removes one automatically appended final space from committed text. For corpus results, sum the counts before computing rates and pool individual latencies for percentiles.
 
+### Enter clocks in trial reports
+
+Version 2 reports record the actual active menu immediately before every task Space and Enter. Each action includes `pending_letters_before`, `enter_clock_count` and `enter_clocks` in engine order. Each clock has its ID, label, kind and current hand phase in ticks. The kinds are `next_word`, `completion`, `whole_word`, `literal`, `undo` and `command` (Settings). Two clocks with the same label still count separately. The action also records `enter_period_s`, `enter_ticks_per_turn` and `enter_frame_age_s` for timing analysis. Check `had_current_predictions` when analyzing human presses during an outstanding request.
+
+Simulated actions also record the zero-based `word_index`, `attempt`, intended clock ID (`intended_id`), `jitter_ms` and `clock_seconds` since the previous press or simulation start. The driver captures the same pre-press state itself when the deployed page still uses version 1. The browser's human reports have no simulated durations and leave the time-weighted mean null.
+
 ### Simulating word retries
 
 After installing Playwright and Chromium (see below), run one phrase against the deployed experiment page:
@@ -62,6 +68,62 @@ The driver waits for each word response. It selects the reference word as soon a
 The JSON includes the retry limit, each word’s actual Undo count, the selected word and how it was chosen. Every Undo, repeated letter and final selection counts as a press. Use `--noise-sd-ms 80 --seed 7` to apply Gaussian timing noise with an 80 ms standard deviation to both letter and Enter presses, including Undo. The default is 0 ms. Override either clock separately with `--noise-ms` for letters or `--enter-noise-ms` for Enter. For example, `--noise-sd-ms 80 --enter-noise-ms 0` keeps Enter precise. Each retry gets fresh offsets paired across conditions by reference position and attempt.
 
 A mistimed word selection commits the selected word and advances to the next reference word. An actual Undo retries the current reference word from the resulting keyboard state. The report records the intended and selected clock and the sampled jitter for each Enter. Clock frames are advanced synthetically; API latency uses real elapsed time. Use `--url` to point the driver at a local experiment page.
+
+### Houston entry-rate comparison at 160 ms
+
+This experiment runs 348 COMM2 phrases on each of four layouts at [QuickClick](https://quickclick.imagineville.org/). All 1,392 trials are fresh. Only the phrases and seeds come from the original Houston run.
+
+| Condition | Query | Word predictions |
+| --- | --- | --- |
+| Original 1 | `?words=1` | Up to one completion per letter box |
+| Original 2 | `?words=2` | Up to two completions per letter box |
+| Top | `?layout=top&words=3` | Up to three completions and three whole words |
+| Top6 | `?layout=top6` | Up to three next words at word start, then six jointly ranked predictions |
+
+All four use TextSlinger subword, Bloom, speed 5, 160 ms Gaussian timing noise on both Space and Enter, and one planned Undo retry per word. The same word, attempt and press share the same timing error across conditions. Each phrase runs on all four layouts consecutively. Across each block of four phrases, each condition appears in every position and follows each other condition once.
+
+Use Python 3.9+, Node 22+ and Playwright Chromium on Linux or macOS. The Houston archive includes the phrase list. From a source checkout, first generate the list from the original archive with `python3 scripts/run-houston-entry.py --prepare test-results/houston.zip`.
+
+```sh
+conda activate textslinger-server
+tar -xzf quickclick-houston-entry-clocks-160-r1.tar.gz
+cd quickclick-houston-entry-clocks-160-r1
+npm ci
+python3 scripts/run-houston-entry.py --smoke
+```
+
+If needed, install the browser with `npx playwright install chromium`. The smoke test runs one phrase in a separate directory. After it prints `1/1 complete comparisons`, launch the full run. Allow about seven hours based on the last Houston run.
+
+```sh
+nohup python3 scripts/run-houston-entry.py >> experiment.log 2>&1 < /dev/null &
+tail -f experiment.log
+```
+
+Restart with the same command after an interruption. The runner validates and skips each saved trial. Browser failures allow up to ten launch attempts, separate from the simulated Undo budget. Reports refresh every 24 trials and on exit, using only phrases with all four results. To rebuild them while stopped, use `python3 scripts/run-houston-entry.py --report-only`.
+
+Results in `test-results/houston-entry-160-r1/` include `summary.csv` for pooled rates, `trials.csv` for individual phrases, `press-clocks.csv` for the pre-press counts and durations, `differences.csv` for all six pairwise comparisons (condition minus baseline), and `raw/` for browser traces. After `348/348 complete comparisons`, collect the results with the following command.
+
+```sh
+python3 -m zipfile -c houston-entry-clocks.zip test-results/houston-entry-160-r1
+```
+
+#### Interpreting clock counts
+
+Plot `wer_pct` against any of the following columns in `trials.csv`. These measures are also in each JSON report under `summary.enter_clocks`. They include word choices, Undo, literal spelling and Settings whenever offered.
+
+- `mean_time` weights the pre-press count by simulated clock seconds, including the wait before the first press. Prediction waits and the final refresh contribute no time.
+- `mean_display` gives equal weight to each pre-press menu, including repeated attempts.
+- `mean_enter` averages the counts at Enter presses alone. `enter_presses` gives the denominator for this mean, `midword_share` and `share_eight_at_enter`. The two shares are fractions for Enter presses after at least one letter and those with exactly eight active choices.
+
+The summary pools the underlying seconds or presses across phrases. Join `press-clocks.csv` to `trials.csv` by condition and phrase ID. Its one-based action and word numbers correspond to the JSON action list and reference words. The raw actions include the ordered labels, IDs, kinds and phases. Older traces remain readable. Missing clock data is excluded from the press file and leaves affected trial and aggregate means unavailable.
+
+#### Interpreting entry rates
+
+- `clock_s` measures simulated time from `simulation.clock_start_s` to the final Enter's `engine_time_s`, including the wait for the first press, Undo and repeated attempts. The simulator freezes clock time while awaiting predictions.
+- `prediction_wait_s` adds real time from each press to the accepted word reply, including any reconnect delay. Startup and the refresh after the last Enter are excluded. The API latency columns still cover every accepted post-startup word request, including the final refresh.
+- `estimated_wpm` is 12 times total output characters divided by total `entry_s` (clock time plus prediction waits). `clock_only_wpm` uses only the clock time. Both count five characters per word, include internal spaces and omit the automatic final space. The runner pools counts and times before dividing.
+
+These are optimistic simulated rates. The driver instantly identifies the target clock and adds no reading, visual search or decision time. Actual output includes mistakes, so compare WPM alongside word error rate and keystroke savings. Browser execution time includes automation overhead and does not measure typing time.
 
 ### Houston layout comparison at 160 ms
 

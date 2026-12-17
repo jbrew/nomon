@@ -1,3 +1,47 @@
+import {CLOCK_IDS} from './engine/index.mjs';
+
+// Use the engine's active order, including controls and duplicate labels with
+// distinct IDs. An Enter can clear the observations or dismiss Settings.
+export function enterClockSnapshot(before, time) {
+    const {words, valid_word_indices: ids} = before;
+    const letters = before.observations.length;
+    const clocks = ids.map(id => {
+        const {label, phase} = words.clocks[id];
+        let kind;
+        if (id === CLOCK_IDS.undo) kind = 'undo';
+        else if (id === CLOCK_IDS.command) kind = 'command';
+        else if (id === CLOCK_IDS.literal) kind = 'literal';
+        else if (!letters) kind = 'next_word';
+        else kind = label.length === letters ? 'whole_word' : 'completion';
+        return {id, label, kind, phase};
+    });
+    return {pending_letters_before: letters, enter_clock_count: clocks.length, enter_clocks: clocks,
+        enter_period_s: words.period, enter_ticks_per_turn: words.num_divs_time,
+        enter_frame_age_s: time - words.latest_time};
+}
+
+// Simulated clock durations exclude prediction waits. Human reports don't
+// have that synthetic time base, so leave the time-weighted mean unset.
+export function enterClockSummary(actions) {
+    let total = 0, enters = 0, atEnter = 0, midword = 0, eight = 0;
+    let seconds = 0, weighted = 0;
+    for (const action of actions) {
+        const n = action.enter_clock_count;
+        total += n;
+        if (action.key === 'enter') {
+            enters++;
+            atEnter += n;
+            if (action.pending_letters_before) midword++;
+            if (n === 8) eight++;
+        }
+        seconds += action.clock_seconds ?? 0;
+        weighted += n * (action.clock_seconds ?? 0);
+    }
+    return {enter_presses: enters, mean_display: actions.length ? total / actions.length : null,
+        mean_enter: enters ? atEnter / enters : null, mean_time: seconds ? weighted / seconds : null,
+        midword_share: enters ? midword / enters : null, share_eight_at_enter: enters ? eight / enters : null};
+}
+
 // One reference phrase per page load keeps committed context and calibration independent.
 function editDistance(reference, output) {
     let previous = Array.from({length: output.length + 1}, (_, i) => i);
@@ -57,6 +101,7 @@ export class Experiment {
         if (!before.ready && after.ready) this.readyMs = this.elapsed();
         if (!before.ready || !['space', 'enter'].includes(event.type)) return;
         const action = {key: event.type, at_ms: this.elapsed(), engine_time_s: event.time,
+            ...enterClockSnapshot(before, event.time),
             typed: after.typed, speed_index: after.rotate_index, had_current_predictions: before.word_response_complete};
         if (event.type === 'enter') {
             action.clock_id = after.last_selection?.id;
@@ -74,7 +119,7 @@ export class Experiment {
         const baseline = this.reference.replaceAll(' ', '').length + targetWords.length;
         const charErrors = editDistance(this.reference, output);
         const wordErrors = editDistance(targetWords, output ? output.split(' ') : []);
-        return structuredClone({schema_version: 1, started_at: this.startedAt, duration_ms: this.elapsed(),
+        return structuredClone({schema_version: 2, started_at: this.startedAt, duration_ms: this.elapsed(),
             model: this.model, theme: this.theme, initial_speed_index: this.initialSpeed,
             layout: this.layout, words_per_letter: this.wordsPerLetter, phrase_id: this.phraseId, seed: this.seed,
             reference: this.reference, output, pending_letters: state.observations.length,
@@ -85,7 +130,7 @@ export class Experiment {
                 reference_characters: this.reference.length, character_errors: charErrors,
                 cer: charErrors / this.reference.length, reference_words: targetWords.length,
                 word_errors: wordErrors, wer: wordErrors / targetWords.length, exact: this.reference === output,
-                word_latency: latencySummary(this.requests)}});
+                enter_clocks: enterClockSummary(this.actions), word_latency: latencySummary(this.requests)}});
     }
 }
 

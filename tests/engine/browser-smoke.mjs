@@ -147,7 +147,9 @@ async function checkKeyboard(browser, mode, experiment = false) {
   assert.deepEqual(one.best_words.map(w=>w.text), ['a']);
   assert.equal(one.words_by_letter.a[0].text, 'cats');
  }
- await aimAt(page, 81);await page.keyboard.press('Enter');
+ await aimAt(page, 81);
+ const beforeEnter = await page.evaluate(()=>testKeyboard.engine_snapshot);
+ await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='a ' && testKeyboard.engine_snapshot.word_response_complete);
  if (experiment) {
   const report = await page.evaluate(()=>quickClickExperiment.report());
@@ -156,6 +158,19 @@ async function checkKeyboard(browser, mode, experiment = false) {
   assert.equal(report.ready_ms >= 0, true);
   assert.equal(report.phrase_id, 'test-1');
   assert.deepEqual(report.actions.map(a=>a.key), ['space', 'enter']);
+  assert.equal(report.schema_version, 2);
+  assert.deepEqual(report.actions.map(a=>a.pending_letters_before), [0,1]);
+  const menu = report.actions[1].enter_clocks;
+  assert.equal(report.actions[1].enter_clock_count, beforeEnter.valid_word_indices.length);
+  assert.deepEqual(menu.map(c=>[c.id,c.label,c.phase]), beforeEnter.valid_word_indices.map(id=>{
+   const c = beforeEnter.words.clocks[id];
+   return [id,c.label,c.phase];
+  }));
+  assert.equal(menu.find(c=>c.id===81).kind,'whole_word');
+  assert.equal(menu.find(c=>c.id===84).kind,'literal');
+  assert.equal(menu.at(-1).kind,'undo');
+  assert.equal(report.summary.enter_clocks.mean_enter,menu.length);
+  assert.equal(report.summary.enter_clocks.mean_time,null);
   assert.equal(report.summary.baseline_presses, 3);
   assert.equal(report.summary.character_errors, 1);
   assert.equal(report.summary.cer, 0.5);
@@ -267,10 +282,18 @@ async function checkSimulatedRetries(browser) {
  }
  const exhausted = await run('an cats an');
  assert.equal(exhausted.output, 'at cats at');
+ const times = [exhausted.simulation.clock_start_s, ...exhausted.actions.map(a => a.engine_time_s)];
+ assert.ok(times.slice(1).every((t, i) => t > times[i]));
  assert.deepEqual(exhausted.simulation.words.map(w=>w.undos), [1, 0, 1]);
  assert.equal(exhausted.summary.presses, 13);
  assert.ok(requests.some(r=>r.left_context === 'at cats '));
  assert.equal(exhausted.actions.filter(a=>a.choice === 'Undo').length, 2);
+ for (const a of exhausted.actions) {
+  assert.equal(a.enter_clock_count,a.enter_clocks.length);
+  assert.equal(a.enter_clocks.some(c=>c.kind==='literal'),a.pending_letters_before>0);
+  if (a.key==='enter') assert.ok(a.enter_clocks.some(c=>c.id===a.intended_id));
+ }
+ assert.deepEqual(exhausted.actions.filter(a=>a.choice==='Undo').map(a=>a.pending_letters_before),[2,2]);
  correctOn = 2;
  const recovered = await run('an', {retries: 2});
  assert.equal(recovered.output, 'an');
@@ -315,6 +338,8 @@ async function checkSimulatedRetries(browser) {
  const top = await simulatePhrase(page, {enterNoiseMs: 3000, seed: '298'});
  assert.equal(top.layout, 'top');
  assert.equal(top.simulation.enter_presses[0].selected, 'Settings');
+ assert.equal(top.actions[0].enter_clocks.at(-1).label, 'Settings');
+ assert.equal(top.actions[0].enter_clocks.at(-1).kind, 'command');
  assert.ok(top.simulation.settings_exits > 0);
  assert.equal(top.summary.presses, top.actions.length + top.simulation.settings_exits);
  assert.equal(top.output, 'cats');
@@ -351,6 +376,12 @@ async function checkWordsPerLetter(browser) {
   assert.equal(report.words_per_letter, count);
   assert.equal(report.output, reference);
   assert.equal(report.summary.presses, 1);
+  // The other boxes fill any remaining completion slots.
+  assert.deepEqual(report.actions[0].enter_clocks.map(c=>c.label),
+   [...candidates.slice(0,count),...candidates.slice(3,6-count),'Undo']);
+  assert.equal(report.actions[0].enter_clock_count,4);
+  assert.equal(report.summary.enter_clocks.mean_time,4);
+  assert.equal(report.summary.enter_clocks.midword_share,0);
  }
  await page.close();
 }
@@ -485,6 +516,17 @@ async function checkTopLayout(browser, layoutName) {
   assert.equal(report.output,'this');
   assert.equal(report.summary.presses,2);
   assert.equal(report.simulation.enter_presses[0].selected_id,5);
+  const [space,enter]=report.actions;
+  assert.deepEqual([space.enter_clock_count,enter.enter_clock_count],[4,8]);
+  assert.deepEqual(enter.enter_clocks.map(c=>c.id),[0,1,2,3,4,5,84,85]);
+  assert.equal(enter.enter_clocks[5].label,'this');
+  assert.equal(enter.intended_id,5);
+  assert.equal(report.summary.enter_clocks.mean_display,6);
+  assert.equal(report.summary.enter_clocks.mean_enter,8);
+  assert.equal(report.summary.enter_clocks.share_eight_at_enter,1);
+  const total=enter.engine_time_s-report.simulation.clock_start_s;
+  assert.equal(space.clock_seconds+enter.clock_seconds,total);
+  assert.equal(report.summary.enter_clocks.mean_time,(4*space.clock_seconds+8*enter.clock_seconds)/total);
  }
  assert.deepEqual(errors,[]);
  await page.close();

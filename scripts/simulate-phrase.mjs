@@ -3,6 +3,7 @@ import {parseArgs} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {CLOCK_IDS} from '../js/oneclick/engine/index.mjs';
 import {use_click_offset} from '../js/oneclick/engine/keyboard-config.mjs';
+import {enterClockSnapshot, enterClockSummary} from '../js/oneclick/experiment.mjs';
 
 // Key the Gaussian timing error by target position and attempt, so other models'
 // earlier completions and retries don't change the timing of later reference words.
@@ -20,8 +21,8 @@ function timingError(seed, wordIndex, attempt, pressIndex, sigmaMs) {
 
 // The driver controls clock frames. API calls and latency measurements keep real time.
 async function pressClock(page, group, id, offset) {
-    await page.evaluate(({group, id, offset}) => {
-        const {keyboard, advance} = window.trialDriver;
+    const before = await page.evaluate(({group, id, offset}) => {
+        const {keyboard, advance, captureMenu} = window.trialDriver;
         const clocks = keyboard.engine_snapshot[group];
         const step = clocks.period / clocks.num_divs_time;
         const position = ((clocks.period / 2 + offset) % clocks.period + clocks.period) % clocks.period;
@@ -32,9 +33,16 @@ async function pressClock(page, group, id, offset) {
             keyboard.animate();
         }
         advance(position - target * step);
+        // Older deployments don't yet include the pre-press menu in actions.
+        // Read it after advancing the hands, while the clock is still frozen.
+        if (captureMenu) {
+            const {words, valid_word_indices, observations} = keyboard.engine_snapshot;
+            return {words, valid_word_indices, observations, time: keyboard.now()};
+        }
     }, {group, id, offset});
     await page.keyboard.press(group === 'letters' ? 'Space' : 'Enter');
     await page.waitForFunction(() => window.trialDriver.keyboard.engine_snapshot.word_response_complete);
+    return before && enterClockSnapshot(before, before.time);
 }
 
 // Requires a fresh experiment page; each Undo clears the current word's observations.
@@ -45,20 +53,28 @@ export async function simulatePhrase(page, {
     if (!Number.isSafeInteger(retries) || retries < 0) throw new Error('retries must be a nonnegative integer');
     if (!Number.isFinite(noiseMs) || noiseMs < 0) throw new Error('noise-ms must be a nonnegative number');
     if (!Number.isFinite(enterNoiseMs) || enterNoiseMs < 0) throw new Error('enter-noise-ms must be a nonnegative number');
-    await page.waitForFunction(() => window.quickClickExperiment?.state().ready);
-    const reference = await page.evaluate(async () => {
-        const {keyboard, animationTimer} = await import(document.getElementById('quickclick-module').src);
+    // Stop real frames before the first predictions arrive so network timing
+    // doesn't set the starting clock phases for the entry-rate comparison.
+    await page.waitForFunction(() => window.quickClickExperiment !== undefined);
+    await page.evaluate(async () => {
+        const {animationTimer} = await import(document.getElementById('quickclick-module').src);
+        clearInterval(animationTimer);
+    });
+    await page.waitForFunction(() => window.quickClickExperiment.state().ready);
+    const {reference, clockStart} = await page.evaluate(async () => {
+        const {keyboard} = await import(document.getElementById('quickclick-module').src);
         const report = window.quickClickExperiment.report();
         if (report.completed || report.actions.length) throw new Error('Open a fresh trial before simulating');
-        clearInterval(animationTimer);
         let time = keyboard.now();
         keyboard.now = () => time;
-        window.trialDriver = {keyboard, advance: seconds => { time += seconds; }};
-        return report.reference;
+        window.trialDriver = {keyboard, captureMenu: !report.summary.enter_clocks,
+            advance: seconds => { time += seconds; }};
+        return {reference: report.reference, clockStart: time};
     });
     if (await page.locator('#instructions-overlay').isVisible()) await page.keyboard.press('Space');
     const words = [];
     const enterPresses = [];
+    const presses = [];
     let settingsExits = 0;
     for (const [wordIndex, target] of reference.split(' ').entries()) {
         let undos = 0, reopened = 0;
@@ -69,7 +85,8 @@ export async function simulatePhrase(page, {
             if (!match && count < target.length) {
                 const letter = state.letters.clocks.find(c => c.label === target[count]);
                 const offset = timingError(seed, wordIndex, undos, count, noiseMs);
-                await pressClock(page, 'letters', letter.id, state.delay_model.mu + offset);
+                const menu = await pressClock(page, 'letters', letter.id, state.delay_model.mu + offset);
+                presses.push({...menu, word_index: wordIndex, attempt: undos, intended_id: letter.id, jitter_ms: offset * 1000});
                 continue;
             }
 
@@ -93,7 +110,8 @@ export async function simulatePhrase(page, {
             // conditions even when they need different numbers of letter presses.
             const key = reopened ? `enter-after-settings-${reopened}` : 'enter';
             const jitter = timingError(seed, wordIndex, undos, key, enterNoiseMs);
-            await pressClock(page, 'words', id, offset + jitter);
+            const menu = await pressClock(page, 'words', id, offset + jitter);
+            presses.push({...menu, word_index: wordIndex, attempt: undos, intended_id: id, jitter_ms: jitter * 1000});
             const selected = await page.evaluate(() => window.trialDriver.keyboard.engine_snapshot.last_selection?.id);
             if (!state.valid_word_indices.includes(selected)) {
                 throw new Error('Unexpected non-text clock selection');
@@ -123,11 +141,23 @@ export async function simulatePhrase(page, {
         }
     }
     const report = await page.evaluate(() => window.quickClickExperiment.finish());
+    if (report.actions.length !== presses.length) throw new Error('Simulated presses do not match trial actions');
+    let previous = clockStart;
+    for (const [i, action] of report.actions.entries()) {
+        Object.assign(action, presses[i]);
+        action.clock_seconds = action.engine_time_s - previous;
+        previous = action.engine_time_s;
+        if (!action.enter_clocks?.length || action.enter_clock_count !== action.enter_clocks.length ||
+            !(action.clock_seconds > 0)) throw new Error('Missing pre-press clock data at action ' + (i + 1));
+    }
+    report.schema_version = Math.max(2, report.schema_version);
+    report.summary.enter_clocks = enterClockSummary(report.actions);
     if (settingsExits) {
         report.summary.presses += settingsExits;
         report.summary.keystroke_savings_pct = 100 * (1 - report.summary.presses / report.summary.baseline_presses);
     }
-    report.simulation = {settings_exits: settingsExits, max_retries_per_word: retries, noise_ms: noiseMs, enter_noise_ms: enterNoiseMs,
+    report.simulation = {clock_start_s: clockStart, settings_exits: settingsExits,
+        max_retries_per_word: retries, noise_ms: noiseMs, enter_noise_ms: enterNoiseMs,
         enter_presses: enterPresses, seed: String(seed), words};
     return report;
 }
