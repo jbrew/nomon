@@ -31,6 +31,8 @@ Configuration supports `rotateIndex` (integer 0–20, default 5), `useClickOffse
 
 Enter selects the active word clock closest to the learned click delay: `abs(clickResidual - offset)`. This applies to prefix, BEST, literal, and Undo clocks. The offset is zero until three non-Undo commits have trained the model, then it is the model's current mean (`delay_model.mu`). Training still uses the original, uncompensated residual, so compensation does not get subtracted twice. Between-word Undo restores the previous model update; if that drops the sample count below three, compensation becomes zero again. The browser and Node engine share this default. Set `useClickOffset: false` explicitly to reproduce the original uncompensated Enter behavior. Space likelihood calculations are unchanged.
 
+Set `wordRotateIndex` (integer 0–20) to give the word group its own speed. If omitted, word clocks use the letter speed at initialization. Both groups continue to receive frames regardless of which physical switch is active. The browser controls focus and routes presses. The engine applies the corresponding group's period to selection timing.
+
 ## Events and results
 
 `dispatch(event)` returns `{snapshot, effects}` synchronously. `getSnapshot()` returns the current snapshot without changing state. Returned objects and response data are detached from internal state. Dispatch `initialize` once; create another instance to restart. Time values are finite seconds from a consistent host time base. The engine never reads the time itself.
@@ -40,11 +42,11 @@ Enter selects the active word clock closest to the learned click delay: `abs(cli
 | `initialize` | `time` | Emits 27 character requests and one word request. |
 | `character-response` | `index`, `data: {results: [{token, logProb}]}`, `time` | Normalizes one transition-matrix row using the original flooring rules. |
 | `prediction-response` | `data: {prefix: [{text, logprob}], best: [{text, logprob}]}`, `time` | Deduplicates/ranks predictions; on readiness, assigns word clocks and rephases letters. |
-| `frame` | `group: 'letters'` or `'words'`, `time` | Advances that group by exactly one phase bin and updates its last-frame timestamp. |
+| `frame` | `group: 'letters'` or `'words'`, `time` | Advances that group by one phase bin and updates its last-frame timestamp. For replay only, an optional positive integer `ticks` combines consecutive frames of the same group. Use the last frame’s time and do not combine frames across a press or other change to the clocks. |
 | `space` | `time` | Appends a letter-likelihood row and requests predictions. Ignored before readiness. |
 | `enter` | `time` | Chooses the nearest active word clock, commits or undoes, clears observations, and requests predictions. Ignored before readiness. |
-| `speed-change` | `index` | Sets the speed index; after readiness, resets only letter-clock phases and period. |
-| `idle` | none | Offers the configured idle command until the next Space or Enter. The browser sends this event after 10 seconds of inactivity. |
+| `speed-change` | `index`, optional `group` | Defaults to `letters` and resets letter phases and period. With `group: 'words'`, sets the word period, rounds the first active choice to the nearest new phase and spaces the rest evenly. The other group, predictions and pending input are preserved. |
+| `idle` | none | Offers the configured idle command until the next Space or Enter. In single-switch mode the browser sends it when the first unpressed word window ends and letters regain focus. In two-switch mode it sends it after 10 seconds of inactivity. |
 | `word-clock-reflow` | none | Rebuilds word placement and resets active word phases; the browser sends this on resize. |
 
 The browser sends separate letter and word frame events with separate timestamp readings, matching the original callbacks. A stalled callback advances one bin, regardless of elapsed time. Click likelihood uses the current phase plus time since that group's last frame. A simulator must therefore generate frame events as well as clicks; sending a late click alone does not advance the clocks.
@@ -75,7 +77,7 @@ The default placement uses prefix clocks 0–80 (`letterIndex * 3 + slot`) and B
 
 Pass one of these mutually exclusive options to `createOneClickEngine` to rank exact-length BEST words and longer prefix completions together.
 
-- `{likelyCount: 4}` uses clocks 0–3 at sentence start, mid-word and after a commit or Undo. The count accepts integers 1–18. The fastest rotation has 21 phases, leaving three for the literal, Undo and Settings. The browser defaults to six for `?layout=likely`.
+- `{likelyCount: 4}` uses clocks 0–3 at sentence start, mid-word and after a commit or Undo. The count accepts integers 1–18. The fastest rotation has 21 phases, leaving three for the literal, Undo and Settings. The browser defaults to three for `?layout=likely`.
 - `{top5: true}` uses clocks 0–4 throughout.
 - `{top6: true}` uses clocks 0–2 with no observations and clocks 0–5 once the first letter is entered. After a commit or Undo, the next prediction response uses the three-word limit again.
 

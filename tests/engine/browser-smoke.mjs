@@ -1,4 +1,5 @@
 // Real page, real Keyboard, fixed WebSocket and legacy HTTP prediction responses. No live LM required.
+import {checkSingleSwitch} from './single-switch-browser.mjs';
 import assert from 'node:assert/strict';
 import {simulatePhrase} from '../../scripts/simulate-phrase.mjs';
 import fs from 'node:fs/promises';
@@ -460,14 +461,14 @@ async function checkTopLayout(browser, layoutName) {
    const count = expected === atStart ? atStart - 1 : midWord - 2;
    assert.deepEqual(cards.slice(0,count).map(c => c[0]), predictions.slice(0,count));
    const rows = new Set(cards.map(c => c[4]));
-   assert.equal(rows.size, page.viewportSize().width < 1050 && cards.length > 3 ? 2 : 1);
+   assert.equal(rows.size, page.viewportSize().width < 1050 && cards.length > (likely ? 4 : 3) ? 2 : 1);
    for (let i=1; i<cards.length; i++) {
     assert.ok(cards[i][4] > cards[i-1][4] || (cards[i][4] === cards[i-1][4] && cards[i][3] > cards[i-1][3]));
    }
   }
  }
- const atStart = likely ? 7 : top5 ? 6 : 4;
- const midWord = top5 ? 7 : 8;
+ const atStart = top5 ? 6 : 4;
+ const midWord = likely ? 5 : top5 ? 7 : 8;
  async function rest(seconds) {
   await page.evaluate(seconds => {
    const time = testKeyboard.last_press_time + seconds;
@@ -542,7 +543,7 @@ async function checkTopLayout(browser, layoutName) {
   assert.equal(fallback.simulation.enter_presses[0].selected_id,1);
  }
  if (likely) {
-  for (const [query,count] of [['',6],['&words=1',1],['&words=0',6],['&words=2.5',6],['&words=19',6],['&words=18',18]]) {
+  for (const [query,count] of [['',3],['&words=1',1],['&words=0',3],['&words=2.5',3],['&words=19',3],['&words=6',6],['&words=18',18]]) {
    const reference = predictions[count-1];
    await page.goto(url + '&experiment=1&reference=' + reference + query);
    const report = await simulatePhrase(page);
@@ -558,7 +559,7 @@ async function checkTopLayout(browser, layoutName) {
    });
    assert.deepEqual(cards.labels,predictions.slice(0,count));
    assert.equal(cards.aboveLetters,true);
-   assert.equal(cards.rowCount,count===18 ? 3 : count===1 ? 1 : 2);
+   assert.equal(cards.rowCount,count===18 ? 3 : count<=3 ? 1 : 2);
    if (screenshot && count===18) {
     await page.evaluate(() => document.getAnimations().forEach(animation => animation.finish()));
     await page.screenshot({path:screenshot + '.max.png'});
@@ -591,6 +592,7 @@ async function checkTopLayout(browser, layoutName) {
 let browser;
 try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
+ await checkSingleSwitch(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkTopLayout(browser, 'likely');
  await checkTopLayout(browser, 'top6');
  await checkTopLayout(browser, 'top5');

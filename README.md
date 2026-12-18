@@ -24,7 +24,7 @@ Three layouts rank completions and whole words together using the same 0.5 mixtu
 | [`?layout=top6`](http://127.0.0.1:8000/html/oneclick.html?layout=top6) | Up to three next words | Up to six predictions plus the literal spelling |
 | [`?layout=likely&words=4`](http://127.0.0.1:8000/html/oneclick.html?layout=likely&words=4) | Four next words | Four predictions plus the literal spelling |
 
-For **Likely**, `words` sets the total number of predictions from sentence start through every word, including after a commit or Undo. Choose an integer from 1 to 18. [`?layout=likely`](http://127.0.0.1:8000/html/oneclick.html?layout=likely) defaults to six, as does an invalid count. Top5 and Top6 ignore `words`.
+For **Likely**, `words` sets the total number of predictions from sentence start through every word, including after a commit or Undo. Choose an integer from 1 to 18. [`?layout=likely`](http://127.0.0.1:8000/html/oneclick.html?layout=likely) shows three predictions when `words` is omitted or invalid. Top5 and Top6 ignore `words`.
 
 The highest-scoring distinct words appear in descending order, left to right and then down the rows. All predictions can share the same next letter. If the predictor returns fewer eligible words than requested, the keyboard shows all available choices. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction.
 
@@ -32,7 +32,43 @@ Experiment reports set `words_per_letter` to `null` for all three ranked layouts
 
 Including Undo, `top6` and `top` each offer up to four Enter clocks at word start and eight mid-word during continuous typing. The difference is that `top6` can use all six prediction slots for either kind of prediction, while `top` reserves three slots for each kind.
 
-In all four layouts with predictions above the letters, **Undo** stays in the lower right. After 10 seconds without a switch press, **Settings** appears below it. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
+In all four layouts with predictions above the letters, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
+
+### Using Space as the only switch
+
+Add `switches=1` to any layout. Try [Likely with three predictions](http://127.0.0.1:8000/html/oneclick.html?layout=likely&switches=1) or [Original with two predictions per letter](http://127.0.0.1:8000/html/oneclick.html?words=2&switches=1). The same setting works with `layout=top`, `layout=top5` and `layout=top6`. Omitting `switches` or using `switches=2` keeps the usual Space and Enter controls.
+
+1. Press Space to dismiss the welcome screen. The letter clocks are active first. Press Space at noon to enter a letter and restart the letter timer.
+2. Wait for the **orange targets** to move to the word clocks. You can now select a prediction, **As typed** or **Undo**. The targets show which group receives Space, even while the clocks fade.
+3. After a prediction or **As typed**, focus stays on words. While the next menu loads, the targets turn grey and Space is ignored. Each new menu gets a full word window, so you can select consecutive words.
+4. Wait through a word window to resume spelling. Undo returns to letters immediately. Enter and key repeats are ignored in single-switch mode.
+
+#### Timing the two groups
+
+Both groups start at speed 5 with 1½ rotations of focus each (5.48 seconds). Over the active group's last quarter-turn, its clocks fade toward grey as the other group's clocks brighten. The noon targets switch instantly when Space changes groups. Both groups keep turning at their own speeds. For windows shorter than a quarter-turn, the fade lasts the whole window. The keyboard keeps old predictions grey until the new ones arrive.
+
+| URL parameter | Default | Effect |
+| --- | ---: | --- |
+| `letterSpeed` | 5 | Letter clock speed, from 1 to 20 |
+| `wordSpeed` | 5 | Speed of predictions, literal, Undo and the Settings entry clock, from 1 to 20 |
+| `letterRotations` | 1.5 | Number of letter turns before switching to words |
+| `wordRotations` | 1.5 | Number of word turns before switching back to letters |
+
+Higher speeds give shorter rotations. Each rotation count accepts positive decimals. The shared `rotations` parameter still supplies both counts unless overridden for an individual group. Invalid settings fall back independently. The timer counts visible frames, rounding fractional turns up to the next frame. A window shorter than one rotation may end before every choice reaches noon.
+
+Try [Likely with faster words and extra time for letters](http://127.0.0.1:8000/html/oneclick.html?layout=likely&switches=1&letterSpeed=5&wordSpeed=10&letterRotations=1.5&wordRotations=1). The letter window lasts 137 frames (5.48 seconds) and the word window lasts 56 frames (2.24 seconds) at the normal 40 ms frame interval.
+
+#### Opening Settings with Space
+
+Let a full word window pass without pressing Space. When focus returns to letters, **Settings** appears in grey alongside Undo. The keyboard redistributes the word clocks while they are inactive. The next time the word targets turn orange, press Space at noon on Settings. It stays available on subsequent word windows until you press Space.
+
+From the start of letter focus at the default speeds, Settings appears after about 10.96 seconds and becomes selectable after about 16.44 seconds. After a word commit, those times are about 5.48 and 10.96 seconds from the arrival of the new predictions.
+
+In Bloom, use Space to change either speed or adjust either rotation count in quarter turns. Sample clocks show the new speeds and the rotation cards show the resulting focus durations. The adjustment clocks always run at speed 3. Select **Done** to save the settings in the URL or rest for 20 seconds to cancel. Both paths resume letter entry. You can also adjust either speed directly in the toolbar.
+
+Single-switch human trials record `switches`, `initial_speed_index` (letters), `initial_word_speed_index`, `letter_rotations` and `word_rotations`. The shared `rotations` field is null when the two starting counts differ. Each press records `physical_key`, `focus`, `speed_index` (letters), `word_speed_index` and both current rotation counts. The `key` field retains its logical meaning for analysis, with `space` for letter actions and `enter` for word actions. The automated phrase driver still assumes two switches.
+
+### Prediction server
 
 Apache serves the keyboard at `https://quickclick.imagineville.org/`. The browser connects directly to TextSlinger for predictions. In the JSON configuration passed to `textslinger-server` with `--config`, add `"https://quickclick.imagineville.org"` to the top-level `allowed_origins` list, preserve any existing entries, and restart the prediction service. To use the local keyboard against that same service, also add `"http://127.0.0.1:8000"`.
 

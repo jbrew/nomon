@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {focusFrames, SwitchFocus, switchTiming} from '../../js/oneclick/single-switch.mjs';
+
+test('one switch is opt-in and both rotation counts default to 1.5', () => {
+    const read = query => switchTiming(new URLSearchParams(query));
+    const shared = n => ({letterSpeed: 5, wordSpeed: 5, letterRotations: n, wordRotations: n});
+    for (const q of ['', 'rotations=2', 'switches=2', 'switches=01', 'switches=0']) {
+        assert.equal(read(q), null);
+    }
+    for (const value of ['', '-1', '0', '1s', 'NaN', 'Infinity', '0xff']) {
+        assert.deepEqual(read('switches=1&rotations=' + value), shared(1.5));
+    }
+    assert.deepEqual(read('switches=1'), shared(1.5));
+    assert.deepEqual(read('switches=1&rotations=1'), shared(1));
+    assert.deepEqual(read('layout=top6&switches=1&rotations=.5'), shared(0.5));
+    assert.deepEqual(read('switches=1&rotations=1.25'), shared(1.25));
+    assert.deepEqual(read('switches=1&letterSpeed=7&wordSpeed=12&letterRotations=1.25&wordRotations=.75'),
+        {letterSpeed:7, wordSpeed:12, letterRotations:1.25, wordRotations:0.75});
+    assert.deepEqual(read('switches=1&letterSpeed=1&wordSpeed=20&rotations=.5&wordRotations=2'),
+        {letterSpeed:1, wordSpeed:20, letterRotations:0.5, wordRotations:2});
+    assert.deepEqual(read('switches=1&letterSpeed=0&wordSpeed=21&letterRotations=0&wordRotations=bad&rotations=2'), shared(2));
+    assert.deepEqual(read('switches=1&letterSpeed=5.1&wordSpeed=8&letterRotations=2'),
+        {letterSpeed:5, wordSpeed:8, letterRotations:2, wordRotations:1.5});
+    assert.equal(read('switches=2&letterSpeed=7&wordSpeed=8'), null);
+});
+
+const state = {letters: {num_divs_time: 21}, words: {num_divs_time: 91}, word_response_complete: true};
+function advance(focus, frames, ready = true) {
+    for (let i = 0; i < frames; i++) focus.advance({...state, word_response_complete: ready});
+}
+
+test('each group fades only in its last quarter-turn, resetting on a press or a switch', () => {
+    const focus = new SwitchFocus(2, 1.5);
+    // 42 letter frames at 21 per turn, then 137 word frames at 91 per turn.
+    for (const [full, total] of [[36, 42], [114, 137]]) {
+        advance(focus, full);
+        assert.equal(focus.fade, 0);
+        for (let i = full + 1; i < total; i++) {
+            const previous = focus.fade;
+            advance(focus, 1);
+            assert.ok(focus.fade > previous && focus.fade < 1);
+        }
+        advance(focus, 1);
+        assert.equal(focus.fade, 0);
+    }
+    advance(focus, 41);
+    assert.ok(focus.fade > 0);
+    focus.reset();
+    assert.equal(focus.fade, 0);
+});
+
+test('a quarter-turn warning follows the clock speed and fits even a shorter window', () => {
+    const focus = new SwitchFocus(3, 0.1);
+    const clocks = {letters: {num_divs_time: 56}, words: {num_divs_time: 40}, word_response_complete: true};
+    const tick = n => { for (let i = 0; i < n; i++) focus.advance(clocks); };
+    tick(154); // 2.75 turns
+    assert.equal(focus.fade, 0);
+    tick(7);
+    assert.equal(focus.fade, 0.5);
+    tick(7);
+    assert.equal(focus.group, 'words');
+    assert.equal(focus.fade, 0);
+    tick(2);
+    assert.equal(focus.fade, 0.5);
+    tick(2);
+    assert.equal(focus.group, 'letters');
+    assert.equal(focus.fade, 0);
+});
+
+test('count turns of the active group, round up to a frame and restart on a press', () => {
+    const focus = new SwitchFocus(1.5);
+    advance(focus, 30);
+    focus.reset();
+    advance(focus, 31);
+    assert.equal(focus.group, 'letters');
+    assert.equal(focus.progress,31/32);
+    advance(focus, 1);
+    assert.equal(focus.group, 'words');
+    assert.equal(focus.progress, 0);
+    advance(focus, 136);
+    assert.equal(focus.group, 'words');
+    advance(focus, 1);
+    assert.equal(focus.group, 'letters');
+    advance(focus, 32);
+    focus.reset();
+    assert.equal(focus.group, 'letters');
+    assert.equal(focus.frames, 0);
+});
+
+test('the timing preview and timer round fractional turns to the same animation boundary', () => {
+    assert.equal(focusFrames(91,1.5),137);
+    assert.equal(focusFrames(50,0.14),7);
+    assert.equal(focusFrames(21,0.001),1);
+});
+
+test('a late reply cannot expose old words or consume the word selection window', () => {
+    const focus = new SwitchFocus(1);
+    advance(focus, 100, false);
+    assert.equal(focus.group, 'letters');
+    assert.equal(focus.waiting, true);
+    assert.equal(focus.progress, 1);
+    assert.equal(focus.fade, 0);
+    advance(focus, 1);
+    assert.equal(focus.group, 'words');
+    assert.equal(focus.waiting, false);
+    advance(focus, 90);
+    assert.equal(focus.group, 'words');
+    advance(focus, 1);
+    assert.equal(focus.group, 'letters');
+});
+
+test('after committing a word, prediction latency does not consume word focus', () => {
+    const focus = new SwitchFocus(1.5);
+    focus.reset('words', true);
+    advance(focus, 300, false);
+    assert.equal(focus.frames, 0);
+    assert.equal(focus.group, 'words');
+    focus.reset('words');
+    advance(focus, 136);
+    assert.equal(focus.group, 'words');
+    advance(focus, 1);
+    assert.equal(focus.group, 'letters');
+});
+
+test('each group has its own rotation budget, including after a late reply', () => {
+    const focus = new SwitchFocus(1.25, 0.5);
+    advance(focus,26);
+    assert.equal(focus.group,'letters');
+    advance(focus,1,false);
+    assert.equal(focus.waiting,true);
+    advance(focus,1);
+    assert.equal(focus.group,'words');
+    advance(focus,45);
+    assert.equal(focus.group,'words');
+    advance(focus,1);
+    assert.equal(focus.group,'letters');
+    advance(focus,27);
+    assert.equal(focus.group,'words');
+});

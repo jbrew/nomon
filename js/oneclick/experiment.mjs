@@ -96,13 +96,21 @@ export class Experiment {
         };
     }
 
-    observe(event, before, after) {
+    observe(event, before, after, timing) {
         if (this.finished) return;
         if (!before.ready && after.ready) this.readyMs = this.elapsed();
         if (!before.ready || !['space', 'enter'].includes(event.type)) return;
         const action = {key: event.type, at_ms: this.elapsed(), engine_time_s: event.time,
             ...enterClockSnapshot(before, event.time),
             typed: after.typed, speed_index: after.rotate_index, had_current_predictions: before.word_response_complete};
+        // Keep key as the logical engine action so existing word metrics still work.
+        if (timing) {
+            action.physical_key = 'space';
+            action.focus = event.type === 'enter' ? 'words' : 'letters';
+            action.word_speed_index = timing.wordSpeed;
+            action.letter_rotations = timing.letterRotations;
+            action.word_rotations = timing.wordRotations;
+        }
         if (event.type === 'enter') {
             action.clock_id = after.last_selection?.id;
             action.choice = before.words.clocks[action.clock_id]?.label;
@@ -119,9 +127,13 @@ export class Experiment {
         const baseline = this.reference.replaceAll(' ', '').length + targetWords.length;
         const charErrors = editDistance(this.reference, output);
         const wordErrors = editDistance(targetWords, output ? output.split(' ') : []);
+        const timing = this.initialTiming;
         return structuredClone({schema_version: 2, started_at: this.startedAt, duration_ms: this.elapsed(),
             model: this.model, theme: this.theme, initial_speed_index: this.initialSpeed,
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
+            ...(timing ? {switches: 1, initial_word_speed_index: timing.wordSpeed,
+                letter_rotations: timing.letterRotations, word_rotations: timing.wordRotations,
+                rotations: timing.letterRotations === timing.wordRotations ? timing.letterRotations : null} : {}),
             phrase_id: this.phraseId, seed: this.seed,
             reference: this.reference, output, pending_letters: state.observations.length,
             ready_ms: this.readyMs, completed: false, actions: this.actions, requests: this.requests,

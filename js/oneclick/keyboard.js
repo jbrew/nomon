@@ -6,6 +6,7 @@ import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
 import {theme, wordsPerLetter, layout, topLayout, rankedLayout, likelyCount} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
 import {Settings} from './settings.js';
+import {SwitchFocus, switchTiming} from './single-switch.mjs';
 import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
 
 import {makeCorsRequest} from "../cors_request.js";
@@ -19,7 +20,7 @@ import {makeCorsRequest} from "../cors_request.js";
 const words_loading_delay = 300;
 
 /**
- * Seconds without a switch press before Settings joins the Enter clocks.
+ * In two-switch mode, seconds of rest before Settings joins the Enter clocks.
  * @type {number}
  */
 const settings_rest_s = 10;
@@ -64,23 +65,35 @@ export class Keyboard{
         this.clockface_canvas_word = new widgets.OutputCanvas("clock_face_word", this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height, 2);
         this.clockhand_canvas_word = new widgets.OutputCanvas("clock_hand_word", this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height, 3);
 
+        const timing = switchTiming(new URLSearchParams(location.search));
+        this.focus = timing && new SwitchFocus(timing.letterRotations, timing.wordRotations);
+        if (this.focus) {
+            this.focus_bar = document.getElementById('switch-focus');
+            this.focus_bar.hidden = false;
+            this.focus_label = this.focus_bar.querySelector('[role=status]');
+            this.focus_next = this.focus_bar.querySelector('.next');
+            this.keygrid_canvas.focus_bar = this.focus_bar;
+            // The drawing surfaces are shared by every clock in the keyboard,
+            // including those recreated on resize or after a prediction reply.
+            this.clockface_canvas.focus = this.clockface_canvas_word.focus = this.focus;
+        }
         this.run_on_focus = false;
 
         window.addEventListener('keydown', function (e) {
            if (trial && (e.key === "Tab" || e.target.id === "trial-finish")) return;
            e.preventDefault();
-           if (this.press_sign && (e.key === " " || e.key === "Enter")) this.press_sign.show(e.key === "Enter");
+           if (this.focus && (e.key !== " " || e.repeat)) return;
+           if (this.focus?.loadingWords) return;
+           const words = this.focus ? !this.settings?.open && this.focus.group === 'words' : e.key === "Enter";
+           if (this.press_sign && (e.key === " " || e.key === "Enter")) this.press_sign.show(words);
            // While Settings is open, it takes the switch presses.
            if (this.settings && this.settings.open) {
               if (e.key === " ") this.settings.on_press();
               else if (e.key === "Enter") this.settings.on_enter();
               return;
            }
-           if (e.key === " ") {
-              this.on_press();
-           } else if (e.key === "Enter") {
-               this.on_enter();
-           }
+           if (words) this.on_enter();
+           else if (e.key === " ") this.on_press();
         }.bind(this), false);
 
 
@@ -94,11 +107,8 @@ export class Keyboard{
         this.lm_prefix = "";
 
         this.init_locs();
-        if (this.prev_data && this.prev_data.rotate_index !== null) {
-            this.rotate_index = this.prev_data.rotate_index;
-        }else{
-            this.rotate_index = config.default_rotate_ind;
-        }
+        this.rotate_index = timing?.letterSpeed ?? this.prev_data?.rotate_index ?? config.default_rotate_ind;
+        this.word_rotate_index = timing?.wordSpeed;
         this.time_rotate = config.period_li[this.rotate_index];
         this.pre_phrase_rotate_index = this.rotate_index;
         this.allow_slider_input = true;
@@ -118,6 +128,7 @@ export class Keyboard{
             trial.initialSpeed = this.rotate_index;
             trial.wordsPerLetter = rankedLayout ? null : wordsPerLetter;
             trial.likelyCount = likelyCount;
+            trial.initialTiming = timing;
         }
         this.now = now;
         this.transport = transport ?? createPredictionTransport(new URLSearchParams(location.search), message => {
@@ -132,9 +143,9 @@ export class Keyboard{
             document.getElementById('latency-max').textContent = maximum === null ? '—' : Math.round(maximum);
         }, trial);
         const hasSettings = topLayout || theme.finish_card;
-        this.engine = createOneClickEngine({rotateIndex: this.rotate_index,
+        this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            commands: hasSettings ? [{idle: true, preserveInput: topLayout, label: 'Settings', name: 'settings'}] : []});
+            commands: hasSettings ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;
         this.engine_snapshot = this.engine.getSnapshot();
@@ -148,6 +159,7 @@ export class Keyboard{
         this.word_options = [];
         this.word_clock_start_times = []; // Track when each word clock started
         this.init_ui();
+        if (this.focus) this.focus_label.textContent = 'Loading clocks…';
         this.settings = hasSettings ? new Settings(this) : null;
         this.press_sign = theme.finish_card ? new PressSign() : null;
         this.send_engine_event({type: "initialize", time: this.now()});
@@ -160,7 +172,8 @@ export class Keyboard{
         if (this.trial?.finished && (event.type === 'space' || event.type === 'enter')) return this.engine_snapshot;
         const {snapshot, effects} = this.engine.dispatch(event);
         const previous = this.engine_snapshot;
-        this.trial?.observe(event, previous, snapshot);
+        this.trial?.observe(event, previous, snapshot,
+            event.type === 'space' || event.type === 'enter' ? this.switch_timing() : null);
         this.engine_snapshot = snapshot;
         this.full_init = snapshot.ready;
         this.typed = snapshot.typed;
@@ -171,6 +184,14 @@ export class Keyboard{
         this.argmax_actual_typed_word = snapshot.literal_word;
         this.top_word = snapshot.top_word;
         if (snapshot.ready) {
+            if (!previous.ready) this.render_focus(true);
+            if (event.type === 'enter') {
+                // Prediction and literal commits append a word. Undo and
+                // Settings return to letters, even with a partial word.
+                this.note_press(snapshot.typed.length > previous.typed.length ? 'words' : 'letters');
+            } else if (this.focus?.loadingWords && snapshot.word_response_complete) {
+                this.reset_focus('words');
+            }
             if (snapshot.layout_revision !== previous.layout_revision) {
                 this.show_words_loading(!snapshot.word_response_complete);
                 this.render_word_clocks();
@@ -191,7 +212,7 @@ export class Keyboard{
             }
             const selection = snapshot.last_selection;
             if (event.type === "enter" && selection?.command === "settings" && this.settings) {
-                if (!topLayout) this.textbox.draw_text(snapshot.typed);
+                if (!topLayout && !this.focus) this.textbox.draw_text(snapshot.typed);
                 this.settings.show();
             }
             if (event.type === "frame") this.render_clock_hands(event.group);
@@ -222,6 +243,52 @@ export class Keyboard{
         this.eowgrid.update(state.best_words, state.literal_word);
         const command = state.valid_word_indices.includes(CLOCK_IDS.command) ? state.words.clocks[CLOCK_IDS.command].label : null;
         this.wordgrid.update([], state.undo_hint, command);
+    }
+
+    render_focus(initial = false){
+        if (!this.focus || !this.full_init) return;
+        const {group, fade, waiting, loadingWords} = this.focus;
+        const words = group === 'words';
+        const next = loadingWords ? '' : waiting ? 'Waiting for predictions' : words ? 'Letters next'
+            : this.idle_offered ? 'Words, Undo and Settings next' : 'Words and Undo next';
+        if (this.focus_next.textContent !== next) this.focus_next.textContent = next;
+        const changed = this.focus_bar.dataset.group !== group || this.focus_loading !== loadingWords;
+        if (!changed && this.focus_fade === fade) return;
+        this.focus_fade = fade;
+        if (changed) {
+            this.focus_loading = loadingWords;
+            this.focus_bar.dataset.group = group;
+            this.focus_label.textContent = loadingWords ? 'Waiting for predictions' : !words ? 'Space selects letters'
+                : this.idle_offered ? 'Space selects words, Undo and Settings' : 'Space selects words and Undo';
+        }
+        if (initial) return; // The first prediction response draws the keyboard below.
+        // Repaint both groups together without changing their clock phases.
+        this.clockface_canvas.clear();
+        this.render_word_clocks();
+        for (const clock of this.clockgrid.clocks) {
+            if (!clock.is_word_clock) clock.draw_face();
+        }
+        if (!topLayout) this.refresh_gaussian_plot();
+        this.render_clock_hands('letters');
+        this.render_clock_hands('words');
+    }
+
+    reset_focus(group = 'letters'){
+        if (!this.focus) return;
+        this.focus.reset(group, group === 'words' && !this.engine_snapshot.word_response_complete);
+        this.render_focus();
+    }
+
+    switch_timing(){
+        if (!this.focus) return null;
+        return {letterSpeed: this.rotate_index, wordSpeed: this.word_rotate_index,
+            letterRotations: this.focus.letterRotations, wordRotations: this.focus.wordRotations};
+    }
+
+    save_timing(url){
+        if (!this.focus) return;
+        url.searchParams.delete('rotations');
+        for (const [key, value] of Object.entries(this.switch_timing())) url.searchParams.set(key, value);
     }
 
     /**
@@ -261,10 +328,13 @@ export class Keyboard{
         this.speed_slider_output.innerHTML = this.rotate_index;
         this.speed_slider.value = this.rotate_index;
 
-        this.speed_slider.oninput = function() {
-            this.speed_slider_output.innerHTML = this.speed_slider.value;
-            this.change_speed(this.speed_slider.value);
-        }.bind(this);
+        this.speed_slider.oninput = () => this.change_speed(this.speed_slider.value);
+        if (this.focus) {
+            this.word_speed_slider = document.getElementById('word_speed_slider');
+            this.word_speed_output = document.getElementById('word_speed_slider_value');
+            this.word_speed_slider.value = this.word_speed_output.textContent = this.word_rotate_index;
+            this.word_speed_slider.oninput = () => this.change_speed(this.word_speed_slider.value, 'words');
+        }
 
         // this.tutorial_button = document.getElementById("tutorial_button");
         // this.tutorial_button.onclick = function(){
@@ -322,6 +392,12 @@ export class Keyboard{
 
         this.info_button = document.getElementById("help_button");
         this.info_button.onclick = function () {
+            if (this.focus) {
+                this.last_press_time = null;
+                this.reset_focus();
+                document.getElementById('instructions-overlay').style.display = 'flex';
+                return;
+            }
             if (!this.in_tutorial) {
                 if (this.in_info_screen) {
                     this.destroy_info_screen();
@@ -428,7 +504,28 @@ export class Keyboard{
      * Changes the speed of clock rotation. Triggered by moving the speed slider.
      * @param {number} index - The index (1-20) of the clock period list for the speed change.
      */
-    change_speed(index){
+    change_speed(index, group = 'letters'){
+        if (this.focus) {
+            const speed = Number(index);
+            if (!Number.isInteger(speed) || speed < 1 || !config.period_li[speed]) throw new RangeError('Invalid speed index');
+            this.send_engine_event({type: 'speed-change', group, index: speed});
+            if (group === 'words') {
+                this.word_rotate_index = speed;
+                this.word_speed_slider.value = this.word_speed_output.textContent = speed;
+            } else {
+                this.rotate_index = speed;
+                this.time_rotate = config.period_li[speed];
+                this.speed_slider.value = this.speed_slider_output.textContent = speed;
+            }
+            if (this.full_init) this.render_clock_hands(group);
+            this.reset_focus();
+            if (!this.settings?.open) {
+                const url = new URL(location.href);
+                this.save_timing(url);
+                history.replaceState(null, '', url);
+            }
+            return;
+        }
         let speed_index;
         if (this.in_session) {
             if (this.allow_slider_input) {
@@ -457,7 +554,8 @@ export class Keyboard{
         if (document.hasFocus()) {
             this.play_audio(false);
             if (!this.in_info_screen && !this.in_finished_screen && this.full_init) {
-                const time = this.now();
+                // Use the instant of the press, before restoring faded clocks.
+                const time = this.focus ? this.last_press_time : this.now();
                 if (this.in_tutorial) this.tutorial_manager.on_press(time);
                 this.send_engine_event({type: "space", time});
                 if (this.in_session) {
@@ -469,11 +567,12 @@ export class Keyboard{
     }
 
     on_enter(){
-        this.note_press();
+        // Capture the press before any single-switch focus redraw.
+        const time = this.now();
         if (document.hasFocus()) {
             this.play_audio(true);
             if (!this.in_info_screen && !this.in_finished_screen && this.full_init) {
-                this.send_engine_event({type: "enter", time: this.now()});
+                this.send_engine_event({type: "enter", time});
             }
         }
     }
@@ -940,26 +1039,40 @@ export class Keyboard{
         if (this.full_init) {
             this.send_engine_event({type: "frame", group: "letters", time: this.now()});
             this.send_engine_event({type: "frame", group: "words", time: this.now()});
-            if (!this.settings || this.settings.open || this.in_info_screen || this.idle_offered) return;
+            if (this.settings?.open || this.in_info_screen) return;
             if (this.last_press_time === null) {
                 // Reading the welcome screen does not count as a typing pause.
                 const intro = document.getElementById('instructions-overlay');
                 if (intro && intro.style.display !== 'none') return;
                 this.note_press();
             }
-            if (this.now() - this.last_press_time >= settings_rest_s) {
-                this.idle_offered = true;
-                this.send_engine_event({type: "idle"});
+            if (this.focus) {
+                if (this.trial?.finished) return;
+                const wasWords = this.focus.group === 'words';
+                this.focus.advance(this.engine_snapshot);
+                // Adding Settings redistributes the word clocks. Do it only
+                // when an unpressed word window has handed focus to letters.
+                if (wasWords && this.focus.group === 'letters') this.offer_settings();
+                this.render_focus();
+            } else if (this.now() - this.last_press_time >= settings_rest_s) {
+                this.offer_settings();
             }
         }
+    }
+
+    offer_settings(){
+        if (!this.settings || this.idle_offered) return;
+        this.idle_offered = true;
+        this.send_engine_event({type: "idle"});
     }
 
     /**
      * A press (or leaving Settings) restarts the rest that offers Settings.
      */
-    note_press(){
+    note_press(group = 'letters'){
         this.last_press_time = this.now();
         this.idle_offered = false;
+        this.reset_focus(group);
     }
 
     /**

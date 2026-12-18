@@ -1,3 +1,21 @@
 node_modules/
 test-results/
 .idea/
+.DS_Store
+__pycache__/
+/history/quick_click_codex_*.md
+
+# Local studies and their generated reports
+/experiments/
+/output/pdf/*.pdf
+
+# Existing runners use these paths in the Houston and Cheetah instructions.
+# Keep the shared simulator and interface tests visible to Git.
+/scripts/houston*.py
+/scripts/run-houston-*.py
+/scripts/*-cheetah-undo.py
+/scripts/run-cheetah-undo.mjs
+/scripts/undo-trial.mjs
+/tests/test_houston_*.py
+/tests/engine/cheetah-replay.mjs
+/tests/engine/undo.test.mjs

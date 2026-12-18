@@ -183,8 +183,18 @@ export class KeyGrid {
             this.predictionRows = Math.min(3, Math.ceil((likelyCount + 1) / (narrow ? 4 : 7)));
         }
         const predictionShare = [0, 0.32, 0.46, 0.55][this.predictionRows];
-        this.predictionHeight = topLayout ? this.keygrid_canvas.screen_height * predictionShare : 0;
-        const letterHeight = this.keygrid_canvas.screen_height - this.predictionHeight;
+        const canvas = this.keygrid_canvas;
+        const scale = canvas.screen_fill_factor / canvas.resolution_factor;
+        const barHeight = canvas.focus_bar ? canvas.focus_bar.offsetHeight / scale : 0;
+        const available = canvas.screen_height - barHeight;
+        this.predictionHeight = topLayout ? available * predictionShare : 0;
+        if (canvas.focus_bar) {
+            // With inline completions, separate the grid from the Finish the word card.
+            const y = topLayout ? this.predictionHeight : available;
+            canvas.focus_bar.style.top = canvas.topbar_height + y * scale + 'px';
+        }
+        const letterTop = topLayout ? this.predictionHeight + barHeight : 0;
+        const letterHeight = available - this.predictionHeight;
         var y_height = letterHeight / this.target_layout.length * 0.95;
         var y_spacing = letterHeight / (this.target_layout.length + 1) * 0.05;
         var x_width;
@@ -207,7 +217,7 @@ export class KeyGrid {
 
         this.y_positions = [];
         for (var row in this.target_layout) {
-            var y_start = this.predictionHeight + row * y_spacing + row * y_height + y_spacing;
+            var y_start = letterTop + row * y_spacing + row * y_height + y_spacing;
             var y_end = y_start + y_height;
             this.y_positions.push([y_start, y_end]);
         }
@@ -762,6 +772,28 @@ export class Label {
  * @param {string} text - The textual component of the clock's option.
  */
 export class Clock{
+    // Focus is independent of stale prediction replies. Settings clocks use
+    // their own surfaces and are all selectable at the same time.
+    get inactive() {
+        const focus = this.face_canvas.focus;
+        return !!focus && (focus.loadingWords || this.is_word_clock !== (focus.group === 'words'));
+    }
+
+    // Crossfade both groups on the shared canvas. The noon targets bypass
+    // the blend so they always identify the group that receives Space.
+    focus_colour(colour, grey = theme.name === 'bloom-dark' ? '#929298' : '#85858C') {
+        const focus = this.face_canvas.focus;
+        if (!focus || colour === grey) return colour;
+        const dim = this.inactive ? 1 - focus.fade : focus.fade;
+        if (dim === 0) return colour;
+        if (dim === 1) return grey;
+        return `color-mix(in srgb, ${colour}, ${grey} ${dim * 100}%)`;
+    }
+
+    get label_colour() {
+        return this.focus_colour(this.stale ? theme.text_stale : this.dim ? theme.text_secondary : theme.text);
+    }
+
     constructor(face_canvas, hand_canvas, x_pos, y_pos, radius, text="", is_word_clock=false) {
         this.face_canvas = face_canvas;
         this.hand_canvas = hand_canvas;
@@ -861,13 +893,13 @@ export class Clock{
                 ctx.arc(this.x_pos, this.y_pos, this.radius, 0, 2 * Math.PI);
                 ctx.fillStyle = theme.face;
                 ctx.fill();
-                ctx.strokeStyle = this.state_colour(theme.ring);
+                ctx.strokeStyle = this.focus_colour(this.state_colour(theme.ring), theme.ring.stale);
                 ctx.lineWidth = this.line_width(theme.ring_div);
                 ctx.stroke();
                 if (theme.noon_on_face) this.draw_noon(ctx);
             }
 
-            ctx.fillStyle = this.stale ? theme.text_stale : this.dim ? theme.text_secondary : theme.text;
+            ctx.fillStyle = this.label_colour;
             if (this.label_pos === 'below' || this.label_pos === 'inside') {
                 // The letter centred under its clock, or inside the dot clock's track.
                 ctx.save();
@@ -883,7 +915,7 @@ export class Clock{
                 if (hint && rendered_text) {
                     var hint_x = text_x + ctx.measureText(rendered_text).width + font_height * 0.4;
                     ctx.font = (font_height * 0.68).toString() + "px " + getFontFamily();
-                    ctx.fillStyle = theme.text_secondary;
+                    ctx.fillStyle = this.focus_colour(theme.text_secondary);
                     ctx.fillText(hint, hint_x, this.y_pos + font_height / 3);
                 }
             }
@@ -916,8 +948,9 @@ export class Clock{
         var u = this.radius / 42, w = this.is_word_clock, thick = w && !theme.one_word;
         ctx.beginPath();
         ctx.arc(this.x_pos, this.y_pos, this.radius, 0, 2 * Math.PI);
-        ctx.strokeStyle = w && this.highlighted && !this.winner && !this.stale && theme.dot_track_word ? theme.dot_track_word
+        const track = w && this.highlighted && !this.winner && !this.stale && theme.dot_track_word ? theme.dot_track_word
             : w || this.winner || this.stale ? this.state_colour(theme.ring) : theme.dot_track;
+        ctx.strokeStyle = this.focus_colour(track, theme.ring.stale);
         ctx.lineWidth = (thick ? 12 : 7) * u;
         ctx.stroke();
         // A little bigger than the moving dot, so its edge still shows as that passes over it, like an
@@ -926,7 +959,7 @@ export class Clock{
         ctx.beginPath();
         ctx.arc(this.x_pos, this.y_pos - this.radius, Math.max(thick ? 16 : 12.5, (thick ? 13 : 8.5) * theme.hand_scale + 3) * u,
             0, 2 * Math.PI);
-        ctx.fillStyle = theme.dot_mark;
+        ctx.fillStyle = this.inactive ? theme.hand.stale : theme.dot_mark;
         ctx.fill();
     }
 
@@ -947,8 +980,8 @@ export class Clock{
             ctx.clearRect(x - reach, y - reach, reach * 2, reach * 2);
             ctx.restore();
         }
-        var colour = this.winner ? theme.hand.winner : this.stale ? theme.hand.stale
-            : w && !theme.dot_plain ? this.state_colour(theme.hand) : theme.text;
+        var colour = this.focus_colour(this.winner ? theme.hand.winner : this.stale ? theme.hand.stale
+            : w && !theme.dot_plain ? this.state_colour(theme.hand) : theme.text);
         ctx.save();
         ctx.beginPath();
         ctx.arc(x, y, R, this.angle - 0.96, this.angle);
@@ -973,11 +1006,11 @@ export class Clock{
         ctx.beginPath();
         ctx.moveTo(this.x_pos, this.y_pos);
         ctx.lineTo(this.x_pos, this.y_pos - this.radius * 0.925);
-        ctx.strokeStyle = theme.noon;
+        ctx.strokeStyle = this.inactive ? theme.hand.stale : theme.noon;
         ctx.lineWidth = this.line_width(theme.noon_div);
         ctx.lineCap = "round";
-        if (theme.noon_glow) {
-            ctx.shadowColor = theme.noon;
+        if (theme.noon_glow && !this.inactive) {
+            ctx.shadowColor = ctx.strokeStyle;
             ctx.shadowBlur = this.radius * theme.noon_glow;
         }
         ctx.stroke();
@@ -1010,7 +1043,7 @@ export class Clock{
             this.hand_canvas.ctx.lineTo(this.x_pos - Math.cos(this.angle - angle_correction) * this.radius * 0.1,
                 this.y_pos - Math.sin(this.angle - angle_correction) * this.radius * 0.1);
 
-            this.hand_canvas.ctx.strokeStyle = this.state_colour(theme.hand);
+            this.hand_canvas.ctx.strokeStyle = this.focus_colour(this.state_colour(theme.hand));
             this.hand_canvas.ctx.lineWidth = this.line_width(theme.hand_div) * theme.hand_scale;
             this.hand_canvas.ctx.stroke();
 
@@ -1019,7 +1052,7 @@ export class Clock{
                 this.hand_canvas.ctx.beginPath();
                 this.hand_canvas.ctx.moveTo(this.x_pos, this.y_pos);
                 this.hand_canvas.ctx.lineTo(this.x_pos, this.y_pos - this.radius * 0.925);
-                this.hand_canvas.ctx.strokeStyle = theme.noon;
+                this.hand_canvas.ctx.strokeStyle = this.inactive ? theme.hand.stale : theme.noon;
                 this.hand_canvas.ctx.lineWidth = this.line_width(theme.noon_div);
                 this.hand_canvas.ctx.stroke();
             }
@@ -1636,7 +1669,8 @@ export class WordGrid{
             outline_card(ctx, c, c.y - (theme.box_line_width || 1), bottom);
             var size = c.font * 0.6, family = getFontFamily(), mid = c.y + c.header * 0.55;
             // The Enter tip covers every green clock, not just this card's (the team, 28 Oct).
-            var title = "FINISH THE WORD", label = "\u23CE Use Enter to select green clocks";
+            var title = "FINISH THE WORD", label = this.face_canvas.focus
+                ? "Space selects active clocks" : "\u23CE Use Enter to select green clocks";
             ctx.save();
             ctx.textBaseline = 'middle';
             // Title and tip on one line: a narrow card gets the tip's short form, and both shrink if even
@@ -1649,7 +1683,7 @@ export class WordGrid{
                 ctx.font = "600 " + s + "px " + family;
                 return w + s * 1.5 + ctx.measureText(label).width + s * 1.3;
             };
-            if (line_width(size) > c.width - 2 * c.pad) label = "\u23CE Enter selects green clocks";
+            if (!this.face_canvas.focus && line_width(size) > c.width - 2 * c.pad) label = "\u23CE Enter selects green clocks";
             size *= Math.min(1, (c.width - 2 * c.pad) / line_width(size));
             ctx.font = "500 " + size + "px " + family;
             ctx.fillStyle = theme.text_secondary;
@@ -1770,7 +1804,7 @@ export class WordGrid{
             }
             const baseline = y_center + line_size / 3;
 
-            ctx.fillStyle = theme.text;
+            ctx.fillStyle = clock.label_colour;
             ctx.font = theme.word_weight + line_size.toString() + "px " + family;
             ctx.fillText(option, text_x, baseline);
 
@@ -1809,7 +1843,7 @@ export class WordGrid{
         clock.set_position(text_x - this.clock_radius * 2, y_center, this.clock_radius);
         clock.draw_face();
         clock.draw_hand();
-        ctx.fillStyle = theme.text;
+        ctx.fillStyle = clock.label_colour;
         ctx.fillText(label, text_x, y_center + font_size / 3);
     }
 

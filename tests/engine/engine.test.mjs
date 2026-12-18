@@ -140,6 +140,40 @@ test('sessions are independent and ticks advance exactly once, even after a stal
  a.dispatch({type:'speed-change',index:20});assert.equal(a.getSnapshot().words.period,before.words.period);
  assert.equal(a.getSnapshot().letters.period,0.84);
 });
+test('batched frame events preserve phases and time',()=>{
+ const single=offsetEngine({likelyCount:6}),batch=offsetEngine({likelyCount:6});
+ for(const group of ['letters','words']){
+  for(let i=1;i<=93;i++)single.dispatch({type:'frame',group,time:i*0.04});
+  batch.dispatch({type:'frame',group,time:93*0.04,ticks:93});
+  assert.deepEqual(batch.getSnapshot(),single.getSnapshot());
+  assert.throws(()=>batch.dispatch({type:'frame',group,time:4,ticks:-1}),RangeError);
+ }
+});
+test('word speed is independent and live changes preserve selections, spacing and letter timing',()=>{
+ const engine=offsetEngine({rotateIndex:5,wordRotateIndex:10,likelyCount:18,commands:[{label:'Settings',idle:true}]});
+ const start=engine.getSnapshot();
+ assert.equal(start.letters.period,3.64);
+ assert.equal(start.words.period,2.24);
+ engine.dispatch({type:'space',time:0.05});
+ const prefix=Array.from({length:18},(_,i)=>({text:'word'+i,logprob:-i}));
+ engine.dispatch({type:'prediction-response',time:0.1,data:{prefix,best:[]}});
+ engine.dispatch({type:'idle'});
+ const before=engine.dispatch({type:'frame',group:'words',time:0.5,ticks:13}).snapshot;
+ const {snapshot:after,effects}=engine.dispatch({type:'speed-change',group:'words',index:20});
+ assert.deepEqual(effects,[]);
+ assert.deepEqual(before.letters,after.letters);
+ assert.deepEqual(before.observations,after.observations);
+ assert.deepEqual(before.valid_word_indices,after.valid_word_indices);
+ assert.equal(after.words.latest_time,before.words.latest_time);
+ assert.equal(after.words.period,0.84);
+ assert.equal(after.valid_word_indices.length,21);
+ assert.equal(new Set(after.valid_word_indices.map(id=>after.words.phases[id])).size,21);
+ assert.equal(after.words.phases[0],Math.round(13*21/56));
+ assert.deepEqual(engine.dispatch({type:'speed-change',group:'letters',index:12}).snapshot.words,after.words);
+ assert.equal(pressWithOffset(engine,5,0).typed,'word5 ');
+ assert.throws(()=>createOneClickEngine({wordRotateIndex:21}),/wordRotateIndex/);
+ assert.throws(()=>engine.dispatch({type:'speed-change',group:'invalid',index:1}),/group/);
+});
 test('labels and rendered angles describe the selectable logical clocks',()=>{
  const s=readyEngine().getSnapshot();
  assert.deepEqual(s.words.clocks.filter(c=>c.active).map(c=>c.id),s.valid_word_indices);

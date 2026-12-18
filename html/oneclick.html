@@ -23,14 +23,15 @@
 <script data-cfasync="false" type="importmap">
 {
     "imports": {
-        "../js/oneclick/keyboard.js?v=trial1": "../js/oneclick/keyboard.js?v=likely-1",
-        "../js/oneclick/settings.js": "../js/oneclick/settings.js?v=top1",
-        "../js/oneclick/widgets.js": "../js/oneclick/widgets.js?v=likely-1",
+        "../js/oneclick/keyboard.js?v=trial1": "../js/oneclick/keyboard.js?v=crossfade-1",
+        "../js/oneclick/single-switch.mjs": "../js/oneclick/single-switch.mjs?v=crossfade-1",
+        "../js/oneclick/settings.js": "../js/oneclick/settings.js?v=timing-1",
+        "../js/oneclick/widgets.js": "../js/oneclick/widgets.js?v=crossfade-1",
         "../js/oneclick/top-clock-grid.js": "../js/oneclick/top-clock-grid.js?v=likely-1",
-        "../js/oneclick/engine/index.mjs": "../js/oneclick/engine/index.mjs?v=likely-1",
+        "../js/oneclick/engine/index.mjs": "../js/oneclick/engine/index.mjs?v=timing-1",
         "../js/oneclick/textslinger-transport.mjs?v=trial1": "../js/oneclick/textslinger-transport.mjs?v=top5-1",
-        "../js/oneclick/experiment.mjs": "../js/oneclick/experiment.mjs?v=likely-1",
-        "../js/oneclick/theme.js": "../js/oneclick/theme.js?v=likely-1"
+        "../js/oneclick/experiment.mjs": "../js/oneclick/experiment.mjs?v=timing-1",
+        "../js/oneclick/theme.js": "../js/oneclick/theme.js?v=likely-3"
     }
 }
 </script>
@@ -212,7 +213,21 @@ html[class*="theme-bloom"] .theme-info { flex: 1; min-width: 0; overflow: hidden
 html[class*="theme-bloom"] .theme-info label, html[class*="theme-bloom"] .theme-info b, html[class*="theme-bloom"] .theme-info i { padding: 0 !important; font-weight: 400; color: var(--label2) !important; }
 html[class*="theme-bloom"] .theme-speed { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--label2);
     font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; }
-html[class*="theme-bloom"] .theme-speed #speed_slider_value { color: var(--label); font-weight: 600; }
+html[class*="theme-bloom"] .theme-speed [id$=slider_value] { color: var(--label); font-weight: 600; }
+.theme-speeds { display: grid; gap: 4px; }
+.theme-speeds .theme-speed { justify-content: end; }
+.theme-speeds [id$=slider_value] { width: 2ch; text-align: end; font-variant-numeric: tabular-nums; }
+html.single-switch[class*="theme-bloom"] #top_bar_top { flex-wrap: wrap; gap: 6px 9px; padding: 8px 12px 4px; }
+html.single-switch[class*="theme-bloom"] .theme-speed { font-size: 14px; gap: 5px; }
+html.single-switch[class*="theme-bloom"] .theme-info.theme-quiet { padding: 0; }
+@media (max-width: 1360px) {
+    html.single-switch[class*="theme-bloom"] #top_bar_top { padding-inline: 6px; column-gap: 7px; }
+    html.single-switch[class*="theme-bloom"] .theme-switch,
+    html.single-switch[class*="theme-bloom"] .theme-sound { font-size: 13px; }
+    html.single-switch[class*="theme-bloom"] .btn { padding-inline: 10px; }
+}
+html.single-switch .theme-speeds .theme-stepper { height: 27px; }
+html.single-switch .theme-speeds .theme-stepper button { height: 27px; }
 html[class*="theme-bloom"] .theme-stepper { display: inline-flex; align-items: center; height: 32px; border-radius: 8px; background: var(--fill); }
 html[class*="theme-bloom"] .theme-stepper button { width: 40px; height: 32px; padding: 0; border: 0; background: none; color: var(--label); font-size: 21px; cursor: pointer; }
 html[class*="theme-bloom"] .theme-stepper button + button { box-shadow: inset 1px 0 0 rgba(60,60,67,0.29); }
@@ -247,6 +262,9 @@ html.theme-bloom-dark .ts-card.ts-hit { background: #1E4D2B; }
 .ts-text b { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .ts-text span { font-size: 15px; color: var(--label2); }
 .ts-caption { position: absolute; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--label2); }
+.single-switch .ts-caption { transform: translate(50%, -50%); font-size: clamp(10px, 1vw, 13px); }
+.single-switch .ts-card .ts-text b { font-size: clamp(12px, 1.4vw, 20px); }
+.single-switch .ts-card .ts-text span { font-size: clamp(11px, 1.15vw, 16px); font-variant-numeric: tabular-nums; }
 .ts-leave { gap: 10px; padding: 16px 20px; border-radius: 20px; background: var(--card); }
 .ts-leave-head { display: flex; justify-content: space-between; align-items: center; }
 .ts-badge { padding: 4px 9px; border-radius: 7px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--label2); }
@@ -267,6 +285,24 @@ html.top-predictions .ts-leave { padding: 8px 14px; gap: 4px; overflow: auto; }
 html.top-predictions .ts-done { flex-basis: 52px; }
 /* The sign that a press registered: the screen's edge, in the colour of the clocks that switch picks. */
 .press-sign { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 10px var(--sign); }
+#switch-focus {
+    position: absolute; z-index: 4; left: 0; width: 98.9%; height: 32px; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 12px; pointer-events: none;
+    font: 600 clamp(12px, 1.1vw, 16px) system-ui, sans-serif;
+    background: var(--bg, #eee); color: var(--label, #111); white-space: nowrap;
+}
+#switch-focus[hidden] { display: none; }
+#switch-focus[data-group=letters] { --focus-color: #0056ce; }
+#switch-focus[data-group=words] { --focus-color: #197537; }
+html.theme-bloom-dark #switch-focus[data-group=letters] { --focus-color: #63b3ff; }
+html.theme-bloom-dark #switch-focus[data-group=words] { --focus-color: #43db77; }
+#switch-focus [role=status] { color: var(--focus-color); }
+#switch-focus .next { font-size: 0.9em; font-weight: 500; }
+#switch-focus .next:not(:empty)::before { content: '·'; margin-right: 12px; }
+@media (max-width: 540px) {
+    #switch-focus .next { display: none; }
+}
+html.theme-dyslexic #switch-focus { font-family: 'OpenDyslexic', sans-serif; }
 </style>
 
 <div id="instructions-overlay">
@@ -279,34 +315,27 @@ html.top-predictions .ts-done { flex-basis: 52px; }
     </div>
 </div>
 
-<!-- <script>
-    (function() {
-        function dismissOverlay(e) {
-            if (e.code === 'Space') {
-                var overlay = document.getElementById('instructions-overlay');
-                if (overlay && overlay.style.display !== 'none') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    overlay.style.display = 'none';
-                    document.removeEventListener('keydown', dismissOverlay, true);
-                }
-            }
-        }
-        document.addEventListener('keydown', dismissOverlay, true);
-    })();
-</script> -->
-
 <script>
     (function() {
+        const singleSwitch = new URLSearchParams(location.search).get('switches') === '1';
+        if (singleSwitch) {
+            const box = document.getElementById('instructions-box');
+            box.querySelector('h2').textContent = 'QuickClick with one switch';
+            box.querySelector('p').textContent = 'Press Space when the moving dot reaches the orange target at noon. Only clocks with orange targets respond. Letters and words fade into each other just before the targets switch. After choosing a word, you can choose another right away. Wait to return to letters. For Settings, skip one chance to select a word and choose Settings the next time the word targets turn orange.';
+            box.querySelector('.dismiss-hint').textContent = 'Press Space to start with letters.';
+        }
         function handleOverlayKey(e) {
             var overlay = document.getElementById('instructions-overlay');
             if (!overlay || overlay.style.display === 'none') return;
 
-            if (e.code === 'Space') {
+            if (singleSwitch && (e.key === 'Enter' || e.repeat)) {
+                e.preventDefault();
+                e.stopPropagation();
+            } else if (e.code === 'Space' || e.key === ' ') {
                 e.preventDefault();
                 e.stopPropagation();
                 overlay.style.display = 'none';
-                document.removeEventListener('keydown', handleOverlayKey, true);
+                if (!singleSwitch) document.removeEventListener('keydown', handleOverlayKey, true);
             } else if (e.code === 'Enter') {
                 e.preventDefault();
                 e.stopPropagation();
@@ -327,6 +356,10 @@ html.top-predictions .ts-done { flex-basis: 52px; }
     <button>Start phrase</button>
 </form>
 <div id="prediction-status" role="status" hidden></div>
+<div id="switch-focus" hidden>
+    <span role="status"></span>
+    <span class="next"></span>
+</div>
 
 <div class="container space-between" id="top_bar_top">
     <div id="experiment-panel" hidden style="white-space: normal">
@@ -342,6 +375,11 @@ html.top-predictions .ts-done { flex-basis: 52px; }
             <label for="speed_slider" class="label toprow"><b>Clock Rotation Speed: </b></label>
             <input type="range" min="1" max="20" value="1" class="slider" id="speed_slider">
             <label for="speed_slider" class="label toprow"><b><span id="speed_slider_value"></span></b></label>
+            <div id="word-speed-control" hidden>
+                <label for="word_speed_slider" class="label toprow"><b>Word speed </b></label>
+                <input type="range" min="1" max="20" value="5" class="slider" id="word_speed_slider">
+                <span id="word_speed_slider_value"></span>
+            </div>
 <!--            <input class='btn clickable' type="button" id = "tutorial_button" value = "Retrain"/>-->
         </div>
     </div>

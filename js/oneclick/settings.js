@@ -1,11 +1,11 @@
-// Settings without a carer (the team's notes, 28 Oct; since 6 Nov a 10-second rest offers it instead of
-// typing "set"): choose Settings in "Finish the word" with Enter. Every option is a clock: Space picks the one whose hand is at its line, and the
-// change shows straight away. Enter picks Done, which keeps the changes; resting for 20 seconds goes
-// back to typing and undoes them. The option clocks always turn at speed 3, so a fast speed can't
-// strand anyone: only the sample clock turns at the speed chosen. Bloom themes only.
+// The keyboard offers Settings after a skipped word window with one switch,
+// or ten seconds of rest with two. Space selects an option at noon. Done
+// saves changes and a 20-second rest cancels them. The option clocks always
+// turn at speed 3. Only the samples turn at the chosen speeds.
 import {Clock, setFont, getFont} from './widgets.js';
 import {theme, refresh_logo, set_look as apply_look, hand_sizes} from './theme.js';
-import {period_li} from './engine/config.mjs';
+import {ideal_wait_s, period_li} from './engine/config.mjs';
+import {focusFrames} from './single-switch.mjs';
 
 // "Always have settings clocks at a low speed (3?)".
 const OPTION_SPEED = 3;
@@ -17,28 +17,54 @@ const MIN_SPEED = 1, MAX_SPEED = 20;
 const DEFAULT_DELAY = 0.05;
 
 // One card per setting; up and down of the same setting share a card ("Text size" with − and +).
-const CARDS = [
-    {id: 'speed', title: 'Speed', wide: true, sample: true,
+const SPEED = {id: 'speed', title: 'Speed', wide: true, sample: true,
         options: [{label: '−', act: s => s.set_speed(s.state.speed - 1)}, {label: '+', act: s => s.set_speed(s.state.speed + 1)}],
-        value: s => 'Now: ' + s.state.speed},
-    {id: 'text', title: 'Text size',
-        options: [{label: '−', act: s => s.step_text(-1)}, {label: '+', act: s => s.step_text(1)}],
-        value: s => 'Now: ' + s.state.text},
-    {id: 'clocks', title: 'Clocks', options: [{label: '', act: s => s.set_dots(!s.state.dots)}],
-        value: s => 'Now: ' + (s.state.dots ? 'dots' : 'hands')},
-    {id: 'font', title: 'Dyslexia-friendly font', options: [{label: '', act: s => s.set_font(s.state.font === 'dyslexic' ? 'regular' : 'dyslexic')}],
-        value: s => s.state.font === 'dyslexic' ? 'On' : 'Off'},
-    {id: 'sound', title: 'Sound', options: [{label: '', act: s => s.set_sound(!s.state.sound)}],
-        value: s => s.state.sound ? 'On' : 'Off'},
-    // "Options to adjust colors, contrast, dot size, etc., to adjust for individual user needs" (28 Oct).
-    {id: 'colours', title: 'Colours', options: [{label: '', act: s => s.set_look(s.state.colours === 'bloom' ? 'bloom-dark' : 'bloom', s.state.contrast)}],
-        value: s => 'Now: ' + (s.state.colours === 'bloom' ? 'light' : 'dark')},
-    {id: 'contrast', title: 'Contrast', options: [{label: '', act: s => s.set_look(s.state.colours, !s.state.contrast)}],
-        value: s => 'Now: ' + (s.state.contrast ? 'high' : 'normal')},
-    {id: 'hand', title: s => s.state.dots ? 'Dot size' : 'Hand size',
-        options: [{label: '−', act: s => s.step_hand(-1)}, {label: '+', act: s => s.step_hand(1)}],
-        value: s => 'Now: ' + hand_sizes.find(size => size.scale === s.state.hand).name},
-];
+        value: s => 'Now: ' + s.state.speed};
+function settingsCards(singleSwitch) {
+    return [
+        ...(singleSwitch ? timingCards('letter', 'Letter') : [SPEED]),
+        {id: 'text', title: 'Text size',
+            options: [{label: '−', act: s => s.step_text(-1)}, {label: '+', act: s => s.step_text(1)}],
+            value: s => 'Now: ' + s.state.text},
+        ...(singleSwitch ? timingCards('word', 'Word') : []),
+        {id: 'clocks', title: 'Clocks', options: [{label: '', act: s => s.set_dots(!s.state.dots)}],
+            value: s => 'Now: ' + (s.state.dots ? 'dots' : 'hands')},
+        {id: 'font', title: 'Dyslexia-friendly font', wide: singleSwitch, options: [{label: '', act: s => s.set_font(s.state.font === 'dyslexic' ? 'regular' : 'dyslexic')}],
+            value: s => s.state.font === 'dyslexic' ? 'On' : 'Off'},
+        {id: 'sound', title: 'Sound', options: [{label: '', act: s => s.set_sound(!s.state.sound)}],
+            value: s => s.state.sound ? 'On' : 'Off'},
+        // "Options to adjust colors, contrast, dot size, etc., to adjust for individual user needs" (28 Oct).
+        {id: 'colours', title: 'Colours', options: [{label: '', act: s => s.set_look(s.state.colours === 'bloom' ? 'bloom-dark' : 'bloom', s.state.contrast)}],
+            value: s => 'Now: ' + (s.state.colours === 'bloom' ? 'light' : 'dark')},
+        {id: 'contrast', title: 'Contrast', options: [{label: '', act: s => s.set_look(s.state.colours, !s.state.contrast)}],
+            value: s => 'Now: ' + (s.state.contrast ? 'high' : 'normal')},
+        {id: 'hand', title: s => s.state.dots ? 'Dot size' : 'Hand size',
+            options: [{label: '−', act: s => s.step_hand(-1)}, {label: '+', act: s => s.step_hand(1)}],
+            value: s => 'Now: ' + hand_sizes.find(size => size.scale === s.state.hand).name},
+    ];
+}
+
+// Each speed sample turns at the selected speed. The adjustment clocks
+// themselves stay at OPTION_SPEED so the user can always slow a group down.
+function timingCards(group, name) {
+    const speed = group + 'Speed', turns = group + 'Rotations';
+    const steps = act => [-1, 1].map(step => ({label: step < 0 ? '−' : '+', act: s => act(s, step)}));
+    return [
+        {id: speed, title: name + ' speed', sample: true,
+            options: steps((s, step) => s.set_group_speed(group, s.state[speed] + step)),
+            value: s => String(s.state[speed])},
+        {id: turns, title: name + ' rotations',
+            options: steps((s, step) => {
+                const value = Number((s.state[turns] + step * 0.25).toPrecision(12));
+                if (value > 0) s.state[turns] = s.keyboard.focus[turns] = value;
+            }),
+            value: s => {
+                const frames = Math.round(period_li[s.state[speed]] / ideal_wait_s);
+                const duration = focusFrames(frames, s.state[turns]) * ideal_wait_s;
+                return s.state[turns] + ' · ' + duration.toFixed(2) + ' s';
+            }},
+    ];
+}
 
 function make(tag, cls, text) {
     const e = document.createElement(tag);
@@ -84,11 +110,13 @@ export class Settings {
         this.panel = make('div', 'ts-panel');
         const head = make('div', 'ts-head');
         head.append(make('span', 'ts-title', 'Settings'),
-            make('span', 'ts-help', 'Press Space as a hand reaches its line to change that setting. Enter selects Done.'));
+            make('span', 'ts-help', this.keyboard.focus
+                ? 'Press Space at noon to change a setting or select Done.'
+                : 'Press Space as a hand reaches its line to change that setting. Enter selects Done.'));
         const grid = make('div', 'ts-grid');
         this.panel.append(head, grid);
         this.options = [];
-        this.cards = CARDS.map(def => {
+        this.cards = settingsCards(!!this.keyboard.focus).map(def => {
             const card = make('div', 'ts-card' + (def.wide ? ' ts-wide' : ''));
             const surface = new Surface(make('canvas'));
             const text = make('div', 'ts-text'), title = make('b', '', typeof def.title === 'string' ? def.title : ''), value = make('span');
@@ -105,7 +133,7 @@ export class Settings {
                 // Grey, as it's only for show: nothing picks it.
                 entry.sample = new Clock(surface, surface, 0, 0, 10, '');
                 entry.sample.stale = true;
-                entry.caption = make('span', 'ts-caption', 'Sample: this speed');
+                entry.caption = make('span', 'ts-caption', this.keyboard.focus ? 'Sample' : 'Sample: this speed');
                 card.append(entry.caption);
             }
             grid.append(card);
@@ -114,11 +142,14 @@ export class Settings {
 
         this.leave = make('div', 'ts-leave');
         const top = make('div', 'ts-leave-head');
-        top.append(make('span', 'ts-title', 'Leave settings'), make('span', 'ts-badge', '⏎ Enter'));
+        top.append(make('span', 'ts-title', 'Leave settings'), make('span', 'ts-badge', this.keyboard.focus ? 'Space' : '⏎ Enter'));
         const done = make('div', 'ts-done');
         this.done_surface = new Surface(make('canvas'));
         this.done_clock = new Clock(this.done_surface, this.done_surface, 0, 0, 10, '', true);
         this.done_clock.highlighted = true;
+        // Share the same timing and delay correction as every other option.
+        // Adding Done to the spacing calculation gives it a distinct phase.
+        if (this.keyboard.focus) this.options.push({clock: this.done_clock, act: s => s.close(true)});
         this.done_text = make('div', 'ts-text');
         this.done_text.append(make('b', '', 'Done'), make('span', '', 'keeps the changes'));
         done.append(this.done_surface.canvas, this.done_text);
@@ -141,7 +172,7 @@ export class Settings {
         this.cards.forEach(entry => entry.surface.fit());
         // One size for every clock, from a one-column card.
         const one = this.cards.find(entry => !entry.def.wide).surface;
-        const R = Math.max(12, Math.min(one.h * (theme.dot ? 0.25 : 0.2), one.w * 0.1, 40));
+        const R = Math.max(12, Math.min(one.h * (theme.dot ? 0.25 : 0.2), one.w * (kb.focus ? 0.078 : 0.1), 40));
         for (const entry of this.cards) {
             const w = entry.surface.w, h = entry.surface.h;
             const y = theme.dot ? h / 2 : h / 2 - R * 0.55, pitch = R * 2.9;
@@ -151,9 +182,12 @@ export class Settings {
             });
             entry.text.style.left = R * 1.5 + (entry.clocks.length - 1) * pitch + R * 1.7 + 'px';
             if (entry.sample) {
-                entry.sample.set_position(w - R * 1.6, y, R);
+                entry.sample.set_position(w - R * 1.6, kb.focus ? h / 2 - 7 : y, R);
                 entry.sample.label_pos = 'inside';
-                entry.caption.style.right = R * 3.1 + 'px';
+                if (kb.focus) {
+                    entry.caption.style.right = R * 1.6 + 'px';
+                    entry.caption.style.top = h / 2 + R * 1.2 + 2 + 'px';
+                } else entry.caption.style.right = R * 3.1 + 'px';
             }
         }
         this.done_surface.fit();
@@ -181,7 +215,7 @@ export class Settings {
         const kb = this.keyboard, box = document.getElementById('output_textbox');
         const px = parseFloat(getComputedStyle(box).fontSize) || 40;
         const text = TEXT_SIZES.reduce((a, b) => Math.abs(b - px) < Math.abs(a - px) ? b : a);
-        return {speed: kb.rotate_index, text, dots: !!theme.dot, font: getFont(), sound: !!kb.audio_checkbox?.checked,
+        return {speed: kb.rotate_index, ...kb.switch_timing(), text, dots: !!theme.dot, font: getFont(), sound: !!kb.audio_checkbox?.checked,
             colours: theme.name, contrast: !!theme.contrast, hand: theme.hand_scale};
     }
 
@@ -205,6 +239,8 @@ export class Settings {
         for (const entry of this.cards) {
             entry.surface.ctx.clearRect(0, 0, entry.surface.w, entry.surface.h);
         }
+        const ds = this.done_surface;
+        ds.ctx.clearRect(0, 0, ds.w, ds.h);
         this.options.forEach((option, i) => {
             option.clock.angle = -Math.PI / 2 + 2 * Math.PI * this.frac(i, t);
             option.clock.draw_face();
@@ -212,16 +248,17 @@ export class Settings {
         });
         for (const entry of this.cards) {
             if (!entry.sample) continue;
-            const turn = (t - this.t0) / period_li[this.state.speed];
+            const turn = (t - this.t0) / period_li[this.state[entry.def.id]];
             entry.sample.angle = -Math.PI / 2 + 2 * Math.PI * (turn - Math.floor(turn));
             entry.sample.draw_face();
             entry.sample.draw_hand(false);
         }
-        const ds = this.done_surface, turn = (t - this.t0) / this.period + 0.5;
-        ds.ctx.clearRect(0, 0, ds.w, ds.h);
-        this.done_clock.angle = -Math.PI / 2 + 2 * Math.PI * (turn - Math.floor(turn));
-        this.done_clock.draw_face();
-        this.done_clock.draw_hand(false);
+        if (!this.keyboard.focus) {
+            const turn = (t - this.t0) / this.period + 0.5;
+            this.done_clock.angle = -Math.PI / 2 + 2 * Math.PI * (turn - Math.floor(turn));
+            this.done_clock.draw_face();
+            this.done_clock.draw_hand(false);
+        }
         const left = REST_S - (t - this.last_press);
         if (left <= 0) {
             this.close(false);
@@ -248,6 +285,7 @@ export class Settings {
             }
         });
         chosen.act(this);
+        if (!this.open) return;
         this.render_values();
         const card = chosen.entry.card;
         card.classList.add('ts-hit');
@@ -266,7 +304,12 @@ export class Settings {
         cancelAnimationFrame(this.raf);
         if (!keep) {
             const was = this.initial;
-            this.set_speed(was.speed);
+            if (this.keyboard.focus) {
+                this.set_group_speed('letter', was.letterSpeed);
+                this.set_group_speed('word', was.wordSpeed);
+                this.keyboard.focus.letterRotations = was.letterRotations;
+                this.keyboard.focus.wordRotations = was.wordRotations;
+            } else this.set_speed(was.speed);
             this.set_text(was.text);
             this.set_dots(was.dots);
             this.set_font(was.font);
@@ -276,6 +319,7 @@ export class Settings {
         } else {
             // Clocks, font, colours, contrast and dot size stay as chosen if the page reloads.
             const url = new URL(location.href);
+            this.keyboard.save_timing(url);
             url.searchParams.set('clock', theme.dot ? 'dot' : 'hands');
             if (getFont() === 'dyslexic') url.searchParams.set('font', 'dyslexic'); else url.searchParams.delete('font');
             url.searchParams.set('theme', theme.name);
@@ -294,6 +338,14 @@ export class Settings {
         speed = Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed));
         this.state.speed = speed;
         if (this.keyboard.rotate_index !== speed) this.keyboard.change_speed(speed);
+    }
+
+    set_group_speed(group, speed) {
+        speed = Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed));
+        const key = group + 'Speed';
+        if (this.state[key] === speed) return;
+        this.state[key] = speed;
+        this.keyboard.change_speed(speed, group + 's');
     }
 
     step_text(step) {

@@ -117,6 +117,7 @@ export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 
 
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+const singleSwitch = params.get('switches') === '1';
 const requestedLayout = params.get('layout');
 export const layout = ['top', 'top5', 'top6', 'likely'].includes(requestedLayout) ? requestedLayout : 'inline';
 export const topLayout = layout !== 'inline';
@@ -130,7 +131,7 @@ const dot = base !== classic && !['hand', 'hands'].includes(params.get('clock'))
 // Likely uses one total for every prediction menu. Inline and Top use a per-letter cap.
 const wordCount = params.get('words');
 export const likelyCount = layout !== 'likely' ? null
-    : /^\d+$/.test(wordCount) && isLikelyCount(Number(wordCount)) ? Number(wordCount) : 6;
+    : /^\d+$/.test(wordCount) && isLikelyCount(Number(wordCount)) ? Number(wordCount) : 3;
 export const wordsPerLetter = rankedLayout || (topLayout && wordCount === null) ? 3
     : wordCount === '2' || wordCount === '3' ? Number(wordCount) : 1;
 
@@ -213,25 +214,32 @@ function rebuild_top_bar() {
         const e = document.getElementById(id);
         if (e) info.append(e);
     }
-    const slider = document.getElementById('speed_slider'), value = document.getElementById('speed_slider_value');
-    const speed = make('div', 'theme-speed');
-    speed.append(make('span', '', 'Speed'));
-    if (value) speed.append(value);
-    const stepper = make('span', 'theme-stepper');
-    for (const [step, label] of [[-1, '\u2212'], [1, '+']]) {
-        const b = make('button', '', label);
-        b.type = 'button';
-        b.addEventListener('click', () => {
-            if (!slider) return;
-            const v = Math.min(+slider.max, Math.max(+slider.min, +slider.value + step));
-            if (v !== +slider.value) {
-                slider.value = v;
-                slider.dispatchEvent(new Event('input'));
-            }
-        });
-        stepper.append(b);
+    function speedControl(slider, title) {
+        const speed = make('div', 'theme-speed');
+        speed.append(make('span', '', title), document.getElementById(slider.id + '_value'));
+        const stepper = make('span', 'theme-stepper');
+        for (const [step, label] of [[-1, '\u2212'], [1, '+']]) {
+            const b = make('button', '', label);
+            b.type = 'button';
+            b.setAttribute('aria-label', (step < 0 ? 'Decrease ' : 'Increase ') + title.toLowerCase());
+            b.addEventListener('click', () => {
+                const v = Math.min(+slider.max, Math.max(+slider.min, +slider.value + step));
+                if (v !== +slider.value) {
+                    slider.value = v;
+                    slider.dispatchEvent(new Event('input'));
+                }
+            });
+            stepper.append(b);
+        }
+        speed.append(stepper);
+        return speed;
     }
-    speed.append(stepper);
+    const slider = document.getElementById('speed_slider');
+    const speed = singleSwitch ? make('div', 'theme-speeds') : speedControl(slider, 'Speed');
+    if (singleSwitch) {
+        speed.append(speedControl(slider, 'Letter speed'),
+            speedControl(document.getElementById('word_speed_slider'), 'Word speed'));
+    }
     // The font as a "Dyslexia-friendly font" switch, in the team's words (28 Oct), like the sound switch.
     const font = document.getElementById('font_dropdown');
     const friendly = make('label', 'theme-switch');
@@ -270,6 +278,11 @@ function rebuild_top_bar() {
 
 // Resolves once a non-classic theme's font can be drawn on the canvases (or after 3 s).
 export let theme_ready = Promise.resolve();
+if (typeof document !== 'undefined' && singleSwitch) {
+    document.documentElement.classList.add('single-switch');
+    document.getElementById('word-speed-control').hidden = false;
+    document.querySelector('label[for=speed_slider] b').textContent = 'Letter speed ';
+}
 if (typeof document !== 'undefined' && topLayout) {
     document.documentElement.classList.add('top-predictions');
     const locationHint = document.getElementById('prediction-location');

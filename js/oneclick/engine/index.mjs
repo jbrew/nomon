@@ -41,7 +41,7 @@ function normalizeWords(options, type) {
 }
 // Rank across both pools before applying the display limit. Clock IDs are ranks,
 // so any number of the displayed completions can share a next letter.
-function rankWords(data, length, limit) {
+export function rankWords(data, length, limit) {
     const candidates = [
         ...(data.prefix ?? []).filter(w => typeof w?.text === 'string' && w.text.length > length),
         ...(data.best ?? []).filter(w => length && typeof w?.text === 'string' && w.text.length === length)
@@ -69,7 +69,7 @@ function phaseAngle(group, id) {
 }
 
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
-export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
+export function createOneClickEngine({rotateIndex = config.default_rotate_ind, wordRotateIndex,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, commands = []} = {}) {
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
@@ -79,6 +79,9 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
     const fixedCount = top5 ? 5 : likelyCount;
     const ranked = fixedCount !== null || top6;
     if (!Number.isInteger(rotateIndex) || !config.period_li[rotateIndex]) throw new RangeError('Invalid rotateIndex');
+    if (wordRotateIndex !== undefined && (!Number.isInteger(wordRotateIndex) || !config.period_li[wordRotateIndex])) {
+        throw new RangeError('Invalid wordRotateIndex');
+    }
     // How many completions one letter's key may show; the clock IDs keep n_pred slots per letter either way.
     if (!Number.isInteger(wordsPerLetter) || wordsPerLetter < 1 || wordsPerLetter > keys.n_pred) throw new RangeError('Invalid wordsPerLetter');
     // Commands: one more word clock that offers the command, either when the letters typed so far can be its
@@ -147,7 +150,11 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
             const removed = typed.slice(history[history.length - 1].length).trim().toLowerCase();
             if (removed) undoHint = {text: removed, style: 'bold'};
         }
-        valid.forEach((id, i) => {words.phases[id] = Math.floor(i * words.num_divs_time / valid.length);});
+        spaceWords(0);
+    }
+    function spaceWords(start) {
+        const n = words.num_divs_time;
+        valid.forEach((id, i) => {words.phases[id] = (start + Math.floor(i * n / valid.length)) % n;});
     }
     function dismissIdle() {
         if (!idleOffered) return;
@@ -178,7 +185,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
     function wordLoaded(time) {
         if (!ready) {
             letters = createClocks(alphabet.length, config.period_li[rotateIndex], time);
-            words = createClocks(CLOCK_IDS.undo + (commands.length ? 2 : 1), config.period_li[rotateIndex], time);
+            words = createClocks(CLOCK_IDS.undo + (commands.length ? 2 : 1), config.period_li[wordRotateIndex ?? rotateIndex], time);
             delay = new UserDelayModel(); scores = alphabet.map(() => 0); ready = true;
         }
         placeWords(); rephaseLetters();
@@ -235,8 +242,11 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
                 if (!['letters', 'words'].includes(event.group)) throw new TypeError('frame.group must be letters or words');
                 if (!ready) break;
                 const group = event.group === 'letters' ? letters : words;
+                // Replay consecutive frames without allocating an intermediate snapshot per tick.
+                const ticks = event.ticks ?? 1;
+                if (!Number.isSafeInteger(ticks) || ticks < 1) throw new RangeError('Invalid frame count');
                 group.latest_time = event.time;
-                group.phases = group.phases.map(phase => (phase + 1) % group.num_divs_time);
+                group.phases = group.phases.map(phase => (phase + ticks % group.num_divs_time) % group.num_divs_time);
                 break;
             }
             case 'space':
@@ -272,8 +282,20 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind,
             }
             case 'speed-change':
                 if (!Number.isInteger(event.index) || !config.period_li[event.index]) throw new RangeError('Invalid speed index');
+                if (event.group === 'words') {
+                    wordRotateIndex = event.index;
+                    if (ready && words.period !== config.period_li[wordRotateIndex]) {
+                        // Keep the first choice at its current angle. Re-space the
+                        // other choices evenly so rounding can't merge nearby clocks.
+                        const start = words.phases[valid[0]] / words.num_divs_time;
+                        words = createClocks(words.phases.length, config.period_li[wordRotateIndex], words.latest_time);
+                        spaceWords(Math.round(start * words.num_divs_time));
+                    }
+                    break;
+                }
+                if (event.group !== undefined && event.group !== 'letters') throw new TypeError('Invalid speed group');
                 rotateIndex = event.index;
-                // Preserve the existing UI: changing speed only changes letter clocks.
+                // A legacy speed change still controls only the letter clocks after startup.
                 if (ready) letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
                 break;
             case 'word-clock-reflow': if (ready) placeWords(); break;

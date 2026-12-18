@@ -9,7 +9,7 @@ function logValue(value) {
     return value;
 }
 
-function matrixResponses(effects, data) {
+export function matrixResponses(effects, data) {
     const rows = new Map(data.futures.map(row => [row.tag, row.characters.predictions]));
     return effects.map(({index, left}) => {
         const predictions = rows.get(left);
@@ -22,7 +22,7 @@ function matrixResponses(effects, data) {
     });
 }
 
-function wordResponse(data, clicks) {
+export function wordResponse(data, clicks) {
     const prefix = [], best = [];
     for (const [rank, {word, probability}] of data.words.predictions.entries()) {
         const logprob = logValue(probability.log_retained_joint_mass);
@@ -34,7 +34,7 @@ function wordResponse(data, clicks) {
     return [{type: 'prediction-response', data: {prefix, best}}];
 }
 
-function wordRequest(effect) {
+export function wordRequest(effect) {
     return {
         operation: 'words', lane: 'noisy-current', left_context: effect.left,
         nbest: 200, word_spelling_characters: alphabet, word_ending_characters: [' '],

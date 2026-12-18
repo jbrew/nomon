@@ -7,7 +7,7 @@ import {enterClockSnapshot, enterClockSummary} from '../js/oneclick/experiment.m
 
 // Key the Gaussian timing error by target position and attempt, so other models'
 // earlier completions and retries don't change the timing of later reference words.
-function timingError(seed, wordIndex, attempt, pressIndex, sigmaMs) {
+export function timingError(seed, wordIndex, attempt, pressIndex, sigmaMs) {
     let n = 2166136261;
     for (const c of JSON.stringify([String(seed), wordIndex, attempt, pressIndex])) {
         n = Math.imul(n ^ c.charCodeAt(0), 16777619);
