@@ -68,11 +68,8 @@ export class Keyboard{
         const timing = switchTiming(new URLSearchParams(location.search));
         this.focus = timing && new SwitchFocus(timing.letterRotations, timing.wordRotations);
         if (this.focus) {
-            this.focus_bar = document.getElementById('switch-focus');
-            this.focus_bar.hidden = false;
-            this.focus_label = this.focus_bar.querySelector('[role=status]');
-            this.focus_next = this.focus_bar.querySelector('.next');
-            this.keygrid_canvas.focus_bar = this.focus_bar;
+            this.focus_label = document.getElementById('switch-focus');
+            this.focus_label.hidden = false;
             // The drawing surfaces are shared by every clock in the keyboard,
             // including those recreated on resize or after a prediction reply.
             this.clockface_canvas.focus = this.clockface_canvas_word.focus = this.focus;
@@ -247,17 +244,14 @@ export class Keyboard{
 
     render_focus(initial = false){
         if (!this.focus || !this.full_init) return;
-        const {group, fade, waiting, loadingWords} = this.focus;
+        const {group, fade, loadingWords} = this.focus;
         const words = group === 'words';
-        const next = loadingWords ? '' : waiting ? 'Waiting for predictions' : words ? 'Letters next'
-            : this.idle_offered ? 'Words, Undo and Settings next' : 'Words and Undo next';
-        if (this.focus_next.textContent !== next) this.focus_next.textContent = next;
-        const changed = this.focus_bar.dataset.group !== group || this.focus_loading !== loadingWords;
+        const changed = this.focus_label.dataset.group !== group || this.focus_loading !== loadingWords;
         if (!changed && this.focus_fade === fade) return;
         this.focus_fade = fade;
         if (changed) {
             this.focus_loading = loadingWords;
-            this.focus_bar.dataset.group = group;
+            this.focus_label.dataset.group = group;
             this.focus_label.textContent = loadingWords ? 'Waiting for predictions' : !words ? 'Space selects letters'
                 : this.idle_offered ? 'Space selects words, Undo and Settings' : 'Space selects words and Undo';
         }

@@ -118,7 +118,16 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
         }
         await page.keyboard.press('Enter');
         assert.ok(await page.locator('#instructions-overlay').isVisible());
-        assert.equal(await status.locator('.track,.fill').count(),0);
+        assert.equal(await status.getAttribute('role'),'status');
+        assert.equal(await status.evaluate(el=>getComputedStyle(el).clipPath),'inset(50%)');
+        // Only the normal row spacing should separate the predictions, keys and footer.
+        const gaps = await page.evaluate(() => {
+            const {keygrid, keygrid_canvas} = testKeyboard;
+            const rows = keygrid.y_positions;
+            return [rows[0][0] - keygrid.predictionHeight, rows[1][0] - rows[0][1],
+                keygrid_canvas.screen_height - rows.at(-1)[1]];
+        });
+        assert.ok(gaps.every(gap=>Math.abs(gap-gaps[1])<0.01));
         await frames(windowFrames + 1);
         assert.equal(await page.evaluate(() => testKeyboard.focus.frames),0);
         await space();

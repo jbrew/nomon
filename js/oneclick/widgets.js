@@ -183,18 +183,8 @@ export class KeyGrid {
             this.predictionRows = Math.min(3, Math.ceil((likelyCount + 1) / (narrow ? 4 : 7)));
         }
         const predictionShare = [0, 0.32, 0.46, 0.55][this.predictionRows];
-        const canvas = this.keygrid_canvas;
-        const scale = canvas.screen_fill_factor / canvas.resolution_factor;
-        const barHeight = canvas.focus_bar ? canvas.focus_bar.offsetHeight / scale : 0;
-        const available = canvas.screen_height - barHeight;
-        this.predictionHeight = topLayout ? available * predictionShare : 0;
-        if (canvas.focus_bar) {
-            // With inline completions, separate the grid from the Finish the word card.
-            const y = topLayout ? this.predictionHeight : available;
-            canvas.focus_bar.style.top = canvas.topbar_height + y * scale + 'px';
-        }
-        const letterTop = topLayout ? this.predictionHeight + barHeight : 0;
-        const letterHeight = available - this.predictionHeight;
+        this.predictionHeight = topLayout ? this.keygrid_canvas.screen_height * predictionShare : 0;
+        const letterHeight = this.keygrid_canvas.screen_height - this.predictionHeight;
         var y_height = letterHeight / this.target_layout.length * 0.95;
         var y_spacing = letterHeight / (this.target_layout.length + 1) * 0.05;
         var x_width;
@@ -217,7 +207,7 @@ export class KeyGrid {
 
         this.y_positions = [];
         for (var row in this.target_layout) {
-            var y_start = letterTop + row * y_spacing + row * y_height + y_spacing;
+            var y_start = this.predictionHeight + row * y_spacing + row * y_height + y_spacing;
             var y_end = y_start + y_height;
             this.y_positions.push([y_start, y_end]);
         }

@@ -23,10 +23,10 @@
 <script data-cfasync="false" type="importmap">
 {
     "imports": {
-        "../js/oneclick/keyboard.js?v=trial1": "../js/oneclick/keyboard.js?v=crossfade-1",
+        "../js/oneclick/keyboard.js?v=trial1": "../js/oneclick/keyboard.js?v=crossfade-2",
         "../js/oneclick/single-switch.mjs": "../js/oneclick/single-switch.mjs?v=crossfade-1",
         "../js/oneclick/settings.js": "../js/oneclick/settings.js?v=timing-1",
-        "../js/oneclick/widgets.js": "../js/oneclick/widgets.js?v=crossfade-1",
+        "../js/oneclick/widgets.js": "../js/oneclick/widgets.js?v=crossfade-2",
         "../js/oneclick/top-clock-grid.js": "../js/oneclick/top-clock-grid.js?v=likely-1",
         "../js/oneclick/engine/index.mjs": "../js/oneclick/engine/index.mjs?v=timing-1",
         "../js/oneclick/textslinger-transport.mjs?v=trial1": "../js/oneclick/textslinger-transport.mjs?v=top5-1",
@@ -285,24 +285,11 @@ html.top-predictions .ts-leave { padding: 8px 14px; gap: 4px; overflow: auto; }
 html.top-predictions .ts-done { flex-basis: 52px; }
 /* The sign that a press registered: the screen's edge, in the colour of the clocks that switch picks. */
 .press-sign { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 10px var(--sign); }
+/* Announce focus changes to screen readers without reserving a row. */
 #switch-focus {
-    position: absolute; z-index: 4; left: 0; width: 98.9%; height: 32px; box-sizing: border-box;
-    display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 12px; pointer-events: none;
-    font: 600 clamp(12px, 1.1vw, 16px) system-ui, sans-serif;
-    background: var(--bg, #eee); color: var(--label, #111); white-space: nowrap;
+    position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-#switch-focus[hidden] { display: none; }
-#switch-focus[data-group=letters] { --focus-color: #0056ce; }
-#switch-focus[data-group=words] { --focus-color: #197537; }
-html.theme-bloom-dark #switch-focus[data-group=letters] { --focus-color: #63b3ff; }
-html.theme-bloom-dark #switch-focus[data-group=words] { --focus-color: #43db77; }
-#switch-focus [role=status] { color: var(--focus-color); }
-#switch-focus .next { font-size: 0.9em; font-weight: 500; }
-#switch-focus .next:not(:empty)::before { content: '·'; margin-right: 12px; }
-@media (max-width: 540px) {
-    #switch-focus .next { display: none; }
-}
-html.theme-dyslexic #switch-focus { font-family: 'OpenDyslexic', sans-serif; }
 </style>
 
 <div id="instructions-overlay">
@@ -356,10 +343,7 @@ html.theme-dyslexic #switch-focus { font-family: 'OpenDyslexic', sans-serif; }
     <button>Start phrase</button>
 </form>
 <div id="prediction-status" role="status" hidden></div>
-<div id="switch-focus" hidden>
-    <span role="status"></span>
-    <span class="next"></span>
-</div>
+<div id="switch-focus" role="status" hidden></div>
 
 <div class="container space-between" id="top_bar_top">
     <div id="experiment-panel" hidden style="white-space: normal">
