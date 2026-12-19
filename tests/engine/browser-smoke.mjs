@@ -10,9 +10,26 @@ import {fileURLToPath} from 'node:url';
 const {chromium}=await import(process.env.QUICKCLICK_PLAYWRIGHT || 'playwright');
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.wav':'audio/wav','.svg':'image/svg+xml'};
+const requestedModules = new Set();
+// Check what Chrome fetched, including re-exports and the lazy experiment module.
+// An independent cache entry under an old or unversioned URL must fail the test.
+async function checkModuleURLs(page) {
+ const html = await fs.readFile(path.join(root,'html',page),'utf8');
+ const entry = html.match(/type="module" src="(\.\.\/js\/[^"]+)"/)[1];
+ const {imports} = JSON.parse(html.match(/type="importmap">([^<]+)<\/script>/)[1]);
+ const urls = [entry,...Object.values(imports)].map(src=>new URL(src,'http://localhost/html/'+page));
+ const version = urls[0].searchParams.get('v');
+ assert.ok(version, page+' needs a versioned entry point');
+ for (const url of urls) assert.equal(url.search,'?v='+version,url.pathname);
+ assert.deepEqual(requestedModules,new Set(urls.map(url=>url.pathname+url.search)),page+' module URLs');
+ console.log(page,requestedModules.size,'versioned modules loaded',version);
+ requestedModules.clear();
+}
 const server=http.createServer(async(req,res)=>{
  try{
-  const name=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));
+  const url = new URL(req.url,'http://localhost');
+  if (/^\/js\/.*\.m?js$/.test(url.pathname)) requestedModules.add(url.pathname+url.search);
+  const name=path.resolve(root,'.'+decodeURIComponent(url.pathname));
   if(!name.startsWith(root))throw Error('outside root');
   const body=await fs.readFile(name);res.writeHead(200,{'Content-Type':mime[path.extname(name)]||'application/octet-stream'});res.end(body);
  }catch{res.writeHead(404);res.end();}
@@ -594,6 +611,7 @@ let browser;
 try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
  await checkRowColumn(browser, `http://127.0.0.1:${server.address().port}`);
+ await checkModuleURLs('rowcol.html');
  await checkSingleSwitch(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkTopLayout(browser, 'likely');
  await checkTopLayout(browser, 'top6');
@@ -605,6 +623,7 @@ try {
  }
  await checkSimulatedRetries(browser);
  await checkWordsPerLetter(browser);
+ await checkModuleURLs('oneclick.html');
 }finally{
  if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));
 }

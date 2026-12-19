@@ -359,6 +359,14 @@ Restart with the same command to validate and skip saved trials. The runner retr
 
 This replay measures simulated selections. The original Houston runs of `top` and `top5` used an always-visible Settings clock. Runs on the updated site use the 10-second delay, so keep their results separate from earlier runs. It cannot measure visual search time or user preference. Differences in latency may reflect network or server changes between runs.
 
+## Updating browser modules
+
+After editing JavaScript loaded by QuickClick or RCS, run `npm run version:modules` and commit both generated HTML changes with the JavaScript. The command follows relative imports, re-exports and literal dynamic imports from each page's entry point. It derives one version from the contents of both module trees, including shared TextSlinger code. No build step is required to serve the checked-in pages.
+
+Deploy changed JavaScript first, then `html/oneclick.html` and `html/rowcol.html`. Keep query strings in the CDN cache key and serve the HTML fresh. Each imported file has its own cache entry, so refreshing just the page URL can leave old dependencies in use.
+
+`npm test` checks the generated URLs without writing files. `npm run test:browser` checks that Chrome requests exactly the versioned modules for each keyboard, including QuickClick's experiment mode.
+
 ## Shared algorithm module
 
 See [the engine API and architecture](js/oneclick/engine/README.md) for browser/Node imports, events, snapshots, preserved behavior, and future simulator integration.

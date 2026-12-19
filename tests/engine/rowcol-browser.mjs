@@ -32,7 +32,7 @@ export async function checkRowColumn(browser, origin) {
     const open = async query => {
         await page.goto(origin + '/html/rowcol.html' + query);
         await page.evaluate(async () => {
-            const {keyboard, animationTimer} = await import('/js/rowcol/rowcol.js');
+            const {keyboard, animationTimer} = await import(document.getElementById('rowcol-module').src);
             clearInterval(animationTimer);
             window.rcs = keyboard;
             keyboard.audio_checkbox.checked = false;
