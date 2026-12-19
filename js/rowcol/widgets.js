@@ -180,6 +180,7 @@ export class KeyGrid {
                 this.keygrid_canvas.ctx.fill();
                 this.keygrid_canvas.ctx.stroke();
 
+                if (cell_text === kconfig.space_char) cell_text = "Space";
                 cell_text = cell_text.replace(kconfig.mybad_char, "Undo");
                 cell_text = cell_text.replace(kconfig.back_char, "Backspace");
                 cell_text = cell_text.replace(kconfig.clear_char, "Clear");
@@ -208,7 +209,7 @@ export class KeyGrid {
             var x_start = this.x_positions[0][col][0];
             var x_end = this.x_positions[0][col][1];
 
-            var cell_text = word_list[col];
+            var cell_text = word_list[col] ?? "";
 
             this.keygrid_canvas.ctx.beginPath();
             if (col_highlight === parseInt(col) && row_highlight === 0){

@@ -78,7 +78,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         const requestId = String(++serial);
         const isWordRequest = job.payload.operation === 'words';
         const label = `[QuickClick ${model} #${requestId}]`;
-        if (isWordRequest) console.log(label, 'left context', JSON.stringify(job.payload.left_context));
+        if (isWordRequest && lane !== 'completion') console.log(label, 'left context', JSON.stringify(job.payload.left_context));
         const done = trial?.request({request_id: requestId, revision: job.payload.revision, attempt: ++job.attempt,
             action: job.action, operation: job.payload.operation, left_context: job.payload.left_context ?? null,
             clicks: job.payload.input_events?.length ?? null});
@@ -119,7 +119,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         pending.delete(lane);
         if (isWordRequest) {
             recordLatency(elapsed);
-            console.log(label, 'top word predictions', response.data.words.predictions.slice(0, 5).map(item => item.word));
+            if (lane !== 'completion') console.log(label, 'top word predictions', response.data.words.predictions.slice(0, 5).map(item => item.word));
         }
         errors.delete(lane);
         retryDelay = 1000;
@@ -162,6 +162,12 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         for (const effect of effects) {
             if (effect.type === 'predict-words') {
                 queue(wordRequest(effect), data => wordResponse(data, effect.distribs.length), respond);
+            } else if (effect.type === 'complete-words') {
+                // RCS supplies a fixed prefix in left_context and no noisy letter observations.
+                queue({operation: 'words', lane: 'completion', left_context: effect.left,
+                    nbest: effect.count, word_spelling_characters: alphabet, word_ending_characters: [' '],
+                    input_channel: {complete_prior: 0},
+                }, data => wordResponse(data, 0), respond);
             }
         }
         if (!client && retryTimer === null) connect();

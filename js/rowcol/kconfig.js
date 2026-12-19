@@ -44,12 +44,14 @@ for (var index in emoji_main_chars){
 }
 export var emoji_conversion_dict = conversion_dict;
 
-export var num_words = 7;
+export const maxWords = 7;
+export function predictionCount(raw) {
+    const count = Number(raw);
+    return Number.isInteger(count) && count >= 1 && count <= maxWords ? count : maxWords;
+}
 
-var num_items = num_words + key_chars.length;
-var closest_square = Math.ceil(Math.sqrt(num_items));
-
-var alpha_target_layout = [];
+// Keep the frequency-ordered letter grid fixed even for a single prediction.
+const closest_square = 7;
 var order_array = [];
 
 var order_num = "";
@@ -78,27 +80,9 @@ for (order_num in key_chars){
     }
 }
 
-export var row_lengths = [];
-for (row_num in order_array){
-    if (row_num > 0) {
-        var row_length = 0;
-        for (col_num in order_array[row_num]) {
-            if (order_array[row_num][col_num] != "") {
-                row_length += 1;
-            }
-        }
-    } else {
-        row_length = num_words;
-    }
-    row_lengths.push(row_length);
+export function textLayout(count) {
+    return [Array(count).fill(''), ...order_array.slice(1)];
 }
-
-console.log(row_lengths);
-
-export var target_layout = order_array;
-
-export var num_rows = target_layout.length;
-export var num_cols = closest_square;
 
 export var pause_length = 1000;
 

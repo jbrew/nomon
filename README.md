@@ -74,6 +74,14 @@ Apache serves the keyboard at `https://quickclick.imagineville.org/`. The browse
 
 For a different prediction server, set `DEFAULT_SERVER` in [the TextSlinger transport](js/oneclick/textslinger-transport.mjs) to its HTTP(S) origin. The bundled [PredictionClient](js/oneclick/vendor/textslinger/client.mjs) comes from textslinger-server’s `textslinger_server/web/client.js`.
 
+### Predictive row-column scanning (RCS)
+
+Open [RCS with three predictions](http://127.0.0.1:8000/html/rowcol.html?words=3) from an origin allowed by the prediction server above. Use the **Predictions** menu or set `?words=1` through `?words=7`. The default is seven, including when the setting is invalid. Changing the menu updates the URL, keeps the typed text and restarts the scan with fresh predictions. Only the top row changes size. The letter and editing keys stay in place.
+
+Press **Space** once to select the highlighted row and again to select an item in it. Holding the switch does not repeat a selection. RCS skips unfilled prediction cells. Choosing a word replaces the current prefix and appends a space. Undo restores the prefix.
+
+RCS uses QuickClick's TextSlinger WebSocket service with the subword model by default. Add `&model=ngram` for the n-gram model. The scanner sends the typed text as fixed context for autocomplete, including any incomplete word. It requests up to the selected number of words on startup, after each selection and when the count changes. Scanning waits for the current response. A persistent connection error on a development machine may mean its exact origin is missing from `allowed_origins`.
+
 ## Measuring a reference phrase
 
 Open [experiment setup](https://quickclick.imagineville.org/?experiment=1), select a predictor and enter a reference phrase. Press Space to dismiss the usual introduction. Transcribe the reference with the keyboard, commit the final word, then choose **Finish and download** for a JSON record. Each trial starts on a fresh page with empty text and a fresh timing calibration. Reloading discards the in-memory trial.

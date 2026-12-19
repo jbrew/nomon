@@ -2,7 +2,6 @@ import * as widgets from './widgets.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import * as lm from './lm.js';
-import {makeCorsRequest} from "../cors_request.js";
 import * as infoscreen from './info_screens.js';
 
 function log_add_exp(a_1, a_2){
@@ -12,12 +11,27 @@ function log_add_exp(a_1, a_2){
 }
 
 class Keyboard{
-    constructor(user_id, first_load, emoji, partial_session, prev_data){
-        console.log(prev_data);
+    constructor(user_id, first_load, emoji, partial_session, prev_data, params){
         this.user_id = user_id;
         this.prev_data = prev_data;
 
         this.emoji_keyboard = emoji;
+
+        this.word_count = kconfig.predictionCount(params.get('words'));
+        const selector = document.getElementById('prediction_count');
+        document.getElementById('prediction_label').hidden = emoji;
+        for (let n = 1; n <= kconfig.maxWords; n++) selector.add(new Option(n, n));
+        selector.value = this.word_count;
+        selector.onchange = () => {
+            this.word_count = kconfig.predictionCount(selector.value);
+            const url = new URL(location.href);
+            url.searchParams.set('words', this.word_count);
+            history.replaceState(null, '', url);
+            selector.blur();
+            this.keygrid.target_layout = kconfig.textLayout(this.word_count);
+            this.keygrid.generate_layout();
+            this.refresh_words();
+        };
 
         this.keygrid_canvas = new widgets.KeyboardCanvas("key_grid", 1);
         this.output_canvas = new widgets.OutputCanvas("output", this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height);
@@ -27,7 +41,7 @@ class Keyboard{
         window.addEventListener('keydown', function (e) {
             if (e.keyCode === 32) {
                 e.preventDefault();
-                this.on_press();
+                if (!e.repeat) this.on_press();
             }
         }.bind(this), false);
         // document.onkeypress = function() {this.on_press();}.bind(this);
@@ -77,11 +91,12 @@ class Keyboard{
 
         this.full_init=true;
         this.fetched_words = false;
-        this.lm = new lm.LanguageModel(this);
+        if (!emoji) this.lm = new lm.LanguageModel(this, params.get('model') || 'subword');
 
         this.in_info_screen = first_load;
         this.in_finished_screen = false;
         this.init_ui();
+        if (!emoji) this.refresh_words();
     }
     init_ui(){
         this.speed_slider = document.getElementById("speed_slider");
@@ -129,11 +144,12 @@ class Keyboard{
         }
 
         this.session_button.onclick = function () {
-            var keyboard_url = "rowcol.html?emoji=".concat((this.emoji_keyboard === false).toString());
-            window.open(keyboard_url, '_self');
+            const url = new URL(location.href);
+            url.searchParams.set('emoji', !this.emoji_keyboard);
+            window.open(url, '_self');
         }.bind(this);
 
-        document.getElementById("info_label").innerHTML =`<b>Welcome to the Row Column Scanner! Press ? for help.</b>`;
+        this.show_status();
 
 
         this.info_button = document.getElementById("help_button");
@@ -161,7 +177,7 @@ class Keyboard{
         if (this.emoji_keyboard) {
             this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, kconfig.emoji_target_layout);
         } else {
-            this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, kconfig.target_layout);
+            this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, kconfig.textLayout(this.word_count));
         }
         this.textbox = new widgets.Textbox(this.output_canvas);
 
@@ -171,7 +187,6 @@ class Keyboard{
 
         if (this.emoji_keyboard){
             this.update_scan_time(false);
-            this.keygrid.draw_layout(this.row_scan, this.col_scan);
         }
     }
     init_info_screen(){
@@ -272,20 +287,22 @@ class Keyboard{
         this.winner_clock.winner = false;
         this.winner_clock.draw_face();
     }
-    on_word_load(update_scan=true){
+    show_status(message) {
+        document.getElementById('info_label').textContent = message ||
+            (this.emoji_keyboard || this.fetched_words ? 'Press Space to select a row, then an item.' : 'Loading predictions…');
+    }
+    refresh_words() {
+        this.fetched_words = false;
+        this.row_scan = this.col_scan = -1;
+        this.next_scan_time = Infinity;
+        this.show_status();
+        this.keygrid.draw_layout();
+        this.lm.predict(this.left_context, this.lm_prefix, this.word_count);
+    }
+    on_word_load() {
         this.fetched_words = true;
-
-        if (!this.full_init) {
-            this.keygrid.update_words(this.lm.word_predictions);
-        }
-        else{
-            this.keygrid.update_words(this.lm.word_predictions);
-            var results = [this.words_on, this.words_off, this.word_score_prior, this.is_undo, this.is_equalize, this.skip_hist];
-        }
+        this.show_status();
         this.update_scan_time(false);
-
-        this.keygrid.draw_layout(this.row_scan, this.col_scan);
-        this.keygrid.update_words(this.lm.word_predictions, this.row_scan, this.col_scan);
     }
     init_locs(){
         var key_chars = kconfig.key_chars;
@@ -675,7 +692,7 @@ class Keyboard{
         // this.clockgrid.undo_label.text = undo_text;
         // this.clockgrid.undo_label.draw_text();
     }
-    make_choice(text){
+    make_choice(text, prediction = false){
         var is_undo = false;
         var is_equalize = false;
         var is_backspace = false;
@@ -709,7 +726,7 @@ class Keyboard{
             selection = text;
 
         // # if selected a key
-        } else if (text.length === 1){
+        } else if (!prediction && text.length === 1){
             new_char = text;
 
             selection = new_char;
@@ -808,35 +825,16 @@ class Keyboard{
                 this.last_add_li.push(1);
             }
         } else {
-            if (text.charAt(text.length-1) !== "_") {
-                new_word = text.concat("_");
-            } else {
-                new_word = text;
-            }
+            new_word = text + " ";
             selection = new_word;
-            var context_length = this.lm_prefix.length;
-
-            // if (context_length > 0){
-            //     this.typed = this.typed.slice(context_length, this.typed.length);
-            // }
-            this.typed = this.left_context.concat(new_word);
-            // this.typed = this.typed.concat(new_word);
+            this.typed = this.left_context + new_word;
             this.last_add_li.push(new_word.length - this.lm_prefix.length);
             this.old_context_li.push(this.context);
             this.context = "";
         }
-        // # update the screen
-        if (this.context != ""){
-            this.left_context = this.typed.split(0,this.typed.length-this.context.length);
-        }
-        else{
-            this.left_context = this.typed;
-        }
-
-        // this.draw_words();
         this.update_context();
-
-        this.draw_typed(selection);
+        if (this.emoji_keyboard) this.draw_typed(selection);
+        else this.textbox.draw_text(this.typed);
 
         this.is_undo = is_undo;
         this.is_equalize = is_equalize;
@@ -847,21 +845,14 @@ class Keyboard{
         // # update the word prior
 
         if (this.emoji_keyboard) {
-            this.fetched_words = true;
+            this.row_scan = this.col_scan = -1;
             this.update_scan_time(false);
-
-
-            this.keygrid.draw_layout(this.row_scan, this.col_scan);
         } else {
-            this.fetched_words = false;
-            this.skip_hist = false;
-            this.lm.update_cache(this.left_context, this.lm_prefix, selection);
+            this.refresh_words();
         }
-
-        // return [this.words_on, this.words_off, this.word_score_prior, is_undo, is_equalize];
     }
     update_context(){
-        var space_index = Math.max(this.typed.lastIndexOf(" "), this.typed.lastIndexOf("_"));
+        var space_index = this.typed.lastIndexOf(" ");
         var break_index = -1;
         for (var break_char_index in kconfig.break_chars){
             var break_char = kconfig.break_chars[break_char_index];
@@ -870,110 +861,48 @@ class Keyboard{
         var context_index = Math.max(break_index, space_index);
         this.left_context = this.typed.slice(0, context_index+1);
         this.lm_prefix = this.typed.slice(context_index+1, this.typed.length);
-        this.left_context = this.left_context.replace("_", " ");
     }
-    update_scan_time(press){
-        var time_in = Date.now()/1000;
-
+    scan_items() {
+        if (!this.emoji_keyboard && this.row_scan === 0) return this.lm.word_predictions;
+        return this.keygrid.target_layout[this.row_scan].filter(item => item !== '');
+    }
+    draw_scan() {
+        this.keygrid.draw_layout(this.row_scan, this.col_scan);
+        if (!this.emoji_keyboard) {
+            this.keygrid.update_words(this.lm.word_predictions, this.row_scan, this.col_scan);
+        }
+    }
+    update_scan_time(press) {
+        const now = Date.now() / 1000;
+        const firstRow = !this.emoji_keyboard && !this.lm.word_predictions.length ? 1 : 0;
         if (press) {
-            this.abs_click_times.push(time_in);
-            this.rel_click_times.push(time_in - this.prev_scan_time);
+            this.abs_click_times.push(now);
+            this.rel_click_times.push(now - this.prev_scan_time);
             this.click_scan_positions.push([this.row_scan, this.col_scan]);
-
-            if (this.col_scan == -1) { // in row scan
-                this.col_scan = kconfig.num_cols;
-                this.next_scan_time = time_in;
-            } else { // in col scan
-                var selected_text;
-                if (this.emoji_keyboard){
-                    selected_text = kconfig.emoji_target_layout[this.row_scan][this.col_scan];
-                } else if (this.row_scan == 0) {
-                    selected_text = this.lm.word_predictions[this.col_scan];
-                } else{
-                    selected_text = kconfig.target_layout[this.row_scan][this.col_scan];
-                }
-
-                this.col_scan = -1;
-                this.row_scan = kconfig.num_rows-1;
-                this.next_scan_time = Infinity;
-
-                this.make_choice(selected_text);
+            if (this.col_scan !== -1) {
+                this.make_choice(this.scan_items()[this.col_scan], !this.emoji_keyboard && this.row_scan === 0);
+                return;
             }
-
-        } else {
-            this.prev_scan_time = this.next_scan_time;
-
-            if (this.col_scan == -1) { // in row scan
-                this.col_scan_count = 0;
-                this.row_scan += 1;
-                if (this.row_scan >= kconfig.num_rows) {
-                    if (this.lm.word_predictions[0] === "" && !this.emoji_keyboard){  // skip first row if no word predictions
-                        this.row_scan = 1;
-                    } else {
-                        this.row_scan = 0;
-                    }
-                }
-
-                if (this.row_scan == 0 && !this.emoji_keyboard) { // first row
-                    this.next_scan_time = time_in + this.scan_delay + this.extra_delay;
-                } else {
-                    this.next_scan_time = time_in + this.scan_delay;
-                }
-            } else { // in col scan
-                this.col_scan += 1;
-                if (this.row_scan == 0 && !this.emoji_keyboard) {
-                    var num_words = 0;
-                    for (var word_index in this.lm.word_predictions){
-                        if (this.lm.word_predictions[word_index] != ""){
-                            num_words += 1;
-                        }
-                    }
-                    if (this.col_scan >= num_words) {
-                        this.col_scan = 0;
-                        this.col_scan_count += 1;
-                    }
-                } else {
-                    if (this.emoji_keyboard) {
-                        if (this.col_scan >= 8) {
-                            this.col_scan = 0;
-                            this.col_scan_count += 1;
-                        }
-                    }else {
-                        if (this.col_scan >= kconfig.row_lengths[this.row_scan]) {
-                            this.col_scan = 0;
-                            this.col_scan_count += 1;
-                        }
-                    }
-                }
-
-                if (this.col_scan == 0) { // first row
-                    this.next_scan_time = time_in + this.scan_delay + this.extra_delay;
-                } else {
-                    this.next_scan_time = time_in + this.scan_delay;
-                }
-            }
-
-
-            if (this.col_scan_count > config.scan_abort_count){
-                this.row_scan = 0;
+            this.col_scan = 0;
+            this.col_scan_count = 0;
+        } else if (this.col_scan === -1) {
+            this.row_scan = (this.row_scan + 1) % this.keygrid.target_layout.length;
+            if (this.row_scan < firstRow) this.row_scan = firstRow;
+        } else if (++this.col_scan >= this.scan_items().length) {
+            this.col_scan = 0;
+            if (++this.col_scan_count >= config.scan_abort_count) {
                 this.col_scan = -1;
-                this.col_scan_count = 0;
+                this.row_scan = firstRow;
             }
         }
-
-        console.log(this.row_scan, this.col_scan, press, this.next_scan_time);
+        const extra = this.col_scan === 0 || (this.col_scan === -1 && this.row_scan === 0 && !this.emoji_keyboard);
+        this.prev_scan_time = now;
+        this.next_scan_time = now + this.scan_delay + (extra ? this.extra_delay : 0);
+        this.draw_scan();
     }
     animate(){
-        if (this.full_init) {
-            var time_in = Date.now()/1000;
-            if (time_in >= this.next_scan_time){
-                this.update_scan_time(false);
-                this.keygrid.draw_layout(this.row_scan, this.col_scan);
-                if (!this.emoji_keyboard) {
-                    this.keygrid.update_words(this.lm.word_predictions, this.row_scan, this.col_scan);
-                }
-            }
-
+        if (this.full_init && Date.now()/1000 >= this.next_scan_time) {
+            this.update_scan_time(false);
         }
         if (!document.hasFocus() && !this.run_on_focus){
             this.run_on_focus = true;
@@ -991,10 +920,7 @@ class Keyboard{
 
         this.keygrid_canvas.calculate_size();
         this.keygrid.generate_layout();
-        this.keygrid.draw_layout();
-        if (!this.emoji_keyboard) {
-            this.keygrid.update_words(this.lm.word_predictions);
-        }
+        this.draw_scan();
 
         this.output_canvas.calculate_size(this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height);
         this.textbox.calculate_size();
@@ -1012,7 +938,7 @@ const params = new URLSearchParams(document.location.search);
 const emoji = params.get("emoji") === 'true';
 
 
-let keyboard = new Keyboard(null, false, emoji, false, null);
-setInterval(keyboard.animate.bind(keyboard), config.ideal_wait_s*1000);
+export const keyboard = new Keyboard(null, false, emoji, false, null, params);
+export const animationTimer = setInterval(keyboard.animate.bind(keyboard), config.ideal_wait_s*1000);
 
 

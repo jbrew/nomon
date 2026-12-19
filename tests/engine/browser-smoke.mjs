@@ -1,3 +1,4 @@
+import {checkRowColumn} from './rowcol-browser.mjs';
 // Real page, real Keyboard, fixed WebSocket and legacy HTTP prediction responses. No live LM required.
 import {checkSingleSwitch} from './single-switch-browser.mjs';
 import assert from 'node:assert/strict';
@@ -592,6 +593,7 @@ async function checkTopLayout(browser, layoutName) {
 let browser;
 try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
+ await checkRowColumn(browser, `http://127.0.0.1:${server.address().port}`);
  await checkSingleSwitch(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkTopLayout(browser, 'likely');
  await checkTopLayout(browser, 'top6');

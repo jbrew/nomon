@@ -20,7 +20,7 @@ textarea {
     display: inline;
     width: 100%;
 }
-label {
+label, #info_label, #prediction_count {
     font-family: Helvetica, sans-serif;
     font-size: 1.2vw ;
 }
@@ -134,8 +134,9 @@ label {
         <div>
             <input class='btn clickable' type="button" id = "send_button" value = "Change User"/>
             <input class='btn clickable' type="button" id = "session_button" value = "Start Session"/>
+            <label id="prediction_label">Predictions <select id="prediction_count"></select></label>
             <label id = "session_timer"><b> </b></label>
-            <label id="info_label" style="padding-left: 20px"/><i>Welcome User! Press Start Session to begin.</i></label>
+            <span id="info_label" role="status" style="padding-left: 20px"></span>
             <input class='btn clickable' type="button" id = "help_button" value = "?" >
         </div>
 
@@ -158,20 +159,6 @@ Your browser does not support the canvas element.
 <canvas id="info">
 Your browser does not support the canvas element.
 </canvas>
-
-<script src="https://code.jquery.com/jquery-3.1.1.min.js"></script>
-<script type="text/javascript">
-
-    const params = new URLSearchParams(document.location.search);
-    const user_id = params.get("user_id");
-    document.getElementById("info_label").innerHTML =`<b>Welcome user ${user_id}! Press Start Session to begin.</b>`;
-
-    document.getElementById("send_button").onclick = function(){
-        var login_url = "../index.php";
-        // keyboard_url = keyboard_url.concat('?user_id=', user_id.toString(), '&first_load=true');
-        window.open(login_url,'_self');
-    };
-</script>
 
 <script type="module" src="../js/rowcol/rowcol.js"></script>
 
