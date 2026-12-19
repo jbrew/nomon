@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html>
+<head>
+    <meta charset="utf-8">
 <title>RCS Keyboard</title>
 <link rel="icon"
       type="image/png"
       href="../icon.png">
-<head>
     <meta http-equiv="cache-control" content="no-cache, must-revalidate, post-check=0, pre-check=0"/>
     <meta http-equiv="cache-control" content="max-age=0"/>
     <meta http-equiv="expires" content="0"/>
@@ -16,9 +17,20 @@ textarea {
     font-family: "Lucida Console", Monaco, monospace;
     font-size: 20pt ;
 }
+#prediction-metrics { font: 0.875rem/1.35 system-ui, sans-serif; white-space: nowrap; }
+#prediction-metrics .latency-value { display: inline-block; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+#top_bar_top { align-items: center; gap: 1.5vw; white-space: nowrap; }
 .slidecontainer {
-    display: inline;
-    width: 100%;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 0.4vw;
+    white-space: nowrap;
+}
+@media (max-width: 760px) {
+    #top_bar_top { flex-wrap: wrap; row-gap: 4px; }
+    #prediction-metrics { flex-basis: 100%; }
 }
 label, #info_label, #prediction_count {
     font-family: Helvetica, sans-serif;
@@ -29,7 +41,8 @@ label, #info_label, #prediction_count {
 
 .slider {
   -webkit-appearance: none;
-  width: 25vw ;
+  flex: 1;
+  min-width: 0;
   height: 25px;
   background: #d3d3d3;
   outline: none;
@@ -94,17 +107,19 @@ label, #info_label, #prediction_count {
 <body scroll="no" style="overflow: hidden">
 
 <div class="container space-between" id="top_bar_top">
-    <div>
-        <div class="slidecontainer">
-            <label for="speed_slider" class="label toprow"><b>Scan Speed: </b></label>
-            <input type="range" min="1" max="20" value="1" class="slider" id="speed_slider">
-            <label for="speed_slider" class="label toprow"><b><span id="speed_slider_value"></span></b></label>
-        </div>
-        <div class="slidecontainer">
-            <label for="extra_delay_slider" class="label toprow" style="padding-left: 20px"><b>First Row Scan Speed: </b></label>
-            <input type="range" min="1" max="10" value="1" class="slider" id="extra_delay_slider" >
-            <label for="extra_delay_slider" class="label toprow"><b><span id="extra_delay_slider_value"></span></b></label>
-        </div>
+    <div id="prediction-metrics" title="Round-trip time for accepted word predictions since this page opened">
+        <div>Model <strong id="prediction-model">—</strong></div>
+        <div>API latency · Mean <span class="latency-value" id="latency-mean">—</span> ms · Max <span class="latency-value" id="latency-max">—</span> ms</div>
+    </div>
+    <div class="slidecontainer">
+        <label for="speed_slider" class="label toprow"><b>Scan Speed: </b></label>
+        <input type="range" min="1" max="20" value="1" class="slider" id="speed_slider">
+        <label for="speed_slider" class="label toprow"><b><span id="speed_slider_value"></span></b></label>
+    </div>
+    <div class="slidecontainer">
+        <label for="extra_delay_slider" class="label toprow"><b>First Row Scan Speed: </b></label>
+        <input type="range" min="1" max="10" value="1" class="slider" id="extra_delay_slider" >
+        <label for="extra_delay_slider" class="label toprow"><b><span id="extra_delay_slider_value"></span></b></label>
     </div>
     <div>
         <label for="checkbox"

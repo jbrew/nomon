@@ -20,6 +20,7 @@ class Keyboard{
         this.word_count = kconfig.predictionCount(params.get('words'));
         const selector = document.getElementById('prediction_count');
         document.getElementById('prediction_label').hidden = emoji;
+        document.getElementById('prediction-metrics').hidden = emoji;
         for (let n = 1; n <= kconfig.maxWords; n++) selector.add(new Option(n, n));
         selector.value = this.word_count;
         selector.onchange = () => {
@@ -91,7 +92,13 @@ class Keyboard{
 
         this.full_init=true;
         this.fetched_words = false;
-        if (!emoji) this.lm = new lm.LanguageModel(this, params.get('model') || 'subword');
+        if (!emoji) {
+            this.lm = new lm.LanguageModel(this, params.get('model') || 'subword', (model, mean, maximum) => {
+                document.getElementById('prediction-model').textContent = model;
+                document.getElementById('latency-mean').textContent = mean === null ? '—' : Math.round(mean);
+                document.getElementById('latency-max').textContent = maximum === null ? '—' : Math.round(maximum);
+            });
+        }
 
         this.in_info_screen = first_load;
         this.in_finished_screen = false;

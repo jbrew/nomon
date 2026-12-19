@@ -1,14 +1,13 @@
-import {createTextSlingerTransport} from '../oneclick/textslinger-transport.mjs';
+import {createPredictionTransport} from '../oneclick/prediction-transport.mjs';
 
 // Scanned letters are an exact prefix. Only the current word is replaced on selection.
 export class LanguageModel {
-    constructor(parent, model) {
+    constructor(parent, model, onMetrics) {
         this.parent = parent;
         this.word_predictions = [];
-        this.request = createTextSlingerTransport({
-            model,
-            onStatus: message => parent.show_status(message),
-        });
+        // Share QuickClick's accepted-request timing and keep RCS on TextSlinger.
+        this.request = createPredictionTransport(new URLSearchParams({model}),
+            message => parent.show_status(message), onMetrics);
     }
 
     predict(left, prefix, count) {

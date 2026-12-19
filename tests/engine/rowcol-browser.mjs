@@ -9,7 +9,8 @@ export async function checkRowColumn(browser, origin) {
     page.on('pageerror', e => errors.push(e.message));
     const initial = ['i', "i'm", 'and', 'it', 'we', 'the', 'you'];
     const completions = ['even', 'everything', 'everyone', 'every', 'enjoy'];
-    let hold = false, release;
+    let hold;
+    const holdNext = () => new Promise(resolve => { hold = resolve; });
     await page.routeWebSocket('wss://textslinger.imagineville.org:8443/api/v1/ws', socket => {
         socket.send(JSON.stringify({version:1, type:'ready'}));
         socket.onMessage(message => {
@@ -22,11 +23,12 @@ export async function checkRowColumn(browser, origin) {
             const reply = () => socket.send(JSON.stringify({request_id:req.request_id, revision:req.revision,
                 status:'ok', data:{words:{predictions:words.map((word,i) =>
                     ({word, probability:{log_retained_joint_mass:-i-1}}))}}}));
-            if (hold) { hold=false; release=reply; }
+            if (hold) { hold(reply); hold = null; }
             else reply();
         });
     });
     const ready = () => page.waitForFunction(() => rcs.fetched_words);
+    const metrics = () => page.locator('#prediction-metrics').locator('strong, span').allTextContents();
     const open = async query => {
         await page.goto(origin + '/html/rowcol.html' + query);
         await page.evaluate(async () => {
@@ -66,6 +68,11 @@ export async function checkRowColumn(browser, origin) {
     try {
         await open('');
         await check(7,'',initial);
+        assert.ok(await page.locator('#prediction-metrics').isVisible());
+        const [model,mean,max] = await metrics();
+        assert.equal(model,'subword');
+        assert.match(mean,/^\d+$/);
+        assert.equal(mean,max);
         for (const invalid of ['0','8','1.5','abc']) {
             await open('?words='+invalid);
             await check(7,'',initial);
@@ -80,15 +87,18 @@ export async function checkRowColumn(browser, origin) {
         await check(3,'e',completions.slice(0,3));
         // A changed count cancels the old column scan and supersedes a pending reply.
         await space();
-        hold=true;
+        const delayed = holdNext();
         await page.selectOption('#prediction_count','2');
+        const release = await delayed;
         await page.waitForFunction(()=>!rcs.fetched_words);
         await space();
         assert.deepEqual(await position(),[-1,-1]);
         await count(5);
+        const beforeLateReply = await metrics();
         assert.equal(typeof release,'function');
         release();
         await page.waitForTimeout(50);
+        assert.deepEqual(await metrics(),beforeLateReply);
         await check(5,'e',completions);
         await space(); await step(); await space(); await ready();
         await check(5,'everything ',['is','else']);
@@ -111,6 +121,25 @@ export async function checkRowColumn(browser, origin) {
         }
         await step(7); await space(); await step(); await space(); await ready();
         await check(3,' ',initial.slice(0,3));
+
+        // Control the round-trip times on a new page, including the initial request.
+        await page.addInitScript(() => {
+            window.elapsed = 0;
+            performance.now = () => window.elapsed;
+        });
+        for (const [count, elapsed, expected] of [[3,120,['120','120']], [5,180,['90','120']]]) {
+            const pending = holdNext();
+            if (count === 3) await page.goto(origin + '/html/rowcol.html?model=ngram&words=3');
+            else await page.selectOption('#prediction_count',String(count));
+            const reply = await pending;
+            if (count === 3) assert.deepEqual(await metrics(),['ngram','—','—']);
+            await page.evaluate(ms => { window.elapsed=ms; },elapsed);
+            reply();
+            await page.waitForFunction(() => document.querySelector('#info_label').textContent.includes('Press Space'));
+            assert.deepEqual(await metrics(),['ngram',...expected]);
+        }
+        await page.goto(origin + '/html/rowcol.html?emoji=true');
+        assert.ok(await page.locator('#prediction-metrics').isHidden());
         assert.deepEqual(errors,[]);
         console.log('Predictive RCS counts, scan order, completion, Space and Undo passed');
     } finally {

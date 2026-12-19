@@ -80,7 +80,9 @@ Open [RCS with three predictions](http://127.0.0.1:8000/html/rowcol.html?words=3
 
 Press **Space** once to select the highlighted row and again to select an item in it. Holding the switch does not repeat a selection. RCS skips unfilled prediction cells. Choosing a word replaces the current prefix and appends a space. Undo restores the prefix.
 
-RCS uses QuickClick's TextSlinger WebSocket service with the subword model by default. Add `&model=ngram` for the n-gram model. The scanner sends the typed text as fixed context for autocomplete, including any incomplete word. It requests up to the selected number of words on startup, after each selection and when the count changes. Scanning waits for the current response. A persistent connection error on a development machine may mean its exact origin is missing from `allowed_origins`.
+RCS uses QuickClick's TextSlinger WebSocket service with the subword model by default. Add `&model=ngram` for the n-gram model. The header shows the selected model and the mean and maximum round-trip times in milliseconds for accepted word predictions since page load. Failed and superseded requests are excluded.
+
+The scanner sends the typed text as fixed context for autocomplete, including any incomplete word. It requests up to the selected number of words on startup, after each selection and when the count changes. Scanning waits for the current response. A persistent connection error on a development machine may mean its exact origin is missing from `allowed_origins`.
 
 ## Measuring a reference phrase
 
