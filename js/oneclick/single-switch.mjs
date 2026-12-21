@@ -11,12 +11,16 @@ function speed(value) {
     return /^\d+$/.test(value) && n >= 1 && n < period_li.length ? n : default_rotate_ind;
 }
 
-export function switchTiming(params) {
-    if (params.get('switches') !== '1') return null;
+export function switchTiming(params, savedSpeed = default_rotate_ind) {
+    const single = params.get('switches') === '1';
+    if (!single && !params.has('letterSpeed') && !params.has('wordSpeed')) {
+        return {letterSpeed: speed(savedSpeed), wordSpeed: speed(savedSpeed)};
+    }
+    const speeds = {letterSpeed: speed(params.get('letterSpeed')), wordSpeed: speed(params.get('wordSpeed'))};
+    if (!single) return speeds;
     const shared = rotations(params.get('rotations'), 1.5);
     return {
-        letterSpeed: speed(params.get('letterSpeed')),
-        wordSpeed: speed(params.get('wordSpeed')),
+        ...speeds,
         letterRotations: rotations(params.get('letterRotations'), shared),
         wordRotations: rotations(params.get('wordRotations'), shared),
     };

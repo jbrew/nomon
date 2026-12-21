@@ -104,10 +104,10 @@ export class Experiment {
             ...enterClockSnapshot(before, event.time),
             typed: after.typed, speed_index: after.rotate_index, had_current_predictions: before.word_response_complete};
         // Keep key as the logical engine action so existing word metrics still work.
-        if (timing) {
+        if (timing) action.word_speed_index = timing.wordSpeed;
+        if (timing?.letterRotations !== undefined) {
             action.physical_key = 'space';
             action.focus = event.type === 'enter' ? 'words' : 'letters';
-            action.word_speed_index = timing.wordSpeed;
             action.letter_rotations = timing.letterRotations;
             action.word_rotations = timing.wordRotations;
         }
@@ -131,7 +131,8 @@ export class Experiment {
         return structuredClone({schema_version: 2, started_at: this.startedAt, duration_ms: this.elapsed(),
             model: this.model, theme: this.theme, initial_speed_index: this.initialSpeed,
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
-            ...(timing ? {switches: 1, initial_word_speed_index: timing.wordSpeed,
+            ...(timing ? {switches: timing.letterRotations === undefined ? 2 : 1, initial_word_speed_index: timing.wordSpeed} : {}),
+            ...(timing?.letterRotations !== undefined ? {
                 letter_rotations: timing.letterRotations, word_rotations: timing.wordRotations,
                 rotations: timing.letterRotations === timing.wordRotations ? timing.letterRotations : null} : {}),
             phrase_id: this.phraseId, seed: this.seed,

@@ -65,8 +65,9 @@ export class Keyboard{
         this.clockface_canvas_word = new widgets.OutputCanvas("clock_face_word", this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height, 2);
         this.clockhand_canvas_word = new widgets.OutputCanvas("clock_hand_word", this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height, 3);
 
-        const timing = switchTiming(new URLSearchParams(location.search));
-        this.focus = timing && new SwitchFocus(timing.letterRotations, timing.wordRotations);
+        const params = new URLSearchParams(location.search);
+        const timing = switchTiming(params, prev_data?.rotate_index);
+        this.focus = params.get('switches') === '1' ? new SwitchFocus(timing.letterRotations, timing.wordRotations) : null;
         if (this.focus) {
             this.focus_label = document.getElementById('switch-focus');
             this.focus_label.hidden = false;
@@ -104,11 +105,9 @@ export class Keyboard{
         this.lm_prefix = "";
 
         this.init_locs();
-        this.rotate_index = timing?.letterSpeed ?? this.prev_data?.rotate_index ?? config.default_rotate_ind;
-        this.word_rotate_index = timing?.wordSpeed;
+        this.rotate_index = timing.letterSpeed;
+        this.word_rotate_index = timing.wordSpeed;
         this.time_rotate = config.period_li[this.rotate_index];
-        this.pre_phrase_rotate_index = this.rotate_index;
-        this.allow_slider_input = true;
 
         this.typed = "";
         this.context = "";
@@ -128,7 +127,7 @@ export class Keyboard{
             trial.initialTiming = timing;
         }
         this.now = now;
-        this.transport = transport ?? createPredictionTransport(new URLSearchParams(location.search), message => {
+        this.transport = transport ?? createPredictionTransport(params, message => {
             if (trial && !trial.finished && message) trial.connectionEvents.push({at_ms: trial.elapsed(), message});
             const status = document.getElementById('prediction-status');
             status.textContent = message;
@@ -274,14 +273,13 @@ export class Keyboard{
     }
 
     switch_timing(){
-        if (!this.focus) return null;
-        return {letterSpeed: this.rotate_index, wordSpeed: this.word_rotate_index,
-            letterRotations: this.focus.letterRotations, wordRotations: this.focus.wordRotations};
+        const speeds = {letterSpeed: this.rotate_index, wordSpeed: this.word_rotate_index};
+        if (!this.focus) return speeds;
+        return {...speeds, letterRotations: this.focus.letterRotations, wordRotations: this.focus.wordRotations};
     }
 
     save_timing(url){
-        if (!this.focus) return;
-        url.searchParams.delete('rotations');
+        if (this.focus) url.searchParams.delete('rotations');
         for (const [key, value] of Object.entries(this.switch_timing())) url.searchParams.set(key, value);
     }
 
@@ -323,12 +321,10 @@ export class Keyboard{
         this.speed_slider.value = this.rotate_index;
 
         this.speed_slider.oninput = () => this.change_speed(this.speed_slider.value);
-        if (this.focus) {
-            this.word_speed_slider = document.getElementById('word_speed_slider');
-            this.word_speed_output = document.getElementById('word_speed_slider_value');
-            this.word_speed_slider.value = this.word_speed_output.textContent = this.word_rotate_index;
-            this.word_speed_slider.oninput = () => this.change_speed(this.word_speed_slider.value, 'words');
-        }
+        this.word_speed_slider = document.getElementById('word_speed_slider');
+        this.word_speed_output = document.getElementById('word_speed_slider_value');
+        this.word_speed_slider.value = this.word_speed_output.textContent = this.word_rotate_index;
+        this.word_speed_slider.oninput = () => this.change_speed(this.word_speed_slider.value, 'words');
 
         // this.tutorial_button = document.getElementById("tutorial_button");
         // this.tutorial_button.onclick = function(){
@@ -499,45 +495,24 @@ export class Keyboard{
      * @param {number} index - The index (1-20) of the clock period list for the speed change.
      */
     change_speed(index, group = 'letters'){
-        if (this.focus) {
-            const speed = Number(index);
-            if (!Number.isInteger(speed) || speed < 1 || !config.period_li[speed]) throw new RangeError('Invalid speed index');
-            this.send_engine_event({type: 'speed-change', group, index: speed});
-            if (group === 'words') {
-                this.word_rotate_index = speed;
-                this.word_speed_slider.value = this.word_speed_output.textContent = speed;
-            } else {
-                this.rotate_index = speed;
-                this.time_rotate = config.period_li[speed];
-                this.speed_slider.value = this.speed_slider_output.textContent = speed;
-            }
-            if (this.full_init) this.render_clock_hands(group);
-            this.reset_focus();
-            if (!this.settings?.open) {
-                const url = new URL(location.href);
-                this.save_timing(url);
-                history.replaceState(null, '', url);
-            }
-            return;
-        }
-        let speed_index;
-        if (this.in_session) {
-            if (this.allow_slider_input) {
-                const sign_change = Math.sign(Math.floor(index) - this.pre_phrase_rotate_index);
-                speed_index = Math.min(Math.max(0, this.pre_phrase_rotate_index + sign_change), 20);
-            } else {
-                speed_index = this.pre_phrase_rotate_index;
-            }
+        const speed = Number(index);
+        if (!Number.isInteger(speed) || speed < 1 || !config.period_li[speed]) throw new RangeError('Invalid speed index');
+        this.send_engine_event({type: 'speed-change', group, index: speed});
+        if (group === 'words') {
+            this.word_rotate_index = speed;
+            this.word_speed_slider.value = this.word_speed_output.textContent = speed;
         } else {
-            speed_index = Math.floor(index);
+            this.rotate_index = speed;
+            this.time_rotate = config.period_li[speed];
+            this.speed_slider.value = this.speed_slider_output.textContent = speed;
         }
-        if (!this.in_session || this.allow_slider_input) {
-            this.rotate_index = speed_index;
-            this.time_rotate = config.period_li[speed_index];
-            this.send_engine_event({type: "speed-change", index: speed_index});
+        if (this.full_init) this.render_clock_hands(group);
+        this.reset_focus();
+        if (!this.settings?.open) {
+            const url = new URL(location.href);
+            this.save_timing(url);
+            history.replaceState(null, '', url);
         }
-        this.speed_slider_output.innerHTML = speed_index;
-        this.speed_slider.value = speed_index;
     }
 
     /**
@@ -552,10 +527,6 @@ export class Keyboard{
                 const time = this.focus ? this.last_press_time : this.now();
                 if (this.in_tutorial) this.tutorial_manager.on_press(time);
                 this.send_engine_event({type: "space", time});
-                if (this.in_session) {
-                    this.allow_slider_input = false;
-                    this.pre_phrase_rotate_index = this.rotate_index;
-                }
             }
         }
     }

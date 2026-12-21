@@ -117,7 +117,6 @@ export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 
 
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
-const singleSwitch = params.get('switches') === '1';
 const requestedLayout = params.get('layout');
 export const layout = ['top', 'top5', 'top6', 'likely'].includes(requestedLayout) ? requestedLayout : 'inline';
 export const topLayout = layout !== 'inline';
@@ -235,11 +234,9 @@ function rebuild_top_bar() {
         return speed;
     }
     const slider = document.getElementById('speed_slider');
-    const speed = singleSwitch ? make('div', 'theme-speeds') : speedControl(slider, 'Speed');
-    if (singleSwitch) {
-        speed.append(speedControl(slider, 'Letter speed'),
-            speedControl(document.getElementById('word_speed_slider'), 'Word speed'));
-    }
+    const speed = make('div', 'theme-speeds');
+    speed.append(speedControl(slider, 'Letter speed'),
+        speedControl(document.getElementById('word_speed_slider'), 'Word speed'));
     // The font as a "Dyslexia-friendly font" switch, in the team's words (28 Oct), like the sound switch.
     const font = document.getElementById('font_dropdown');
     const friendly = make('label', 'theme-switch');
@@ -278,10 +275,8 @@ function rebuild_top_bar() {
 
 // Resolves once a non-classic theme's font can be drawn on the canvases (or after 3 s).
 export let theme_ready = Promise.resolve();
-if (typeof document !== 'undefined' && singleSwitch) {
+if (typeof document !== 'undefined' && params.get('switches') === '1') {
     document.documentElement.classList.add('single-switch');
-    document.getElementById('word-speed-control').hidden = false;
-    document.querySelector('label[for=speed_slider] b').textContent = 'Letter speed ';
 }
 if (typeof document !== 'undefined' && topLayout) {
     document.documentElement.classList.add('top-predictions');

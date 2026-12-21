@@ -17,16 +17,13 @@ const MIN_SPEED = 1, MAX_SPEED = 20;
 const DEFAULT_DELAY = 0.05;
 
 // One card per setting; up and down of the same setting share a card ("Text size" with − and +).
-const SPEED = {id: 'speed', title: 'Speed', wide: true, sample: true,
-        options: [{label: '−', act: s => s.set_speed(s.state.speed - 1)}, {label: '+', act: s => s.set_speed(s.state.speed + 1)}],
-        value: s => 'Now: ' + s.state.speed};
 function settingsCards(singleSwitch) {
     return [
-        ...(singleSwitch ? timingCards('letter', 'Letter') : [SPEED]),
+        ...timingCards('letter', 'Letter', singleSwitch),
         {id: 'text', title: 'Text size',
             options: [{label: '−', act: s => s.step_text(-1)}, {label: '+', act: s => s.step_text(1)}],
             value: s => 'Now: ' + s.state.text},
-        ...(singleSwitch ? timingCards('word', 'Word') : []),
+        ...timingCards('word', 'Word', singleSwitch),
         {id: 'clocks', title: 'Clocks', options: [{label: '', act: s => s.set_dots(!s.state.dots)}],
             value: s => 'Now: ' + (s.state.dots ? 'dots' : 'hands')},
         {id: 'font', title: 'Dyslexia-friendly font', wide: singleSwitch, options: [{label: '', act: s => s.set_font(s.state.font === 'dyslexic' ? 'regular' : 'dyslexic')}],
@@ -46,13 +43,14 @@ function settingsCards(singleSwitch) {
 
 // Each speed sample turns at the selected speed. The adjustment clocks
 // themselves stay at OPTION_SPEED so the user can always slow a group down.
-function timingCards(group, name) {
+function timingCards(group, name, singleSwitch) {
     const speed = group + 'Speed', turns = group + 'Rotations';
     const steps = act => [-1, 1].map(step => ({label: step < 0 ? '−' : '+', act: s => act(s, step)}));
-    return [
-        {id: speed, title: name + ' speed', sample: true,
-            options: steps((s, step) => s.set_group_speed(group, s.state[speed] + step)),
-            value: s => String(s.state[speed])},
+    const speedCard = {id: speed, title: name + ' speed', sample: true,
+        options: steps((s, step) => s.set_group_speed(group, s.state[speed] + step)),
+        value: s => String(s.state[speed])};
+    if (!singleSwitch) return [speedCard];
+    return [speedCard,
         {id: turns, title: name + ' rotations',
             options: steps((s, step) => {
                 const value = Number((s.state[turns] + step * 0.25).toPrecision(12));
@@ -133,7 +131,7 @@ export class Settings {
                 // Grey, as it's only for show: nothing picks it.
                 entry.sample = new Clock(surface, surface, 0, 0, 10, '');
                 entry.sample.stale = true;
-                entry.caption = make('span', 'ts-caption', this.keyboard.focus ? 'Sample' : 'Sample: this speed');
+                entry.caption = make('span', 'ts-caption', 'Sample');
                 card.append(entry.caption);
             }
             grid.append(card);
@@ -172,7 +170,7 @@ export class Settings {
         this.cards.forEach(entry => entry.surface.fit());
         // One size for every clock, from a one-column card.
         const one = this.cards.find(entry => !entry.def.wide).surface;
-        const R = Math.max(12, Math.min(one.h * (theme.dot ? 0.25 : 0.2), one.w * (kb.focus ? 0.078 : 0.1), 40));
+        const R = Math.max(12, Math.min(one.h * (theme.dot ? 0.25 : 0.2), one.w * 0.078, 40));
         for (const entry of this.cards) {
             const w = entry.surface.w, h = entry.surface.h;
             const y = theme.dot ? h / 2 : h / 2 - R * 0.55, pitch = R * 2.9;
@@ -182,12 +180,10 @@ export class Settings {
             });
             entry.text.style.left = R * 1.5 + (entry.clocks.length - 1) * pitch + R * 1.7 + 'px';
             if (entry.sample) {
-                entry.sample.set_position(w - R * 1.6, kb.focus ? h / 2 - 7 : y, R);
+                entry.sample.set_position(w - R * 1.6, h / 2 - 7, R);
                 entry.sample.label_pos = 'inside';
-                if (kb.focus) {
-                    entry.caption.style.right = R * 1.6 + 'px';
-                    entry.caption.style.top = h / 2 + R * 1.2 + 2 + 'px';
-                } else entry.caption.style.right = R * 3.1 + 'px';
+                entry.caption.style.right = R * 1.6 + 'px';
+                entry.caption.style.top = h / 2 + R * 1.2 + 2 + 'px';
             }
         }
         this.done_surface.fit();
@@ -215,7 +211,7 @@ export class Settings {
         const kb = this.keyboard, box = document.getElementById('output_textbox');
         const px = parseFloat(getComputedStyle(box).fontSize) || 40;
         const text = TEXT_SIZES.reduce((a, b) => Math.abs(b - px) < Math.abs(a - px) ? b : a);
-        return {speed: kb.rotate_index, ...kb.switch_timing(), text, dots: !!theme.dot, font: getFont(), sound: !!kb.audio_checkbox?.checked,
+        return {...kb.switch_timing(), text, dots: !!theme.dot, font: getFont(), sound: !!kb.audio_checkbox?.checked,
             colours: theme.name, contrast: !!theme.contrast, hand: theme.hand_scale};
     }
 
@@ -300,16 +296,15 @@ export class Settings {
 
     close(keep) {
         if (!this.open) return;
-        this.open = false;
         cancelAnimationFrame(this.raf);
         if (!keep) {
             const was = this.initial;
+            this.set_group_speed('letter', was.letterSpeed);
+            this.set_group_speed('word', was.wordSpeed);
             if (this.keyboard.focus) {
-                this.set_group_speed('letter', was.letterSpeed);
-                this.set_group_speed('word', was.wordSpeed);
                 this.keyboard.focus.letterRotations = was.letterRotations;
                 this.keyboard.focus.wordRotations = was.wordRotations;
-            } else this.set_speed(was.speed);
+            }
             this.set_text(was.text);
             this.set_dots(was.dots);
             this.set_font(was.font);
@@ -328,16 +323,11 @@ export class Settings {
             if (size.scale !== 1) url.searchParams.set('hand', size.name); else url.searchParams.delete('hand');
             history.replaceState(null, '', url);
         }
+        this.open = false;
         this.panel.classList.remove('ts-open');
         this.leave.classList.remove('ts-open');
         // The rest that offers Settings starts again from now.
         this.keyboard.note_press();
-    }
-
-    set_speed(speed) {
-        speed = Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed));
-        this.state.speed = speed;
-        if (this.keyboard.rotate_index !== speed) this.keyboard.change_speed(speed);
     }
 
     set_group_speed(group, speed) {

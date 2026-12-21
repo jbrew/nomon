@@ -34,6 +34,14 @@ Including Undo, `top6` and `top` each offer up to four Enter clocks at word star
 
 In all four layouts with predictions above the letters, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
 
+### Setting letter and word clock speeds
+
+Use [Likely with three predictions at speeds 2 and 5](http://127.0.0.1:8000/html/oneclick.html?layout=likely&words=3&switches=2&letterSpeed=2&wordSpeed=5) to try the two-switch experiment settings. Space selects letters (4.92 seconds per rotation). Enter selects predictions, the literal, Undo or Settings (3.64 seconds per rotation).
+
+All layouts accept `letterSpeed` and `wordSpeed` in either switch mode. Use integers from 1 to 20. Higher values turn faster. The toolbar always shows both speeds. Each defaults to 5 when omitted or invalid. Only `switches=1` enables timed focus changes.
+
+The toolbar updates the URL as you adjust each speed. In Settings, select **Done** to keep the changes or rest for 20 seconds to cancel. Human trials record the starting speeds as `initial_speed_index` and `initial_word_speed_index`, and each action records `speed_index` and `word_speed_index`.
+
 ### Using Space as the only switch
 
 Add `switches=1` to any layout. Try [Likely with three predictions](http://127.0.0.1:8000/html/oneclick.html?layout=likely&switches=1) or [Original with two predictions per letter](http://127.0.0.1:8000/html/oneclick.html?words=2&switches=1). The same setting works with `layout=top`, `layout=top5` and `layout=top6`. Omitting `switches` or using `switches=2` keeps the usual Space and Enter controls.

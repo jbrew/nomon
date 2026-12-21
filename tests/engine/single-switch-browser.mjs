@@ -370,6 +370,63 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
     await openKeyboard(page.url());
     assert.deepEqual(await timing(),changed);
     assert.deepEqual(await periods(),[3,2.24]);
+
+    // Both controls are present even when the URL specifies neither speeds nor switch count.
+    for (const query of ['', '?switches=2&layout=likely', '?switches=1&layout=likely']) {
+        await openKeyboard(origin + '/html/oneclick.html' + query);
+        await space();
+        assert.deepEqual(await periods(),[3.64,3.64]);
+        for (const group of ['letter','word']) {
+            assert(await page.getByRole('button',{name:'Increase '+group+' speed'}).isVisible());
+            assert(await page.getByRole('button',{name:'Decrease '+group+' speed'}).isVisible());
+        }
+    }
+    // The fixed-three experiment uses the ordinary Space and Enter keys at different speeds.
+    await openKeyboard(origin + '/html/oneclick.html?layout=likely&words=3&switches=2&letterSpeed=2&wordSpeed=5' +
+        '&experiment=1&reference=can');
+    await space();
+    assert.deepEqual(await timing(),{letterSpeed:2,wordSpeed:5});
+    assert.deepEqual(await periods(),[4.92,3.64]);
+    assert.equal(await page.evaluate(()=>testKeyboard.focus),null);
+    assert.equal(await status.isHidden(),true);
+    await space();
+    await ready();
+    assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.observations.length),1);
+    await aimAt(page,0);
+    await page.keyboard.press('Enter');
+    await ready();
+    const two = await page.evaluate(()=>quickClickExperiment.report());
+    assert.deepEqual([two.switches,two.initial_speed_index,two.initial_word_speed_index],[2,2,5]);
+    assert.deepEqual(two.actions.map(a=>[a.key,a.speed_index,a.word_speed_index,a.enter_period_s]),
+        [['space',2,5,3.64],['enter',2,5,3.64]]);
+    assert.equal(two.rotations,undefined);
+    assert(!two.actions.some(a=>a.focus || a.letter_rotations || a.word_rotations));
+    await page.getByRole('button',{name:'Increase letter speed'}).click();
+    assert.deepEqual(await periods(),[4.48,3.64]);
+    await page.getByRole('button',{name:'Increase word speed'}).click();
+    assert.deepEqual(await periods(),[4.48,3.32]);
+    const beforeCancel = page.url();
+    await page.evaluate(()=>testKeyboard.settings.show());
+    assert.equal(await page.locator('.ts-card').filter({hasText:'rotations'}).count(),0);
+    await chooseSetting('wordSpeed',1);
+    await chooseSetting('letterSpeed',1);
+    assert.deepEqual(await timing(),{letterSpeed:4,wordSpeed:7});
+    await page.evaluate(()=>testKeyboard.settings.close(false));
+    assert.deepEqual(await periods(),[4.48,3.32]);
+    assert.equal(page.url(),beforeCancel);
+    await page.evaluate(()=>testKeyboard.settings.show());
+    await chooseSetting('wordSpeed');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(()=>testKeyboard.settings.open),false);
+    assert.equal(new URL(page.url()).searchParams.has('rotations'),false);
+    await openKeyboard(page.url());
+    assert.deepEqual(await periods(),[4.48,3.64]);
+    await openKeyboard(origin + '/html/oneclick.html?layout=top6&wordSpeed=10');
+    assert.deepEqual(await periods(),[3.64,2.24]);
+    assert.equal(await page.evaluate(()=>testKeyboard.focus),null);
+    await openKeyboard(origin + '/html/oneclick.html?theme=classic&letterSpeed=2');
+    assert.deepEqual(await periods(),[4.92,3.64]);
+    assert.equal(await page.locator('#word_speed_slider').isVisible(),true);
     assert.deepEqual(errors,[]);
     await page.close();
 }

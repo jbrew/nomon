@@ -6,7 +6,7 @@ test('one switch is opt-in and both rotation counts default to 1.5', () => {
     const read = query => switchTiming(new URLSearchParams(query));
     const shared = n => ({letterSpeed: 5, wordSpeed: 5, letterRotations: n, wordRotations: n});
     for (const q of ['', 'rotations=2', 'switches=2', 'switches=01', 'switches=0']) {
-        assert.equal(read(q), null);
+        assert.deepEqual(read(q), {letterSpeed:5, wordSpeed:5});
     }
     for (const value of ['', '-1', '0', '1s', 'NaN', 'Infinity', '0xff']) {
         assert.deepEqual(read('switches=1&rotations=' + value), shared(1.5));
@@ -22,7 +22,20 @@ test('one switch is opt-in and both rotation counts default to 1.5', () => {
     assert.deepEqual(read('switches=1&letterSpeed=0&wordSpeed=21&letterRotations=0&wordRotations=bad&rotations=2'), shared(2));
     assert.deepEqual(read('switches=1&letterSpeed=5.1&wordSpeed=8&letterRotations=2'),
         {letterSpeed:5, wordSpeed:8, letterRotations:2, wordRotations:1.5});
-    assert.equal(read('switches=2&letterSpeed=7&wordSpeed=8'), null);
+});
+
+test('two switches accept separate speeds without enabling focus windows', () => {
+    const read = query => switchTiming(new URLSearchParams(query));
+    const speeds = (letterSpeed,wordSpeed) => ({letterSpeed,wordSpeed});
+    assert.deepEqual(read('letterSpeed=2&wordSpeed=5'), speeds(2,5));
+    assert.deepEqual(read('switches=2&letterSpeed=7&wordSpeed=8&rotations=3'), speeds(7,8));
+    assert.deepEqual(read('letterSpeed=1'), speeds(1,5));
+    assert.deepEqual(read('wordSpeed=20'), speeds(5,20));
+    assert.deepEqual(read('letterSpeed=0&wordSpeed=21'), speeds(5,5));
+    assert.deepEqual(read('letterSpeed=3.5&wordSpeed=9'), speeds(5,9));
+    assert.deepEqual(read('letterSpeed=4&wordSpeed=bad'), speeds(4,5));
+    assert.deepEqual(read('switches=2&letterRotations=1&wordRotations=2'), speeds(5,5));
+    assert.deepEqual(switchTiming(new URLSearchParams(), 8), speeds(8,8));
 });
 
 const state = {letters: {num_divs_time: 21}, words: {num_divs_time: 91}, word_response_complete: true};

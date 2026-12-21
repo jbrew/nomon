@@ -23,24 +23,24 @@
 <script data-cfasync="false" type="importmap">
 {
     "imports": {
-        "../js/cors_request.js": "../js/cors_request.js?v=5ce69a1ad991",
-        "../js/oneclick/config.js": "../js/oneclick/config.js?v=5ce69a1ad991",
-        "../js/oneclick/engine/config.mjs": "../js/oneclick/engine/config.mjs?v=5ce69a1ad991",
-        "../js/oneclick/engine/index.mjs": "../js/oneclick/engine/index.mjs?v=5ce69a1ad991",
-        "../js/oneclick/engine/keyboard-config.mjs": "../js/oneclick/engine/keyboard-config.mjs?v=5ce69a1ad991",
-        "../js/oneclick/engine/math.mjs": "../js/oneclick/engine/math.mjs?v=5ce69a1ad991",
-        "../js/oneclick/experiment.mjs": "../js/oneclick/experiment.mjs?v=5ce69a1ad991",
-        "../js/oneclick/info_screens.js": "../js/oneclick/info_screens.js?v=5ce69a1ad991",
-        "../js/oneclick/kconfig.js": "../js/oneclick/kconfig.js?v=5ce69a1ad991",
-        "../js/oneclick/keyboard.js?v=trial1": "../js/oneclick/keyboard.js?v=5ce69a1ad991",
-        "../js/oneclick/prediction-transport.mjs?v=trial1": "../js/oneclick/prediction-transport.mjs?v=5ce69a1ad991",
-        "../js/oneclick/settings.js": "../js/oneclick/settings.js?v=5ce69a1ad991",
-        "../js/oneclick/single-switch.mjs": "../js/oneclick/single-switch.mjs?v=5ce69a1ad991",
-        "../js/oneclick/textslinger-transport.mjs?v=trial1": "../js/oneclick/textslinger-transport.mjs?v=5ce69a1ad991",
-        "../js/oneclick/theme.js": "../js/oneclick/theme.js?v=5ce69a1ad991",
-        "../js/oneclick/top-clock-grid.js": "../js/oneclick/top-clock-grid.js?v=5ce69a1ad991",
-        "../js/oneclick/vendor/textslinger/client.mjs": "../js/oneclick/vendor/textslinger/client.mjs?v=5ce69a1ad991",
-        "../js/oneclick/widgets.js": "../js/oneclick/widgets.js?v=5ce69a1ad991"
+        "../js/cors_request.js": "../js/cors_request.js?v=facc97d85aab",
+        "../js/oneclick/config.js": "../js/oneclick/config.js?v=facc97d85aab",
+        "../js/oneclick/engine/config.mjs": "../js/oneclick/engine/config.mjs?v=facc97d85aab",
+        "../js/oneclick/engine/index.mjs": "../js/oneclick/engine/index.mjs?v=facc97d85aab",
+        "../js/oneclick/engine/keyboard-config.mjs": "../js/oneclick/engine/keyboard-config.mjs?v=facc97d85aab",
+        "../js/oneclick/engine/math.mjs": "../js/oneclick/engine/math.mjs?v=facc97d85aab",
+        "../js/oneclick/experiment.mjs": "../js/oneclick/experiment.mjs?v=facc97d85aab",
+        "../js/oneclick/info_screens.js": "../js/oneclick/info_screens.js?v=facc97d85aab",
+        "../js/oneclick/kconfig.js": "../js/oneclick/kconfig.js?v=facc97d85aab",
+        "../js/oneclick/keyboard.js?v=trial1": "../js/oneclick/keyboard.js?v=facc97d85aab",
+        "../js/oneclick/prediction-transport.mjs?v=trial1": "../js/oneclick/prediction-transport.mjs?v=facc97d85aab",
+        "../js/oneclick/settings.js": "../js/oneclick/settings.js?v=facc97d85aab",
+        "../js/oneclick/single-switch.mjs": "../js/oneclick/single-switch.mjs?v=facc97d85aab",
+        "../js/oneclick/textslinger-transport.mjs?v=trial1": "../js/oneclick/textslinger-transport.mjs?v=facc97d85aab",
+        "../js/oneclick/theme.js": "../js/oneclick/theme.js?v=facc97d85aab",
+        "../js/oneclick/top-clock-grid.js": "../js/oneclick/top-clock-grid.js?v=facc97d85aab",
+        "../js/oneclick/vendor/textslinger/client.mjs": "../js/oneclick/vendor/textslinger/client.mjs?v=facc97d85aab",
+        "../js/oneclick/widgets.js": "../js/oneclick/widgets.js?v=facc97d85aab"
     }
 }
 </script>
@@ -217,33 +217,28 @@ html[class*="theme-bloom"] .theme-brand b { font-weight: 600; }
 html[class*="theme-bloom"] .theme-brand span:last-child { color: var(--label2); }
 html[class*="theme-bloom"] .theme-logo { width: 28px; height: 28px; border-radius: 7px; background: #1C1C1E; display: grid; place-items: center; }
 html[class*="theme-bloom"] .theme-hidden { display: none !important; }
-html[class*="theme-bloom"] #top_bar_top { display: flex; align-items: center; justify-content: flex-start; gap: 14px; padding: 12px 22px 8px; white-space: nowrap; }
+html[class*="theme-bloom"] #top_bar_top { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 6px 9px; padding: 8px 12px 4px; white-space: nowrap; }
 html[class*="theme-bloom"] .theme-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 8px; font-size: 14px; color: var(--label2); }
 html[class*="theme-bloom"] .theme-info label, html[class*="theme-bloom"] .theme-info b, html[class*="theme-bloom"] .theme-info i { padding: 0 !important; font-weight: 400; color: var(--label2) !important; }
-html[class*="theme-bloom"] .theme-speed { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--label2);
+html[class*="theme-bloom"] .theme-speed { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--label2);
     font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; }
 html[class*="theme-bloom"] .theme-speed [id$=slider_value] { color: var(--label); font-weight: 600; }
 .theme-speeds { display: grid; gap: 4px; }
 .theme-speeds .theme-speed { justify-content: end; }
 .theme-speeds [id$=slider_value] { width: 2ch; text-align: end; font-variant-numeric: tabular-nums; }
-html.single-switch[class*="theme-bloom"] #top_bar_top { flex-wrap: wrap; gap: 6px 9px; padding: 8px 12px 4px; }
-html.single-switch[class*="theme-bloom"] .theme-speed { font-size: 14px; gap: 5px; }
-html.single-switch[class*="theme-bloom"] .theme-info.theme-quiet { padding: 0; }
-@media (max-width: 1360px) {
-    html.single-switch[class*="theme-bloom"] #top_bar_top { padding-inline: 6px; column-gap: 7px; }
-    html.single-switch[class*="theme-bloom"] .theme-switch,
-    html.single-switch[class*="theme-bloom"] .theme-sound { font-size: 13px; }
-    html.single-switch[class*="theme-bloom"] .btn { padding-inline: 10px; }
-}
-html.single-switch .theme-speeds .theme-stepper { height: 27px; }
-html.single-switch .theme-speeds .theme-stepper button { height: 27px; }
-html[class*="theme-bloom"] .theme-stepper { display: inline-flex; align-items: center; height: 32px; border-radius: 8px; background: var(--fill); }
-html[class*="theme-bloom"] .theme-stepper button { width: 40px; height: 32px; padding: 0; border: 0; background: none; color: var(--label); font-size: 21px; cursor: pointer; }
+html[class*="theme-bloom"] .theme-stepper { display: inline-flex; align-items: center; height: 27px; border-radius: 8px; background: var(--fill); }
+html[class*="theme-bloom"] .theme-stepper button { width: 40px; height: 27px; padding: 0; border: 0; background: none; color: var(--label); font-size: 21px; cursor: pointer; }
 html[class*="theme-bloom"] .theme-stepper button + button { box-shadow: inset 1px 0 0 rgba(60,60,67,0.29); }
 html[class*="theme-bloom"] .theme-switch { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; cursor: pointer; }
 html[class*="theme-bloom"] .theme-sound { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 4px; font-size: 15px; }
 html[class*="theme-bloom"] .btn.theme-soft { background: var(--fill); color: var(--blue); }
-html[class*="theme-bloom"] .theme-info.theme-quiet { visibility: hidden; }
+html[class*="theme-bloom"] .theme-info.theme-quiet { visibility: hidden; padding: 0; }
+@media (max-width: 1360px) {
+    html[class*="theme-bloom"] #top_bar_top { padding-inline: 6px; column-gap: 7px; }
+    html[class*="theme-bloom"] .theme-switch,
+    html[class*="theme-bloom"] .theme-sound { font-size: 13px; }
+    html[class*="theme-bloom"] .btn { padding-inline: 10px; }
+}
 /* Narrower windows: the bar wraps onto a second row instead of running off the edge. */
 @media (max-width: 1100px) {
     html[class*="theme-bloom"] #top_bar_top { flex-wrap: wrap; row-gap: 8px; }
@@ -268,12 +263,9 @@ html.theme-dyslexic .output_text, html.theme-dyslexic .ts-panel, html.theme-dysl
 html.theme-bloom-dark .ts-card.ts-hit { background: #1E4D2B; }
 .ts-card canvas, .ts-done canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ts-text { position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
-.ts-text b { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.ts-text span { font-size: 15px; color: var(--label2); }
-.ts-caption { position: absolute; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--label2); }
-.single-switch .ts-caption { transform: translate(50%, -50%); font-size: clamp(10px, 1vw, 13px); }
-.single-switch .ts-card .ts-text b { font-size: clamp(12px, 1.4vw, 20px); }
-.single-switch .ts-card .ts-text span { font-size: clamp(11px, 1.15vw, 16px); font-variant-numeric: tabular-nums; }
+.ts-text b { font-size: clamp(12px, 1.4vw, 20px); font-weight: 600; letter-spacing: -0.01em; }
+.ts-text span { font-size: clamp(11px, 1.15vw, 16px); color: var(--label2); font-variant-numeric: tabular-nums; }
+.ts-caption { position: absolute; top: 50%; transform: translate(50%, -50%); font-size: clamp(10px, 1vw, 13px); color: var(--label2); }
 .ts-leave { gap: 10px; padding: 16px 20px; border-radius: 20px; background: var(--card); }
 .ts-leave-head { display: flex; justify-content: space-between; align-items: center; }
 .ts-badge { padding: 4px 9px; border-radius: 7px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--label2); }
@@ -365,10 +357,10 @@ html.top-predictions .ts-done { flex-basis: 52px; }
     </div>
     <div>
         <div class="slidecontainer">
-            <label for="speed_slider" class="label toprow"><b>Clock Rotation Speed: </b></label>
-            <input type="range" min="1" max="20" value="1" class="slider" id="speed_slider">
+            <label for="speed_slider" class="label toprow"><b>Letter speed </b></label>
+            <input type="range" min="1" max="20" value="5" class="slider" id="speed_slider">
             <label for="speed_slider" class="label toprow"><b><span id="speed_slider_value"></span></b></label>
-            <div id="word-speed-control" hidden>
+            <div id="word-speed-control">
                 <label for="word_speed_slider" class="label toprow"><b>Word speed </b></label>
                 <input type="range" min="1" max="20" value="5" class="slider" id="word_speed_slider">
                 <span id="word_speed_slider_value"></span>
@@ -534,7 +526,7 @@ Your browser does not support the canvas element.
     });
 </script>
 
-<script data-cfasync="false" id="quickclick-module" type="module" src="../js/oneclick/browser.mjs?v=5ce69a1ad991"></script>
+<script data-cfasync="false" id="quickclick-module" type="module" src="../js/oneclick/browser.mjs?v=facc97d85aab"></script>
 
 </body>
 </html>
