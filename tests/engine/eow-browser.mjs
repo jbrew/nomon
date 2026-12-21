@@ -9,6 +9,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     const mock = await mockTextSlinger(page, 'subword', requests, request => {
         const n = request.input_events.length;
         if (!n) return ['the','a','i','is','you','that','to','which'];
+        if (n === 3) return request.lane === 'eow-complete' ? ['the'] : ['the','that','then'];
         if (request.lane === 'eow-complete') return n === 1 ? ['a','b','c','d','e'] : ['we','be','my','he'];
         return n === 1 ? ['and','a','at','apple','x','y','z'] : ['there','this','than','as','in','of'];
     });
@@ -35,7 +36,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
         await aimAt(page, id);
         await page.keyboard.press(key);
     };
-    const space = async id => {
+    const aimAtSpace = async id => {
         await page.evaluate(id => {
             const {letters:g} = testKeyboard.engine_snapshot;
             if (!g.clocks[id]?.active) throw new Error('Inactive selection ' + id);
@@ -49,6 +50,9 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
             const current = testKeyboard.engine_snapshot.letters;
             time = current.latest_time + current.period/2 - current.phases[id]*current.period/current.num_divs_time;
         }, id);
+    };
+    const space = async id => {
+        await aimAtSpace(id);
         await page.keyboard.press('Space');
     };
     await open(2);
@@ -136,6 +140,58 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(report.actions.at(-1).letter_log_likelihoods, undefined);
     assert.equal(mock.connections, 1);
 
+    // Keep a committed word, a pending spelling and a different top prediction.
+    // Inspect the text on both sides of the cursor, including the grey preview.
+    const message = () => page.evaluate(() => {
+        const box = document.getElementById('output_textbox');
+        const cursor = box.firstElementChild;
+        return {committed: cursor.previousSibling?.textContent ?? '',
+            preview: box.textContent.slice(box.textContent.indexOf('|') + 1)};
+    });
+    await word(1);
+    await ready();
+    for (const letter of 'tht') {
+        await space(letter.charCodeAt(0) - 97);
+        await ready();
+    }
+    await page.waitForFunction(() => testKeyboard.engine_snapshot.eow.complete_ready);
+    const before = await state(), count = requests.length;
+    assert.equal(before.literal_word.text, 'tht');
+    assert.deepEqual(await message(), {committed:'a', preview:'the'});
+    await word(86);
+    assert.deepEqual(await active(), ['“tht”']);
+    await image('literal-only');
+    await space(1);
+    const back = await state();
+    assert.equal(back.last_selection.command, 'back');
+    assert.equal(back.eow.view, 'typing');
+    assert.deepEqual(await active(), ['the','that','then','End of word']);
+    assert.deepEqual(await message(), {committed:'a', preview:'the'});
+    assert.equal(requests.length, count);
+    for (const key of ['observations','typed','typed_versions','delay_model','top_word','valid_word_indices']) {
+        assert.deepEqual(back[key], before[key], key);
+    }
+
+    // Enter selects the lone literal even when the Space action is at noon.
+    await word(86);
+    await aimAtSpace(1);
+    await page.keyboard.press('Enter');
+    await ready();
+    assert.equal((await state()).typed, 'a tht ');
+    await word(86);
+    await space(0);
+    await ready();
+    assert.equal((await state()).typed, 'a ');
+    await word(0);
+    await ready();
+    assert.equal((await message()).committed, 'a the');
+    await word(86);
+    await space(0);
+    await ready();
+    assert.equal((await state()).typed, 'a ');
+    assert.equal((await message()).committed, 'a');
+    assert.equal((await active())[0], 'the');
+
     await open(1);
     await page.evaluate(() => {
         const {letters} = testKeyboard.engine_snapshot;
@@ -144,6 +200,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await word(86, 'Space');
     assert.equal((await state()).eow.view, 'menu');
     assert.equal(await page.evaluate(() => testKeyboard.focus.group), 'words');
+    await image('single-menu');
     await word(0, 'Space');
     await ready();
     assert.equal((await state()).typed, 'is ');
