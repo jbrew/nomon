@@ -38,6 +38,8 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 Open [EOW at letter speed 2 and word speed 5](https://quickclick.imagineville.org/?layout=eow&letterSpeed=2&wordSpeed=5) after deployment. Use Space for letters and Enter for the three most likely words. The fourth Enter clock opens a menu. This layout ignores `words`.
 
+In two-switch mode, the **Enter** and **Space** labels appear above their respective clock groups on both the keyboard and the menu. The **Letters** heading shows progress during respelling. When Undo is available, the **Actions** heading shows what it will remove.
+
 | Menu | Enter selects | Space selects |
 | --- | --- | --- |
 | **More** before typing | Next-word predictions ranked 4–7 | Undo if available, Go back, Settings |

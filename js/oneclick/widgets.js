@@ -123,6 +123,12 @@ export class KeyboardCanvas{
  * @param {number} y_offset - The number of pixels to shift the canvas down from the top of the window. Equal to the location of the bottom of the bounding-box for the keyboard canvases.
  */
 export class OutputCanvas{
+    // Settings uses the rightmost card for Done. EOW shows its timing
+    // plot there so opening Settings never obscures the wider message.
+    get actionCard() {
+        return {x: this.screen_width * 0.76, y: 0, width: this.screen_width * 0.235, height: this.screen_height * 0.918};
+    }
+
     constructor(canvas_id, y_offset, layer_index=1) {
         this.canvas = document.getElementById(canvas_id);
         this.canvas.style.zIndex = layer_index;
@@ -185,7 +191,11 @@ export class KeyGrid {
         }
         const predictionShare = [0, 0.32, 0.46, 0.55][this.predictionRows];
         this.predictionHeight = topLayout ? this.keygrid_canvas.screen_height * predictionShare : 0;
-        const letterHeight = this.keygrid_canvas.screen_height - this.predictionHeight;
+        // Both EOW views use the same two headings. The second one needs
+        // its own space above the first row of letter cards.
+        this.groupHeaderHeight = layout === 'eow' ? Math.min(100, this.keygrid_canvas.screen_height * .14) : 0;
+        const letterTop = this.predictionHeight + this.groupHeaderHeight;
+        const letterHeight = this.keygrid_canvas.screen_height - letterTop;
         var y_height = letterHeight / this.target_layout.length * 0.95;
         var y_spacing = letterHeight / (this.target_layout.length + 1) * 0.05;
         var x_width;
@@ -208,7 +218,7 @@ export class KeyGrid {
 
         this.y_positions = [];
         for (var row in this.target_layout) {
-            var y_start = this.predictionHeight + row * y_spacing + row * y_height + y_spacing;
+            var y_start = letterTop + row * y_spacing + row * y_height + y_spacing;
             var y_end = y_start + y_height;
             this.y_positions.push([y_start, y_end]);
         }
@@ -1177,9 +1187,10 @@ export class GaussianPlot{
     calculate_size(){
         if (topLayout) {
             const {screen_width: width, screen_height: height} = this.face_canvas;
-            this.box_x_offset = width * 0.61;
+            const card = layout === 'eow' ? this.face_canvas.actionCard : null;
+            this.box_x_offset = card?.x ?? width * 0.61;
             this.box_y_offset = 0;
-            this.box_width = width * 0.14;
+            this.box_width = card?.width ?? width * 0.14;
             this.box_height = height * 0.918;
             return;
         }
@@ -1900,7 +1911,10 @@ export class Textbox{
      */
     calculate_size(){
         this.box.style['top'] = this.output_canvas.canvas.style.top;
-        this.box.style['width'] = ((this.output_canvas.screen_width/2)*3/5-20).toString().concat("px");
+        const {screen_width, resolution_factor, screen_fill_factor} = this.output_canvas;
+        const textWidth = layout === 'eow' ? this.output_canvas.actionCard.x * screen_fill_factor / resolution_factor - 15
+            : screen_width / resolution_factor * 3/5 - 20;
+        this.box.style.width = textWidth + 'px';
         this.box.style['height'] = ((this.output_canvas.screen_height/2)*0.9).toString().concat("px");
 
     }

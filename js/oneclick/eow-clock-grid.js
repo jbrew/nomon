@@ -51,7 +51,6 @@ export class EowClockGrid extends TopClockGrid {
         hand.clear();
         this.wordClocks.clear();
         this.clocks = [];
-        this.drawGuide(state);
         if (view === 'typing') {
             this.generate_layout();
             for (const [index, clock] of this.clocks.entries()) {
@@ -70,15 +69,26 @@ export class EowClockGrid extends TopClockGrid {
         const rowHeight = menu ? height / 2 : keygrid.predictionHeight;
         const pitch = width / 4;
         const gap = Math.min(12, rowHeight * 0.045, pitch * 0.04);
-        const header = menu && !focus ? Math.min(100, rowHeight * .28) : Math.min(60, rowHeight * .24);
+        const header = keygrid.groupHeaderHeight;
         const labelSize = Math.min(27, header * 0.54, pitch * 0.14);
         const words = !menu ? 'Predictions' : midWord ? 'Complete words' : 'More predictions';
+        const letters = menu ? 'Actions' : 'Letters';
+        const secondY = rowHeight + header / 2;
         if (focus) {
             caption(ctx, words.toUpperCase(), 2 * gap, header / 2, labelSize, pitch * 2.8);
-            if (menu) caption(ctx, 'ACTIONS', 2 * gap, rowHeight + header / 2, labelSize, width / 2);
+            caption(ctx, letters.toUpperCase(), 2 * gap, secondY, labelSize, width / 2);
         } else {
             switchHeading(ctx, 'Enter', words, theme.hand.word, 2 * gap, header / 2, pitch * 2.8, header);
-            if (menu) switchHeading(ctx, 'Space', 'Actions', theme.hand.letter, 2 * gap, rowHeight + header / 2, pitch * 2.8, header);
+            switchHeading(ctx, 'Space', letters, theme.hand.letter, 2 * gap, secondY, pitch * 2.8, header);
+        }
+        const previous = state.eow.repeat_length;
+        if (menu && state.undo_hint) {
+            const hint = midWord || previous ? 'Undo clears spelling' : 'Undo “' + state.undo_hint.text + '”';
+            caption(ctx, hint, width - 2 * gap, secondY, labelSize, width * .45, theme.text_secondary, 'right');
+        } else if (!menu && previous) {
+            const n = state.observations.length;
+            const hint = n > previous ? 'Using new spelling only' : 'Spell again  ·  ' + n + ' of ' + previous + ' combined';
+            caption(ctx, hint, width - 2 * gap, secondY, labelSize, width * .45, theme.text_secondary, 'right');
         }
         if (!menu || midWord) {
             caption(ctx, menu ? 'AS TYPED' : 'MENU', 3 * pitch + 2 * gap, header / 2, labelSize, pitch * 0.9);
@@ -115,30 +125,6 @@ export class EowClockGrid extends TopClockGrid {
                     clock.draw_hand();
                 } else this.drawWord(clock, item);
             }
-        }
-    }
-
-    drawGuide(state) {
-        const {clockface_canvas_word: face, focus} = this.keyboard;
-        const {x, width, height} = this.actionCard;
-        const ctx = face.ctx;
-        ctx.clearRect(0, 0, face.screen_width, face.screen_height);
-        draw_card(ctx, x, 0, width, height);
-        const size = Math.min(width * .068, height * .12, 36);
-        const line = (text, y, colour) => caption(ctx, text, x + width * .08, height * y,
-            size, width * .84, colour);
-        const n = state.observations.length, previous = state.eow.repeat_length;
-        if (state.eow.view === 'menu') {
-            line('Undo', .34, theme.text);
-            line(state.undo_hint?.text ?? 'Nothing to undo', .64);
-        } else if (previous) {
-            line('Spell again', .34, theme.text);
-            line(n > previous ? 'Using new spelling only'
-                : n + ' of ' + previous + ' combined', .64);
-        } else {
-            line(focus ? 'Space selects' : 'Space   ·   Letters', .24, theme.hand.letter);
-            line(focus ? 'the orange targets' : 'Enter   ·   Words', .49, theme.hand.word);
-            line('Undo and Settings in ' + (n ? 'End of word' : 'More'), .76);
         }
     }
 }

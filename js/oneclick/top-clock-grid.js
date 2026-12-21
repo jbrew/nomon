@@ -61,8 +61,7 @@ export class TopClockGrid {
                 this.clocks.push(clock);
             }
         }
-        const width = output_canvas.screen_width;
-        this.actionCard = {x: width * 0.76, y: 0, width: width * 0.235, height: output_canvas.screen_height * 0.918};
+        this.actionCard = output_canvas.actionCard;
     }
 
     update(state) {

@@ -27,6 +27,27 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     const ready = () => page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
     const state = () => page.evaluate(() => testKeyboard.engine_snapshot);
     const active = () => page.evaluate(() => [...testKeyboard.clockgrid.wordClocks.values()].map(c => c.text));
+    const checkHeadings = async menu => {
+        const {keys, gap, messageWidth, viewport, firstLetter, predictions} = await page.evaluate(() => {
+            const {clockface_canvas:{ctx}, keygrid, output_canvas:out, gaussian_plot:plot} = testKeyboard;
+            const keys = {};
+            const fill = ctx.fillText;
+            ctx.fillText = function(text, x, y, ...args) {
+                if (text === 'ENTER' || text === 'SPACE') keys[text] = {font:this.font, y};
+                fill.call(this, text, x, y, ...args);
+            };
+            try { testKeyboard.render_word_clocks(); } finally { ctx.fillText = fill; }
+            const message = document.getElementById('output_textbox').getBoundingClientRect();
+            const plotLeft = plot.box_x_offset * out.canvas.getBoundingClientRect().width / out.screen_width;
+            return {keys, gap:plotLeft - message.right, messageWidth:message.width, viewport:innerWidth,
+                firstLetter:keygrid.y_positions[0][0], predictions:keygrid.predictionHeight};
+        });
+        assert.ok(messageWidth > viewport * .7 && gap > 0 && gap < 15);
+        assert.equal(keys.ENTER.font, keys.SPACE.font);
+        assert.ok(keys.ENTER.y < keys.SPACE.y);
+        if (!menu) assert.ok(keys.SPACE.y > predictions && keys.SPACE.y + keys.ENTER.y <= firstLetter);
+        return keys.ENTER.font;
+    };
     const image = async name => {
         if (!process.env.QC_EOW_SCREENSHOT) return;
         await page.evaluate(() => document.getAnimations().forEach(a => a.finish()));
@@ -57,9 +78,11 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     };
     await open(2);
     assert.deepEqual(await active(), ['the','a','i','More']);
+    const mainFont = await checkHeadings(false);
     await image('start');
     await word(86);
     assert.deepEqual(await active(), ['is','you','that','to']);
+    assert.equal(await checkHeadings(true), mainFont);
     assert.deepEqual((await state()).letters.clocks.filter(c => c.active).map(c => c.label), ['Go back','Settings']);
     await image('boundary');
     await space(1);
@@ -100,10 +123,14 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await page.setViewportSize({width:820, height:740});
     await page.waitForFunction(() => testKeyboard.keygrid_canvas.window_width === 820);
     assert.deepEqual(await active(), ['we','be','my','“th”']);
+    const narrowFont = await checkHeadings(true);
     await image('narrow');
     await space(2);
     assert.ok(await page.locator('.ts-panel').isVisible());
+    await image('settings');
     await page.keyboard.press('Enter');
+    assert.equal(await checkHeadings(false), narrowFont);
+    await image('narrow-typing');
     const saved = (await state()).observations;
     assert.equal(saved.length, 2);
     await word(86);
@@ -223,6 +250,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await active())[0], 'the');
 
     await open(1);
+    await image('single-typing');
     await page.evaluate(() => {
         const {letters} = testKeyboard.engine_snapshot;
         for (let i=0; i<Math.ceil(letters.num_divs_time*1.5); i++) testKeyboard.animate();
