@@ -115,6 +115,7 @@ export class Experiment {
                 action.menu_source = after.eow.source;
             }
             if (before.eow.view === 'menu') {
+                action.space_period_s = before.letters.period;
                 action.space_clocks = before.letters.clocks.filter(c => c.active).map(({id,label,phase}) => ({id,label,phase}));
             }
         }

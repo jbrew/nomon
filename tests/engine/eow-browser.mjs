@@ -26,6 +26,10 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     };
     const ready = () => page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
     const state = () => page.evaluate(() => testKeyboard.engine_snapshot);
+    const periods = () => page.evaluate(() => {
+        const {letters, words} = testKeyboard.engine_snapshot;
+        return [letters.period, words.period];
+    });
     const active = () => page.evaluate(() => [...testKeyboard.clockgrid.wordClocks.values()].map(c => c.text));
     const dotColours = () => page.evaluate(() => {
         const {clockgrid} = testKeyboard;
@@ -91,6 +95,9 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
         await page.keyboard.press('Space');
     };
     await open(2);
+    assert.deepEqual(await periods(), [4.92,3.64]);
+    assert.deepEqual(await page.locator('.theme-speed > span:first-child').allTextContents(),
+        ['Letter speed','Word & menu speed']);
     assert.deepEqual(await active(), ['the','a','i','More']);
     const mainFont = await checkHeadings(false, ['is','you','that','to']);
     assert.deepEqual(await dotColours(), [blue,green]);
@@ -105,12 +112,14 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
         await cdp.detach();
     }
     await word(86);
+    assert.deepEqual(await periods(), [3.64,3.64]);
     assert.deepEqual(await active(), ['is','you','that','to']);
     assert.equal(await checkHeadings(true), mainFont);
     assert.deepEqual(await dotColours(), [blue,green]);
     assert.deepEqual((await state()).letters.clocks.filter(c => c.active).map(c => c.label), ['Go back','Settings']);
     await image('boundary');
     await space(1);
+    assert.deepEqual(await periods(), [4.92,3.64]);
     assert.equal(requests.length, 1);
     mock.holdComplete = true;
     await space(19);
@@ -131,6 +140,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).eow.view, 'waiting');
     await page.keyboard.press('Space');
     await page.waitForFunction(() => testKeyboard.engine_snapshot.eow.view === 'menu');
+    assert.deepEqual(await periods(), [3.64,3.64]);
     const frozen = await active();
     assert.deepEqual(frozen, ['x','y','z','“t”']);
     mock.releaseComplete();
@@ -155,6 +165,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await image('narrow');
     await space(2);
     assert.ok(await page.locator('.ts-panel').isVisible());
+    assert.ok(await page.locator('.ts-panel').getByText('Word & menu speed', {exact:true}).isVisible());
     await image('settings');
     await page.keyboard.press('Enter');
     assert.equal(await checkHeadings(false), narrowFont);
@@ -224,6 +235,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(menus[2].menu_source, 'complete');
     assert.ok(menus.some(a => a.menu_source === 'mixed-fallback'));
     assert.equal(report.actions.at(-1).choice, 'Undo');
+    assert.equal(report.actions.at(-1).space_period_s, 3.64);
     assert.equal(report.actions.at(-1).space_clocks[0].label, 'Undo “tha”');
     assert.equal(report.actions.at(-1).letter_log_likelihoods, undefined);
     assert.equal(mock.connections, 1);
@@ -293,9 +305,18 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(await page.evaluate(() => testKeyboard.focus.group), 'words');
     assert.deepEqual(await dotColours(), [grey,green]);
     await image('single-menu');
+    await page.getByRole('button',{name:'Increase word & menu speed'}).click();
+    const [actions, predictions] = await periods();
+    assert.ok(predictions < 3.64);
+    assert.equal(actions, predictions);
+    assert.equal(new URL(page.url()).searchParams.get('wordSpeed'), '6');
+    assert.equal(await page.evaluate(() => testKeyboard.focus.group), 'words');
     await word(0, 'Space');
     await ready();
+    assert.deepEqual(await periods(), [4.92,predictions]);
     assert.equal((await state()).typed, 'is ');
+    await open(2,'classic');
+    assert.equal(await page.locator('label[for="word_speed_slider"]').innerText(), 'Word & menu speed');
     await open(2,'bloom-dark');
     assert.deepEqual(await dotColours(), [[64,156,255],[48,209,88]]);
     await image('dark');

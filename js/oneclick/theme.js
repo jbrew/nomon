@@ -119,6 +119,7 @@ const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 const requestedLayout = params.get('layout');
 export const layout = ['top', 'top5', 'top6', 'likely', 'eow'].includes(requestedLayout) ? requestedLayout : 'inline';
+export const wordSpeedLabel = layout === 'eow' ? 'Word & menu speed' : 'Word speed';
 export const topLayout = layout !== 'inline';
 export const rankedLayout = layout === 'top5' || layout === 'top6' || layout === 'likely' || layout === 'eow';
 const base = themes[params.get('theme')] || bloom;
@@ -236,7 +237,7 @@ function rebuild_top_bar() {
     const slider = document.getElementById('speed_slider');
     const speed = make('div', 'theme-speeds');
     speed.append(speedControl(slider, 'Letter speed'),
-        speedControl(document.getElementById('word_speed_slider'), 'Word speed'));
+        speedControl(document.getElementById('word_speed_slider'), wordSpeedLabel));
     // The font as a "Dyslexia-friendly font" switch, in the team's words (28 Oct), like the sound switch.
     const font = document.getElementById('font_dropdown');
     const friendly = make('label', 'theme-switch');
@@ -280,6 +281,8 @@ if (typeof document !== 'undefined' && params.get('switches') === '1') {
 }
 if (typeof document !== 'undefined' && topLayout) {
     document.documentElement.classList.add('top-predictions');
+    const wordLabel = document.querySelector('label[for="word_speed_slider"] b');
+    if (wordLabel) wordLabel.textContent = wordSpeedLabel;
     const locationHint = document.getElementById('prediction-location');
     if (locationHint) locationHint.textContent = 'above the letters';
 }

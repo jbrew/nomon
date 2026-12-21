@@ -537,8 +537,14 @@ export class Keyboard{
             this.time_rotate = config.period_li[speed];
             this.speed_slider.value = this.speed_slider_output.textContent = speed;
         }
-        if (this.full_init) this.render_clock_hands(group);
-        this.reset_focus();
+        const menu = this.engine_snapshot.eow?.view === 'menu';
+        if (!menu || group === 'words') {
+            if (this.full_init) {
+                this.render_clock_hands(group);
+                if (menu) this.render_clock_hands('letters');
+            }
+            this.reset_focus(menu ? this.focus?.group : 'letters');
+        }
         if (!this.settings?.open) {
             const url = new URL(location.href);
             this.save_timing(url);

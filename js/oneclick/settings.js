@@ -3,7 +3,7 @@
 // saves changes and a 20-second rest cancels them. The option clocks always
 // turn at speed 3. Only the samples turn at the chosen speeds.
 import {Clock, setFont, getFont} from './widgets.js';
-import {theme, refresh_logo, set_look as apply_look, hand_sizes} from './theme.js';
+import {theme, refresh_logo, set_look as apply_look, hand_sizes, wordSpeedLabel} from './theme.js';
 import {ideal_wait_s, period_li} from './engine/config.mjs';
 import {focusFrames} from './single-switch.mjs';
 
@@ -46,7 +46,7 @@ function settingsCards(singleSwitch) {
 function timingCards(group, name, singleSwitch) {
     const speed = group + 'Speed', turns = group + 'Rotations';
     const steps = act => [-1, 1].map(step => ({label: step < 0 ? '−' : '+', act: s => act(s, step)}));
-    const speedCard = {id: speed, title: name + ' speed', sample: true,
+    const speedCard = {id: speed, title: group === 'word' ? wordSpeedLabel : name + ' speed', sample: true,
         options: steps((s, step) => s.set_group_speed(group, s.state[speed] + step)),
         value: s => String(s.state[speed])};
     if (!singleSwitch) return [speedCard];
@@ -180,6 +180,7 @@ export class Settings {
             });
             entry.text.style.left = R * 1.5 + (entry.clocks.length - 1) * pitch + R * 1.7 + 'px';
             if (entry.sample) {
+                entry.text.style.right = R * 3 + 'px';
                 entry.sample.set_position(w - R * 1.6, h / 2 - 7, R);
                 entry.sample.label_pos = 'inside';
                 entry.caption.style.right = R * 1.6 + 'px';

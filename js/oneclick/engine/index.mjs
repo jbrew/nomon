@@ -151,7 +151,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
             if (end.view === 'waiting') valid = [];
             undoHint = length || end.previous ? {text: 'Clear spelling'}
                 : history.length ? {text: typed.slice(history.at(-1).length).trim()} : null;
-            spaceWords(0);
+            spaceClocks(words, valid);
             return;
         }
         if (ranked) {
@@ -173,25 +173,33 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
             const removed = typed.slice(history[history.length - 1].length).trim().toLowerCase();
             if (removed) undoHint = {text: removed, style: 'bold'};
         }
-        spaceWords(0);
+        spaceClocks(words, valid);
     }
-    function spaceWords(start) {
-        const n = words.num_divs_time;
-        valid.forEach((id, i) => {words.phases[id] = (start + Math.floor(i * n / valid.length)) % n;});
+    function spaceClocks(group, ids, start = 0) {
+        const n = group.num_divs_time;
+        ids.forEach((id, i) => {group.phases[id] = (start + Math.floor(i * n / ids.length)) % n;});
+    }
+    function retimeChoices(group, ids, period) {
+        // Keep the first active choice at its current angle and avoid rounding other clocks onto it.
+        const start = (group.phases[ids[0]] ?? 0) / group.num_divs_time;
+        const next = createClocks(group.phases.length, period, group.latest_time);
+        spaceClocks(next, ids, Math.round(start * next.num_divs_time));
+        return next;
     }
     const actions = () => end.actions(observations.length, undoHint);
-    function spaceActions() {
-        const active = actions().flatMap((action, i) => action.active ? [i] : []);
-        active.forEach((id, i) => {letters.phases[id] = Math.floor(i * letters.num_divs_time / active.length);});
-    }
+    const activeActions = choices => choices.flatMap((action, i) => action.active ? [i] : []);
     function openMenu() {
         end.open();
         placeWords();
-        if (end.view === 'menu') spaceActions();
+        if (end.view === 'menu') {
+            // Space still selects the actions, but both menu rows use the word period.
+            letters = createClocks(alphabet.length, words.period, letters.latest_time);
+            spaceClocks(letters, activeActions(actions()));
+        }
     }
     function selectAction(time) {
         const choices = actions();
-        const selection = closest(letters, choices.flatMap((a, i) => a.active ? [i] : []), time);
+        const selection = closest(letters, activeActions(choices), time);
         const {command} = choices[selection.id];
         lastSelection = {...selection, command};
         end.view = 'typing';
@@ -227,6 +235,10 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
     // saved scores separate from the normal, capped transition scores.
     const repeatScores = () => end?.previous?.[observations.length];
     function rephaseLetters() {
+        // Every menu exit restores the full alphabet at the current letter speed.
+        if (letters.period !== config.period_li[rotateIndex]) {
+            letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
+        }
         let prior = null;
         const saved = repeatScores();
         const last = observations[observations.length - 1];
@@ -376,20 +388,16 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
                 if (event.group === 'words') {
                     wordRotateIndex = event.index;
                     if (ready && words.period !== config.period_li[wordRotateIndex]) {
-                        // Keep the first choice at its current angle. Re-space the
-                        // other choices evenly so rounding can't merge nearby clocks.
-                        const start = (words.phases[valid[0]] ?? 0) / words.num_divs_time;
-                        words = createClocks(words.phases.length, config.period_li[wordRotateIndex], words.latest_time);
-                        spaceWords(Math.round(start * words.num_divs_time));
+                        words = retimeChoices(words, valid, config.period_li[wordRotateIndex]);
+                        if (end?.view === 'menu') letters = retimeChoices(letters, activeActions(actions()), words.period);
                     }
                     break;
                 }
                 if (event.group !== undefined && event.group !== 'letters') throw new TypeError('Invalid speed group');
                 rotateIndex = event.index;
-                // A legacy speed change still controls only the letter clocks after startup.
+                if (end?.view === 'menu') break;
                 if (ready) letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
-                if (end?.view === 'menu') spaceActions();
-                else if (end?.previous) rephaseLetters();
+                if (end?.previous) rephaseLetters();
                 break;
             case 'word-clock-reflow':
                 if (ready && end) layoutRevision++;

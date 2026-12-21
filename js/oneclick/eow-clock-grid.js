@@ -53,7 +53,7 @@ function morePreview(ctx, words, x, y, w, h, colour) {
 }
 
 // The fourth column stays in place even when the model returns a short list.
-// Menu actions use the letter speed, keyboard colour and Space switch.
+// Menu actions use the word speed but keep the keyboard colour and Space switch.
 export class EowClockGrid extends TopClockGrid {
     update(state) {
         const {clockface_canvas: face, clockhand_canvas: hand, keygrid, focus} = this.keyboard;

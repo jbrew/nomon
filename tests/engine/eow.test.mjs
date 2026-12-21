@@ -87,6 +87,60 @@ test('EOW offers three words plus More, with no idle settings or empty Undo', ()
     assert.deepEqual(labels(),['More']);
 });
 
+test('More and End of word run both rows at word speed, then immediately restore letter speed', () => {
+    const {state,send,open,enter,space,predict,complete} = session();
+    const checkMenu = () => {
+        const {letters, words, eow} = state();
+        assert.equal(eow.view, 'menu');
+        assert.equal(letters.period, 3.64);
+        assert.equal(letters.num_divs_time, 91);
+        assert.equal(letters.period, words.period);
+        assert.equal(letters.num_divs_time, words.num_divs_time);
+        for (const group of ['letters','words']) {
+            const {snapshot} = send('frame', {group, ticks:91});
+            assert.deepEqual(snapshot[group].phases, group === 'letters' ? letters.phases : words.phases);
+        }
+    };
+    open();
+    checkMenu();
+    assert.equal(space(1).snapshot.letters.period, 4.92);
+    space(19);
+    predict(['that','the','too']);
+    open();
+    assert.equal(state().eow.view, 'waiting');
+    complete(['a','b','c']);
+    checkMenu();
+    assert.equal(space(3).snapshot.letters.period, 4.92);
+    assert.equal(state().last_selection.command, 'spell-again');
+    predict(next);
+    open();
+    checkMenu();
+    assert.equal(enter(0).snapshot.letters.period, 4.92);
+    assert.equal(state().letters.clocks.length, 27);
+});
+
+test('Changing speeds on an EOW menu retimes both rows only for the word control', () => {
+    const {state,send,open,space} = session();
+    open();
+    for (const group of ['letters','words']) send('frame', {group, ticks:17});
+    const before = state();
+    send('speed-change', {group:'letters', index:5});
+    send('speed-change', {group:'letters', index:10});
+    for (const group of ['letters','words']) assert.deepEqual(state()[group], before[group]);
+    send('speed-change', {group:'words', index:2});
+    for (const group of ['letters','words']) {
+        const row = state()[group];
+        assert.equal(row.period, 4.92);
+        const active = row.clocks.filter(c => c.active);
+        assert.equal(active[0].phase, Math.round(17 * 123 / 91));
+        assert.equal(new Set(active.map(c => c.phase)).size, active.length);
+    }
+    space(1);
+    assert.equal(state().last_selection.command, 'back');
+    assert.equal(state().letters.period, 2.24);
+    assert.equal(state().words.period, 4.92);
+});
+
 test('EOW freezes complete words, excludes duplicates, and preserves the spelling on Back and Settings', () => {
     const {state,send,predict,complete,labels,enter,space,open} = session();
     space(19);

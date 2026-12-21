@@ -36,7 +36,9 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 ### End of word
 
-Open [EOW at letter speed 2 and word speed 5](https://quickclick.imagineville.org/?layout=eow&letterSpeed=2&wordSpeed=5) after deployment. Use Space for letters and Enter for the three most likely words. The fourth Enter clock opens a menu. This layout ignores `words`.
+Open [EOW at speeds 2 and 5](https://quickclick.imagineville.org/?layout=eow&letterSpeed=2&wordSpeed=5) after deployment. Use Space for letters and Enter for the three most likely words. The fourth Enter clock opens a menu. This layout ignores `words`.
+
+**Letter speed** (`letterSpeed`) controls the 27 letter clocks. **Word & menu speed** (`wordSpeed`) controls the predictions, More, End of word and every clock in either menu, including the Space actions. At speeds 2 and 5, letters take 4.92 seconds per turn and all other clocks on these screens take 3.64 seconds per turn. Leaving the menu restores the current letter speed immediately.
 
 In two-switch mode, the **Enter** and **Space** labels appear above their respective clock groups on both the keyboard and the menu. By default, Space clocks are blue and Enter clocks are green. A thin outline separates the moving dot from the orange target at noon. The **Letters** heading shows progress during respelling.
 
@@ -57,7 +59,7 @@ If you type more letters than on the previous pass, the two spellings may be out
 
 Each letter starts two TextSlinger searches in parallel. The main predictions use the server defaults. The End of word menu requests seven complete words with a beam of 8 and a limit of 320 active hypotheses. The menu excludes the three main predictions and any duplicate of the literal, then fills spare slots with exact-length words from the main response. After selecting End of word, the keyboard waits up to two seconds for any outstanding complete search. On failure or timeout it uses the available mixed results. The legacy API uses only its existing exact-length list. A late reply cannot move an open menu's clocks.
 
-With `switches=1`, Space alternates between the two groups. Word choices have focus first inside the menu when available. Menu actions use letter speed. In human experiment reports, menu openings record `menu_wait_ms` and `menu_source`. Space actions record `space_clocks` and the selected action. Word requests identify their `lane` and any search overrides in `word_config`.
+With `switches=1`, Space alternates between the two groups. Word choices have focus first inside the menu when available. In human experiment reports, menu openings record `menu_wait_ms` and `menu_source`. Menu selections record the Space actions in `space_clocks` and their rotation period in `space_period_s`. Word requests identify their `lane` and any search overrides in `word_config`.
 
 ### Setting letter and word clock speeds
 
@@ -83,7 +85,7 @@ Both groups start at speed 5 with 1½ rotations of focus each (5.48 seconds). Ov
 | URL parameter | Default | Effect |
 | --- | ---: | --- |
 | `letterSpeed` | 5 | Letter clock speed, from 1 to 20 |
-| `wordSpeed` | 5 | Speed of predictions, literal, Undo and the Settings entry clock, from 1 to 20 |
+| `wordSpeed` | 5 | Speed of predictions, literal, Undo, Settings entry and all EOW menu clocks, from 1 to 20 |
 | `letterRotations` | 1.5 | Number of letter turns before switching to words |
 | `wordRotations` | 1.5 | Number of word turns before switching back to letters |
 
