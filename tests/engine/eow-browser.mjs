@@ -104,25 +104,55 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await space(2);
     assert.ok(await page.locator('.ts-panel').isVisible());
     await page.keyboard.press('Enter');
-    assert.equal((await state()).observations.length, 2);
+    const saved = (await state()).observations;
+    assert.equal(saved.length, 2);
     await word(86);
     await space(3);
     await ready();
     assert.equal((await state()).eow.repeat_length, 2);
+    assert.deepEqual((await state()).cscores, saved[0]);
+    mock.holdNext = true;
     mock.failComplete = true;
     await space(19);
-    await ready();
     await page.waitForFunction(() => testKeyboard.engine_snapshot.eow.complete_ready);
+    // The next letter must be ready to aim at while the mixed reply is held.
+    const aiming = await state();
+    assert.equal(aiming.word_response_complete, false);
+    assert.deepEqual(aiming.cscores, saved[1]);
+    assert.deepEqual(await page.evaluate(() => testKeyboard.clockgrid.clocks.map(c => c.angle)),
+        aiming.letters.clocks.map(c => c.angle));
+    await page.evaluate(() => testKeyboard.animate());
+    const moving = (await state()).letters.phases;
+    mock.release();
+    await ready();
+    assert.deepEqual((await state()).letters.phases, moving);
+    // Both presses targeted 't' at noon. Both searches should already use
+    // the sum of their log likelihoods, with no event for the old 'h' yet.
+    const [repeatMixed, repeatComplete] = requests.slice(-2);
+    assert.equal(repeatMixed.input_events.length, 1);
+    assert.deepEqual(repeatMixed.input_events, repeatComplete.input_events);
+    const tScore = request => request.input_events[0].alternatives.find(a => a.character === 't').log_likelihood;
+    assert.ok(Math.abs(tScore(repeatMixed) - 2 * tScore(mixed)) < 1e-5);
+    await image('repeat-prefix');
     await word(86);
     assert.deepEqual(await active(), frozen);
     await space(1);
     await space(7);
     await ready();
     await image('repeat');
+    await space(0);
+    await ready();
+    await page.waitForFunction(() => testKeyboard.engine_snapshot.eow.complete_ready);
+    const [longerMixed, longerComplete] = requests.slice(-2);
+    assert.equal(longerMixed.input_events.length, 3);
+    assert.deepEqual(longerMixed.input_events, longerComplete.input_events);
+    assert.ok(Math.abs(tScore(longerMixed) - tScore(mixed)) < 1e-5);
+    await image('repeat-longer');
     await word(86);
+    assert.deepEqual(await active(), ['“tha”']);
     await word(84);
     await ready();
-    assert.equal((await state()).typed, 'th ');
+    assert.equal((await state()).typed, 'tha ');
     await word(86);
     await space(0);
     await ready();

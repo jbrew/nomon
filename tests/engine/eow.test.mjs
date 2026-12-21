@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CLOCK_IDS, createOneClickEngine} from '../../js/oneclick/engine/index.mjs';
+import {SpacedArray, UserDelayModel} from '../../js/oneclick/engine/math.mjs';
 
 const next = ['i','the','a','and','it','to','you','of'];
 const options = words => words.map((text, rank) => ({text, rank, logprob: -rank}));
@@ -28,7 +29,9 @@ function session() {
     const open = () => enter(CLOCK_IDS.command);
     const {effects} = send('initialize');
     assert.equal(effects.at(-1).eowRevision,1);
-    for (const {index} of effects.slice(0,-1)) send('character-response',{index, data:{results:[]}});
+    const characters = effects.slice(0,-1);
+    const results = characters.map(({left}) => ({token:left, logProb:Math.log(1/characters.length)}));
+    for (const {index} of characters) send('character-response',{index, data:{results}});
     predict(next);
     return {state,send,predict,complete,labels,enter,space,open};
 }
@@ -124,9 +127,63 @@ test('EOW ignores superseded responses, late searches and presses during a bound
     assert.deepEqual(state().words.phases,menu.words.phases);
 });
 
-test('EOW Spell again multiplies aligned letter likelihoods and clears evidence on Undo or commit', () => {
-    const {state,predict,complete,enter,space,open} = session();
-    // The second pass uses the same jitter at a different absolute time.
+test('EOW spaces all letters by the previous likelihoods for the upcoming position before replies arrive', () => {
+    const {state,send,predict,complete,space,open} = session();
+    const normal = state().letters.phases;
+    for (const id of [19,7]) {
+        space(id);
+        complete([]);
+        predict(['this']);
+    }
+    const saved = state().observations;
+    const checkPosition = index => {
+        const {letters,cscores} = state();
+        const row = saved[index];
+        assert.deepEqual(cscores,row);
+        const ranked = row.map((_,i)=>i).sort((a,b)=>row[b]-row[a]);
+        assert.deepEqual(ranked.map(i=>letters.phases[i]),
+            new SpacedArray(letters.num_divs_time).arr.slice(0,ranked.length));
+    };
+    const checkReply = words => {
+        const moving = send('frame',{group:'letters',ticks:5}).snapshot.letters.phases;
+        predict(words);
+        assert.deepEqual(state().letters.phases,moving);
+    };
+    open();
+    space(3);
+    checkPosition(0);
+    checkReply(next);
+    space(19);
+    checkPosition(1);
+    complete([]);
+    checkReply(['that']);
+    open();
+    space(1);
+    checkPosition(1);
+    send('speed-change',{group:'letters',index:5});
+    checkPosition(1);
+    send('speed-change',{group:'letters',index:2});
+    space(7);
+    // The uniform transition model gives the ordinary phase order again.
+    assert.deepEqual(state().letters.phases,normal);
+    complete([]);
+    checkReply(['this']);
+    space(4);
+    predict(['there']);
+    assert.deepEqual(state().letters.phases,normal);
+});
+
+test('EOW Spell again combines each prefix until the first extra press discards all earlier evidence', () => {
+    const {state,predict,complete,space,open} = session();
+    // Clock positions differ on each pass. Score an on-target press with
+    // the phases actually shown, independently of the saved evidence.
+    const raw = id => {
+        const {letters:g,delay_model} = state();
+        const model = Object.assign(new UserDelayModel(),delay_model);
+        const n = g.num_divs_time, noon = Math.floor(n/2);
+        return g.phases.map(p=>model.log_likelihood(((p-g.phases[id]+noon+n)%n-noon)*g.period/n));
+    };
+    const sum = (a,b) => a.map((v,i)=>v+b[i]);
     const close = (actual, expected) => {
         assert.equal(actual.length,expected.length);
         for (const [i,row] of expected.entries()) {
@@ -149,25 +206,58 @@ test('EOW Spell again multiplies aligned letter likelihoods and clears evidence 
     assert.equal(state().eow.repeat_length,2);
     assert.equal(state().typed,'');
     predict(next);
-    const prefix = type(19);
-    close(prefix,[first[0]]);
-    const combined = type(7);
-    close(combined,first.map(row=>row.map(v=>2*v)));
+    const t = raw(19);
+    close(type(19),[sum(first[0],t)]);
+    const h = raw(7);
+    close(type(7),[sum(first[0],t),sum(first[1],h)]);
     assert.equal(state().literal_word.text,'th');
-    const longer = type(4);
-    close(longer.slice(0,2),first);
+    const e = raw(4);
+    close(type(4),[t,h,e]);
+    assert.equal(state().literal_word.text,'the');
     open();
     space(0);
     assert.equal(state().eow.repeat_length,0);
     predict(next);
-    type(19);
+    const fresh = type(4);
     open();
     space(3);
     predict(next);
-    type(19);
+    const newT = raw(19);
+    close(type(19),[sum(fresh[0],newT)]);
+    // The saved 'e' and the new 't' disagree. Recover the actual second
+    // pass as soon as it grows to 'th', and keep it for later presses.
+    const newH = raw(7);
+    close(type(7),[newT,newH]);
+    assert.equal(state().literal_word.text,'th');
+    const newE = raw(4);
+    close(type(4),[newT,newH,newE]);
     open();
-    enter(CLOCK_IDS.literal);
-    assert.equal(state().typed,'t ');
+    space(3);
+    predict(next);
+    assert.equal(state().eow.repeat_length,3);
+    const thirdT = raw(19);
+    close(type(19),[sum(newT,thirdT)]);
+    open();
+    space(0);
+    predict(next);
+    close(type(19),[first[0]]);
+});
+
+test('EOW can commit a prediction before finishing a repeat and clears the saved evidence', () => {
+    const {state,predict,complete,enter,space,open} = session();
+    for (const id of [19,7]) {
+        space(id);
+        complete([]);
+        predict(['this','that','the']);
+    }
+    open();
+    space(3);
+    predict(next);
+    const [effect] = space(19).effects;
+    assert.equal(effect.distribs.length,1);
+    predict(['there','that','the']);
+    enter(0);
+    assert.equal(state().typed,'there ');
     assert.equal(state().eow.repeat_length,0);
     assert.equal(state().delay_model.n_samples,1);
 });

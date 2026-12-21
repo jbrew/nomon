@@ -4,6 +4,7 @@ export class EndOfWord {
     revision = 0;
     view = 'typing';
     previous = null;
+    repeatLength = 0;
     mixed = [];
     complete = null;
 
@@ -20,18 +21,23 @@ export class EndOfWord {
         this.source = source;
     }
 
-    // Combine evidence only when the two passes align. Keep the raw rows
-    // so typing beyond the first length can undo the provisional alignment.
+    // Align by position provisionally. An extra press makes every earlier
+    // pairing uncertain, so restore the whole current pass at once.
     append(rows, row) {
         if (!this.previous) return [...rows, row];
-        this.pass.push(row);
-        if (this.pass.length !== this.previous.length) return this.pass;
-        return this.pass.map((values, i) => values.map((v, j) => v + this.previous[i][j]));
+        this.rawPass.push(row);
+        const earlier = this.previous[rows.length];
+        if (!earlier) {
+            this.previous = null;
+            return this.rawPass;
+        }
+        return [...rows, row.map((value, i) => value + earlier[i])];
     }
 
     restart(rows = null) {
         this.previous = rows;
-        this.pass = [];
+        this.repeatLength = rows?.length ?? 0;
+        this.rawPass = [];
     }
 
     open() {
@@ -65,6 +71,6 @@ export class EndOfWord {
 
     snapshot() {
         return {view: this.view, revision: this.revision, complete_ready: this.complete !== null, source: this.source,
-            repeat_length: this.previous?.length ?? 0};
+            repeat_length: this.repeatLength};
     }
 }

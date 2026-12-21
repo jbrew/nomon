@@ -43,7 +43,13 @@ Open [EOW at letter speed 2 and word speed 5](https://quickclick.imagineville.or
 | **More** before typing | Next-word predictions ranked 4–7 | Undo if available, Go back, Settings |
 | **End of word** after typing | Up to three additional complete words and the quoted literal in the fourth slot | Undo, Go back, Settings, Spell again |
 
-**Go back** and **Settings** preserve the spelling. Settings is always in the menu and never appears on idle. **Undo** clears the current spelling, or removes the last word at a word boundary. **Spell again** starts a new pass. When its length matches the previous pass, QuickClick adds the two sets of letter log likelihoods at each position and applies the language model once. If the lengths differ, it uses the new pass alone. Undo also clears the saved pass.
+**Go back** and **Settings** preserve the spelling. Settings is always in the menu and never appears on idle. **Undo** clears the current spelling and any saved pass, or removes the last word at a word boundary.
+
+Choose **Spell again** if you pressed once for each intended letter and want to give QuickClick more timing information. Start again with the first letter. Before each repeated press, QuickClick uses your timing at that position on the previous pass to spread the most likely letter clocks apart. The letters stay in place and keep their usual speed. Word predictions can update without interrupting the rotation.
+
+After each press, QuickClick adds the letter log likelihoods from the two passes at that position and applies the language model once to the prefix spelled so far. You can select a prediction at any time.
+
+If you type more letters than on the previous pass, the two spellings may be out of alignment. On the first extra press, QuickClick discards the entire previous pass and uses only the new spelling for predictions and the quoted literal. If you know you skipped or inserted a letter, use **Undo** to start fresh.
 
 Each letter starts a second TextSlinger search for seven complete words in parallel with the main request. Both use server-default search effort. The menu excludes the three main predictions and any duplicate of the literal, then fills spare slots with exact-length words from the main response. After selecting End of word, the keyboard waits up to two seconds for any outstanding complete search. On failure or timeout it uses the available mixed results. The legacy API uses only its existing exact-length list. A late reply cannot move an open menu's clocks.
 

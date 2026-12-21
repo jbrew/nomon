@@ -223,10 +223,16 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
         // Remove the clock immediately, even while the next prediction is in flight.
         if (command?.idle) placeWords();
     }
+    // The next press is at the first position not yet repeated. Keep the
+    // saved scores separate from the normal, capped transition scores.
+    const repeatScores = () => end?.previous?.[observations.length];
     function rephaseLetters() {
         let prior = null;
+        const saved = repeatScores();
         const last = observations[observations.length - 1];
-        if (pressSeq !== phasedSeq && last?.length === alphabet.length &&
+        if (saved) {
+            phasedSeq = pressSeq;
+        } else if (pressSeq !== phasedSeq && last?.length === alphabet.length &&
             alphabet.every((_, i) => matrix[i]?.length === alphabet.length)) {
             prior = Array(alphabet.length).fill(-Infinity);
             for (let i = 0; i < alphabet.length; i++) for (let j = 0; j < alphabet.length; j++) {
@@ -236,7 +242,8 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
             phasedSeq = pressSeq;
         }
         // Sort from natural order on every call; ties do not inherit the previous ranking.
-        const sorted = alphabet.map((_, i) => i).sort((a,b) => scores[b] - scores[a]);
+        const weights = saved ?? scores;
+        const sorted = alphabet.map((_, i) => i).sort((a,b) => weights[b] - weights[a]);
         const spaced = new SpacedArray(letters.num_divs_time).arr;
         sorted.forEach((id, rank) => {letters.phases[id] = spaced[rank % letters.num_divs_time];});
         if (prior && scores[sorted[0]] - scores[sorted[1]] > config.max_init_diff) {
@@ -249,7 +256,9 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
             words = createClocks(CLOCK_IDS.undo + (end || commands.length ? 2 : 1), config.period_li[wordRotateIndex ?? rotateIndex], time);
             delay = new UserDelayModel(); scores = alphabet.map(() => 0); ready = true;
         }
-        placeWords(); rephaseLetters();
+        placeWords();
+        // During a repeat, the clocks have been moving since the press.
+        if (!end?.previous) rephaseLetters();
     }
     function responseCompleted(time) {
         // Original LanguageModel uses a shared first-response gate, not a Promise.all.
@@ -277,7 +286,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
         return copy({ready, ...(end && {eow: end.snapshot()}), layout_revision: layoutRevision, typed, typed_versions: history, observations, formatted_observations: formattedObservations(),
             words_by_letter: wordsByLetter, best_words: bestWords, literal_word: literal, top_word: topWord,
             valid_word_indices: valid, undo_hint: undoHint, letters: describe(letters, true), words: describe(words, false),
-            delay_model: delay && {...delay}, cscores: scores, press_seq: pressSeq, phased_seq: phasedSeq,
+            delay_model: delay && {...delay}, cscores: repeatScores() ?? scores, press_seq: pressSeq, phased_seq: phasedSeq,
             transition_matrix: Array.from(matrix, row => row ?? null), word_response_complete: wordComplete, last_selection: lastSelection, rotate_index: rotateIndex});
     }
     function dispatch(event) {
@@ -336,6 +345,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
                     phase * letters.period / letters.num_divs_time + (event.time - letters.latest_time) - letters.period * config.frac_period));
                 if (end) observations = end.append(observations, row);
                 else observations.push(row);
+                if (end?.previous) rephaseLetters();
                 requestWords(); break;
             }
             case 'enter': {
@@ -379,6 +389,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
                 // A legacy speed change still controls only the letter clocks after startup.
                 if (ready) letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
                 if (end?.view === 'menu') spaceActions();
+                else if (end?.previous) rephaseLetters();
                 break;
             case 'word-clock-reflow':
                 if (ready && end) layoutRevision++;

@@ -127,14 +127,14 @@ export class EowClockGrid extends TopClockGrid {
         const size = Math.min(width * .068, height * .12, 36);
         const line = (text, y, colour) => caption(ctx, text, x + width * .08, height * y,
             size, width * .84, colour);
-        const n = state.observations.length, target = state.eow.repeat_length;
+        const n = state.observations.length, previous = state.eow.repeat_length;
         if (state.eow.view === 'menu') {
             line('Undo', .34, theme.text);
             line(state.undo_hint?.text ?? 'Nothing to undo', .64);
-        } else if (target) {
+        } else if (previous) {
             line('Spell again', .34, theme.text);
-            line(n > target ? 'Using new spelling' : n + ' of ' + target + ' letters' +
-                (n === target ? '  ·  Combined' : ''), .64);
+            line(n > previous ? 'Using new spelling only'
+                : n + ' of ' + previous + ' combined', .64);
         } else {
             line(focus ? 'Space selects' : 'Space   ·   Letters', .24, theme.hand.letter);
             line(focus ? 'the orange targets' : 'Enter   ·   Words', .49, theme.hand.word);

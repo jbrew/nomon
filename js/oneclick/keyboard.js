@@ -233,6 +233,10 @@ export class Keyboard{
                 this.settings.show();
             }
             if (event.type === "frame") this.render_clock_hands(event.group);
+            // Spell again can assign the next phases before the server replies.
+            if (event.type === 'space' && snapshot.phased_seq !== previous.phased_seq) {
+                this.render_clock_hands('letters');
+            }
         }
         this.transport(effects, response => this.send_engine_event({...response, time: this.now()}));
         return snapshot;

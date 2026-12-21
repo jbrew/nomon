@@ -39,7 +39,11 @@ Pass `{eow: true}` to enable the fixed three-prediction layout and its built-in 
 
 Each `predict-words` effect carries an `eowRevision`. Include that value on both replies for the same input. Send the usual `prediction-response` for the mixed list. For a nonempty spelling, also request seven complete words with the same observations and `complete_prior: 1`. Dispatch `{type: 'eow-response', eowRevision, time, data: {best}}` when ready or omit `data` on failure. These responses can arrive in either order. No second search is needed at word boundaries.
 
-If the view changes to `waiting` after an Enter, start a two-second timer and dispatch `{type: 'eow-timeout', eowRevision, time}` if the view is still waiting at expiry. The menu opens when the matching result or timeout arrives. Older revisions and late updates are ignored. Spell again combines equal-length passes in the engine, so send the effect's distributions unchanged.
+If the view changes to `waiting` after an Enter, start a two-second timer and dispatch `{type: 'eow-timeout', eowRevision, time}` if the view is still waiting at expiry. The menu opens when the matching result or timeout arrives. Older revisions and late updates are ignored.
+
+**Spell again** saves the current evidence and resets the prefix. Each press adds its log likelihoods to the saved ones at the same position. Both searches receive only the prefix entered on this pass. The first press beyond the previous length discards all saved evidence and restores the raw likelihoods for every position in the current pass. The guide retains the previous length in `snapshot.eow.repeat_length` to indicate when this happens. Send the effect's distributions unchanged. Undo and word selection clear the saved evidence.
+
+For each position being repeated, the engine ranks all 27 letter clocks by the saved log likelihoods at that position and assigns phases with the usual spacing algorithm. These scores are available in `snapshot.cscores`. Phases update immediately on **Spell again** and each repeated press. Prediction replies leave the rotating letter clocks alone. The first position beyond the saved spelling uses the usual character transition model.
 
 ## Events and results
 
