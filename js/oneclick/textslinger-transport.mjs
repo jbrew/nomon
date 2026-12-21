@@ -38,6 +38,8 @@ export function wordRequest(effect, completeOnly = false) {
     return {
         operation: 'words', lane: completeOnly ? 'eow-complete' : 'noisy-current', left_context: effect.left,
         nbest: completeOnly ? 7 : 200, word_spelling_characters: alphabet, word_ending_characters: [' '],
+        // Widen only the background search for the End of word menu.
+        ...(completeOnly ? {word_config: {beam_best: 8, max_active_hypotheses: 320}} : {}),
         input_channel: {complete_prior: completeOnly ? 1 : 0.5, channel_insertion_probability: 0,
             channel_deletion_probability: 0, uniform_mixture_probability: 0},
         input_events: effect.distribs.map(({distrib}) => ({
@@ -81,6 +83,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         if (isWordRequest && lane !== 'completion') console.log(label, 'left context', JSON.stringify(job.payload.left_context));
         const done = trial?.request({request_id: requestId, revision: job.payload.revision, lane, attempt: ++job.attempt,
             action: job.action, operation: job.payload.operation, left_context: job.payload.left_context ?? null,
+            ...(job.payload.word_config ? {word_config: job.payload.word_config} : {}),
             clicks: job.payload.input_events?.length ?? null});
         const started = performance.now();
         let response;

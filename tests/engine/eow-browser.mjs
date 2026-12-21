@@ -124,7 +124,9 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.notEqual(mixed.request_id, complete.request_id);
     assert.deepEqual(mixed.input_events, complete.input_events);
     assert.equal(complete.lane, 'eow-complete');
-    assert.ok(!('word_search' in complete));
+    const logged = await page.evaluate(() => quickClickExperiment.report().requests.slice(-2));
+    assert.equal(logged[0].word_config, undefined);
+    assert.deepEqual(logged[1].word_config, complete.word_config);
     await word(86);
     assert.equal((await state()).eow.view, 'waiting');
     await page.keyboard.press('Space');

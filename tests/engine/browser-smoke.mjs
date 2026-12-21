@@ -67,6 +67,7 @@ async function mockTextSlinger(page, model, requests, wordList) {
    assert.equal(request.operation, 'words');
    const complete = request.lane === 'eow-complete';
    assert.equal(request.nbest, complete ? 7 : 200);
+   assert.deepEqual(request.word_config, complete ? {beam_best: 8, max_active_hypotheses: 320} : undefined);
    assert.deepEqual(request.input_channel, {complete_prior: complete ? 1 : 0.5, channel_insertion_probability: 0,
     channel_deletion_probability: 0, uniform_mixture_probability: 0});
    assert.deepEqual(request.word_spelling_characters, alphabet);

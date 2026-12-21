@@ -39,7 +39,7 @@ Pass `{eow: true}` to enable the fixed three-prediction layout and its built-in 
 
 At word boundaries, `snapshot.eow.more_preview` lists the words available through More in menu order. The preview adds no clocks. It is empty while spelling, loading predictions or displaying the menu. The Undo action keeps its command ID when the clock label changes between **Clear spelling** and **Undo “word”**.
 
-Each `predict-words` effect carries an `eowRevision`. Include that value on both replies for the same input. Send the usual `prediction-response` for the mixed list. For a nonempty spelling, also request seven complete words with the same observations and `complete_prior: 1`. Dispatch `{type: 'eow-response', eowRevision, time, data: {best}}` when ready or omit `data` on failure. These responses can arrive in either order. No second search is needed at word boundaries.
+Each `predict-words` effect carries an `eowRevision`. Include that value on both replies for the same input. Send the usual `prediction-response` for the mixed list using the server defaults. For a nonempty spelling, also request seven complete words with the same observations, `complete_prior: 1` and `word_config: {beam_best: 8, max_active_hypotheses: 320}`. Dispatch `{type: 'eow-response', eowRevision, time, data: {best}}` when ready or omit `data` on failure. These responses can arrive in either order. No second search is needed at word boundaries.
 
 If the view changes to `waiting` after an Enter, start a two-second timer and dispatch `{type: 'eow-timeout', eowRevision, time}` if the view is still waiting at expiry. The menu opens when the matching result or timeout arrives. Older revisions and late updates are ignored.
 

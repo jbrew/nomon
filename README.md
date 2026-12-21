@@ -55,9 +55,9 @@ After each press, QuickClick adds the letter log likelihoods from the two passes
 
 If you type more letters than on the previous pass, the two spellings may be out of alignment. On the first extra press, QuickClick discards the entire previous pass and uses only the new spelling for predictions and the quoted literal. If you know you skipped or inserted a letter, use **Undo** to start fresh.
 
-Each letter starts a second TextSlinger search for seven complete words in parallel with the main request. Both use server-default search effort. The menu excludes the three main predictions and any duplicate of the literal, then fills spare slots with exact-length words from the main response. After selecting End of word, the keyboard waits up to two seconds for any outstanding complete search. On failure or timeout it uses the available mixed results. The legacy API uses only its existing exact-length list. A late reply cannot move an open menu's clocks.
+Each letter starts two TextSlinger searches in parallel. The main predictions use the server defaults. The End of word menu requests seven complete words with a beam of 8 and a limit of 320 active hypotheses. The menu excludes the three main predictions and any duplicate of the literal, then fills spare slots with exact-length words from the main response. After selecting End of word, the keyboard waits up to two seconds for any outstanding complete search. On failure or timeout it uses the available mixed results. The legacy API uses only its existing exact-length list. A late reply cannot move an open menu's clocks.
 
-With `switches=1`, Space alternates between the two groups. Word choices have focus first inside the menu when available. Menu actions use letter speed. In human experiment reports, menu openings record `menu_wait_ms` and `menu_source`. Space actions record `space_clocks` and the selected action. Word requests identify their `lane`.
+With `switches=1`, Space alternates between the two groups. Word choices have focus first inside the menu when available. Menu actions use letter speed. In human experiment reports, menu openings record `menu_wait_ms` and `menu_source`. Space actions record `space_clocks` and the selected action. Word requests identify their `lane` and any search overrides in `word_config`.
 
 ### Setting letter and word clock speeds
 

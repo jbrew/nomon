@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CLOCK_IDS, createOneClickEngine} from '../../js/oneclick/engine/index.mjs';
 import {SpacedArray, UserDelayModel} from '../../js/oneclick/engine/math.mjs';
+import {wordRequest} from '../../js/oneclick/textslinger-transport.mjs';
 
 const next = ['i','the','a','and','it','to','you','of'];
 const options = words => words.map((text, rank) => ({text, rank, logprob: -rank}));
@@ -35,6 +36,20 @@ function session() {
     predict(next);
     return {state,send,predict,complete,labels,enter,space,open};
 }
+
+test('EOW widens only the complete-word search and still requests seven results', () => {
+    const {space} = session();
+    const effect = space(19).effects.find(e => e.type === 'predict-words');
+    const complete = wordRequest(effect, true);
+    assert.deepEqual(complete.word_config, {beam_best: 8, max_active_hypotheses: 320});
+    assert.equal(complete.nbest, 7);
+    assert.equal(complete.input_channel.complete_prior, 1);
+    const mixed = wordRequest(effect);
+    assert.ok(!('word_config' in mixed));
+    assert.equal(mixed.nbest, 200);
+    assert.equal(mixed.input_channel.complete_prior, 0.5);
+    assert.deepEqual(mixed.input_events, complete.input_events);
+});
 
 test('EOW offers three words plus More, with no idle settings or empty Undo', () => {
     const {state,send,predict,labels,enter,space,open} = session();
