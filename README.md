@@ -38,14 +38,16 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 Open [EOW at letter speed 2 and word speed 5](https://quickclick.imagineville.org/?layout=eow&letterSpeed=2&wordSpeed=5) after deployment. Use Space for letters and Enter for the three most likely words. The fourth Enter clock opens a menu. This layout ignores `words`.
 
-In two-switch mode, the **Enter** and **Space** labels appear above their respective clock groups on both the keyboard and the menu. The **Letters** heading shows progress during respelling. When Undo is available, the **Actions** heading shows what it will remove.
+In two-switch mode, the **Enter** and **Space** labels appear above their respective clock groups on both the keyboard and the menu. By default, Space clocks are blue and Enter clocks are green. A thin outline separates the moving dot from the orange target at noon. The **Letters** heading shows progress during respelling.
+
+At a word boundary, the list beside **More** previews up to four additional predictions in menu order. Select **More** to choose one of them.
 
 | Menu | Enter selects | Space selects |
 | --- | --- | --- |
 | **More** before typing | Next-word predictions ranked 4–7 | Undo if available, Go back, Settings |
 | **End of word** after typing | Up to three additional complete words and the quoted literal in the fourth slot | Undo, Go back, Settings, Spell again |
 
-**Go back** and **Settings** preserve the spelling. Settings is always in the menu and never appears on idle. **Undo** clears the current spelling and any saved pass, or removes the last word at a word boundary.
+**Go back** and **Settings** preserve the spelling. Settings is always in the menu and never appears on idle. The Undo clock reads **Clear spelling** to discard the current spelling and any saved pass. At a word boundary it names the word it will remove, for example **Undo “on”**.
 
 Choose **Spell again** if you pressed once for each intended letter and want to give QuickClick more timing information. Start again with the first letter. Before each repeated press, QuickClick uses your timing at that position on the previous pass to spread the most likely letter clocks apart. The letters stay in place and keep their usual speed. Word predictions can update without interrupting the rotation.
 

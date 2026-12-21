@@ -131,7 +131,8 @@ export class Experiment {
             action.choice = before.words.clocks[action.clock_id]?.label;
         } else if (before.eow?.view === 'menu') {
             action.clock_id = after.last_selection.id;
-            action.choice = before.letters.clocks[action.clock_id].label;
+            // Keep Undo counts stable while space_clocks records its contextual label.
+            action.choice = after.last_selection.command === 'undo' ? 'Undo' : before.letters.clocks[action.clock_id].label;
         } else {
             action.letter_log_likelihoods = after.observations.at(-1);
         }

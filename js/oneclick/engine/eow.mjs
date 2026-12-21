@@ -60,9 +60,11 @@ export class EndOfWord {
         return result;
     }
 
-    actions(length, history) {
+    actions(length, undoHint) {
+        const undoLabel = length || this.previous ? 'Clear spelling'
+            : undoHint ? 'Undo “' + undoHint.text + '”' : 'Undo';
         return [
-            {command: 'undo', label: 'Undo', active: !!(length || history || this.previous)},
+            {command: 'undo', label: undoLabel, active: !!undoHint},
             {command: 'back', label: 'Go back', active: true},
             {command: 'settings', label: 'Settings', active: true},
             {command: 'spell-again', label: 'Spell again', active: length > 0}
@@ -70,7 +72,9 @@ export class EndOfWord {
     }
 
     snapshot() {
+        const preview = this.view === 'typing' && this.source === 'next-words'
+            ? this.alternatives(null).map(word => word.text) : [];
         return {view: this.view, revision: this.revision, complete_ready: this.complete !== null, source: this.source,
-            repeat_length: this.repeatLength};
+            repeat_length: this.repeatLength, more_preview: preview};
     }
 }

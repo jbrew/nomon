@@ -179,7 +179,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
         const n = words.num_divs_time;
         valid.forEach((id, i) => {words.phases[id] = (start + Math.floor(i * n / valid.length)) % n;});
     }
-    const actions = () => end.actions(observations.length, history.length);
+    const actions = () => end.actions(observations.length, undoHint);
     function spaceActions() {
         const active = actions().flatMap((action, i) => action.active ? [i] : []);
         active.forEach((id, i) => {letters.phases[id] = Math.floor(i * letters.num_divs_time / active.length);});

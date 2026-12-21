@@ -38,6 +38,20 @@ function switchHeading(ctx, key, title, colour, x, y, width, height) {
     caption(ctx, title, x + inset, y, size * .82, width - inset, theme.text);
 }
 
+// These words share the More card. Only its clock is selectable.
+function morePreview(ctx, words, x, y, w, h, colour) {
+    const line = Math.min(h * .215, w * .14);
+    const middle = y + h / 2;
+    ctx.save();
+    ctx.fillStyle = theme.plot_axis;
+    ctx.fillRect(x + w * .48, y + h * .12, 2, h * .76);
+    ctx.restore();
+    words.forEach((word, i) => {
+        const center = middle + (i - (words.length - 1) / 2) * line;
+        caption(ctx, word, x + w * .54, center, line * .82, w * .42, colour);
+    });
+}
+
 // The fourth column stays in place even when the model returns a short list.
 // Menu actions use the letter speed, keyboard colour and Space switch.
 export class EowClockGrid extends TopClockGrid {
@@ -82,10 +96,7 @@ export class EowClockGrid extends TopClockGrid {
             switchHeading(ctx, 'Space', letters, theme.hand.letter, 2 * gap, secondY, pitch * 2.8, header);
         }
         const previous = state.eow.repeat_length;
-        if (menu && state.undo_hint) {
-            const hint = midWord || previous ? 'Undo clears spelling' : 'Undo “' + state.undo_hint.text + '”';
-            caption(ctx, hint, width - 2 * gap, secondY, labelSize, width * .45, theme.text_secondary, 'right');
-        } else if (!menu && previous) {
+        if (!menu && previous) {
             const n = state.observations.length;
             const hint = n > previous ? 'Using new spelling only' : 'Spell again  ·  ' + n + ' of ' + previous + ' combined';
             caption(ctx, hint, width - 2 * gap, secondY, labelSize, width * .45, theme.text_secondary, 'right');
@@ -112,12 +123,14 @@ export class EowClockGrid extends TopClockGrid {
                 draw_card(ctx, x, y, w, h);
                 const radius = Math.min(h * .24, w * .18);
                 const label = !row && id === CLOCK_IDS.literal ? '“' + item.label + '”' : item.label;
-                const clock = new Clock(face, hand, x + w / 2, y + h / 2 - radius * .47, radius, label, !row);
+                const preview = id === CLOCK_IDS.command && state.eow.more_preview.length > 0;
+                const clock = new Clock(face, hand, x + w * (preview ? .24 : .5), y + h / 2 - radius * .47, radius, label, !row);
                 clock.card_label = true;
                 clock.label_pos = 'below';
                 clock.text_scale = menu ? .77 : .94;
-                clock.text_max_width = w * .91;
+                clock.text_max_width = w * (preview ? .42 : .91);
                 clock.stale = !row && this.stale;
+                if (preview) morePreview(ctx, state.eow.more_preview, x, y, w, h, clock.label_colour);
                 if (row) {
                     this.clocks[col] = clock;
                     clock.angle = item.angle;

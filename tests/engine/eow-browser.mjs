@@ -13,8 +13,8 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
         if (request.lane === 'eow-complete') return n === 1 ? ['a','b','c','d','e'] : ['we','be','my','he'];
         return n === 1 ? ['and','a','at','apple','x','y','z'] : ['there','this','than','as','in','of'];
     });
-    const open = async switches => {
-        await page.goto(origin + '/html/oneclick.html?layout=eow&letterSpeed=2&wordSpeed=5&experiment=1&reference=the&switches='+switches);
+    const open = async (switches, theme = 'bloom') => {
+        await page.goto(origin + '/html/oneclick.html?layout=eow&letterSpeed=2&wordSpeed=5&experiment=1&reference=the&switches='+switches+'&theme='+theme);
         await page.evaluate(async () => {
             const mod = await import(document.getElementById('quickclick-module').src);
             clearInterval(mod.animationTimer);
@@ -27,21 +27,35 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     const ready = () => page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
     const state = () => page.evaluate(() => testKeyboard.engine_snapshot);
     const active = () => page.evaluate(() => [...testKeyboard.clockgrid.wordClocks.values()].map(c => c.text));
-    const checkHeadings = async menu => {
-        const {keys, gap, messageWidth, viewport, firstLetter, predictions} = await page.evaluate(() => {
+    const dotColours = () => page.evaluate(() => {
+        const {clockgrid} = testKeyboard;
+        const sample = ({x_pos,y_pos,radius,angle,hand_canvas}) => {
+            const pixel = hand_canvas.ctx.getImageData(x_pos+radius*Math.cos(angle),y_pos+radius*Math.sin(angle),1,1);
+            return [...pixel.data.slice(0,3)];
+        };
+        return [sample(clockgrid.clocks.find(Boolean)),sample(clockgrid.wordClocks.values().next().value)];
+    });
+    const blue = [0,86,255], green = [36,138,61], grey = [133,133,140];
+    const checkHeadings = async (menu, expectedPreview = []) => {
+        const {keys, gap, messageWidth, viewport, firstLetter, predictions, preview} = await page.evaluate(() => {
             const {clockface_canvas:{ctx}, keygrid, output_canvas:out, gaussian_plot:plot} = testKeyboard;
-            const keys = {};
+            const keys = {}, preview = [];
+            const more = testKeyboard.clockgrid.wordClocks.get(86);
             const fill = ctx.fillText;
             ctx.fillText = function(text, x, y, ...args) {
                 if (text === 'ENTER' || text === 'SPACE') keys[text] = {font:this.font, y};
+                if (more && x > more.x_pos + more.radius && y > keygrid.groupHeaderHeight && y < keygrid.predictionHeight) {
+                    preview.push({text,y});
+                }
                 fill.call(this, text, x, y, ...args);
             };
             try { testKeyboard.render_word_clocks(); } finally { ctx.fillText = fill; }
             const message = document.getElementById('output_textbox').getBoundingClientRect();
             const plotLeft = plot.box_x_offset * out.canvas.getBoundingClientRect().width / out.screen_width;
-            return {keys, gap:plotLeft - message.right, messageWidth:message.width, viewport:innerWidth,
+            return {keys, preview, gap:plotLeft - message.right, messageWidth:message.width, viewport:innerWidth,
                 firstLetter:keygrid.y_positions[0][0], predictions:keygrid.predictionHeight};
         });
+        assert.deepEqual(preview.sort((a,b)=>a.y-b.y).map(p=>p.text),expectedPreview);
         assert.ok(messageWidth > viewport * .7 && gap > 0 && gap < 15);
         assert.equal(keys.ENTER.font, keys.SPACE.font);
         assert.ok(keys.ENTER.y < keys.SPACE.y);
@@ -78,11 +92,22 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     };
     await open(2);
     assert.deepEqual(await active(), ['the','a','i','More']);
-    const mainFont = await checkHeadings(false);
+    const mainFont = await checkHeadings(false, ['is','you','that','to']);
+    assert.deepEqual(await dotColours(), [blue,green]);
     await image('start');
+    if (process.env.QC_EOW_SCREENSHOT) {
+        const cdp = await page.context().newCDPSession(page);
+        for (const type of ['protanopia','deuteranopia','tritanopia','achromatopsia']) {
+            await cdp.send('Emulation.setEmulatedVisionDeficiency',{type});
+            await image(type);
+        }
+        await cdp.send('Emulation.setEmulatedVisionDeficiency',{type:'none'});
+        await cdp.detach();
+    }
     await word(86);
     assert.deepEqual(await active(), ['is','you','that','to']);
     assert.equal(await checkHeadings(true), mainFont);
+    assert.deepEqual(await dotColours(), [blue,green]);
     assert.deepEqual((await state()).letters.clocks.filter(c => c.active).map(c => c.label), ['Go back','Settings']);
     await image('boundary');
     await space(1);
@@ -119,6 +144,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     mock.releaseComplete();
     await page.waitForFunction(() => testKeyboard.engine_snapshot.eow.view === 'menu');
     assert.deepEqual(await active(), ['we','be','my','“th”']);
+    assert.equal(await page.evaluate(() => testKeyboard.clockgrid.clocks[0].text), 'Clear spelling');
     await image('menu');
     await page.setViewportSize({width:820, height:740});
     await page.waitForFunction(() => testKeyboard.keygrid_canvas.window_width === 820);
@@ -180,7 +206,9 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await word(84);
     await ready();
     assert.equal((await state()).typed, 'tha ');
+    await checkHeadings(false, ['is','you','that','to']);
     await word(86);
+    assert.equal(await page.evaluate(() => testKeyboard.clockgrid.clocks[0].text), 'Undo “tha”');
     await space(0);
     await ready();
     assert.equal((await state()).typed, '');
@@ -194,6 +222,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(menus[2].menu_source, 'complete');
     assert.ok(menus.some(a => a.menu_source === 'mixed-fallback'));
     assert.equal(report.actions.at(-1).choice, 'Undo');
+    assert.equal(report.actions.at(-1).space_clocks[0].label, 'Undo “tha”');
     assert.equal(report.actions.at(-1).letter_log_likelihoods, undefined);
     assert.equal(mock.connections, 1);
 
@@ -243,6 +272,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await ready();
     assert.equal((await message()).committed, 'a the');
     await word(86);
+    await image('undo-word');
     await space(0);
     await ready();
     assert.equal((await state()).typed, 'a ');
@@ -250,6 +280,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await active())[0], 'the');
 
     await open(1);
+    assert.deepEqual(await dotColours(), [blue,grey]);
     await image('single-typing');
     await page.evaluate(() => {
         const {letters} = testKeyboard.engine_snapshot;
@@ -258,10 +289,14 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await word(86, 'Space');
     assert.equal((await state()).eow.view, 'menu');
     assert.equal(await page.evaluate(() => testKeyboard.focus.group), 'words');
+    assert.deepEqual(await dotColours(), [grey,green]);
     await image('single-menu');
     await word(0, 'Space');
     await ready();
     assert.equal((await state()).typed, 'is ');
+    await open(2,'bloom-dark');
+    assert.deepEqual(await dotColours(), [[64,156,255],[48,209,88]]);
+    await image('dark');
     assert.deepEqual(errors, []);
     await page.close();
     console.log('EOW menus, timeout, separate searches, second pass, Settings, Undo and single switch passed');

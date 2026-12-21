@@ -949,8 +949,9 @@ export class Clock{
         var u = this.radius / 42, w = this.is_word_clock, thick = w && !theme.one_word;
         ctx.beginPath();
         ctx.arc(this.x_pos, this.y_pos, this.radius, 0, 2 * Math.PI);
+        // EOW uses the same switch colours for the headings, tracks and moving dots.
         const track = w && this.highlighted && !this.winner && !this.stale && theme.dot_track_word ? theme.dot_track_word
-            : w || this.winner || this.stale ? this.state_colour(theme.ring) : theme.dot_track;
+            : w || layout === 'eow' || this.winner || this.stale ? this.state_colour(theme.ring) : theme.dot_track;
         ctx.strokeStyle = this.focus_colour(track, theme.ring.stale);
         ctx.lineWidth = (thick ? 12 : 7) * u;
         ctx.stroke();
@@ -982,7 +983,7 @@ export class Clock{
             ctx.restore();
         }
         var colour = this.focus_colour(this.winner ? theme.hand.winner : this.stale ? theme.hand.stale
-            : w && !theme.dot_plain ? this.state_colour(theme.hand) : theme.text);
+            : (w || layout === 'eow') && !theme.dot_plain ? this.state_colour(theme.hand) : theme.text);
         ctx.save();
         ctx.beginPath();
         ctx.arc(x, y, R, this.angle - 0.96, this.angle);
@@ -994,6 +995,13 @@ export class Clock{
         ctx.globalAlpha = 1;
         ctx.beginPath();
         ctx.arc(x + Math.cos(this.angle) * R, y + Math.sin(this.angle) * R, dot_r, 0, 2 * Math.PI);
+        // Keep the dot distinct from the noon target even in greyscale.
+        // Stroke first so the full dot radius is preserved.
+        if (layout === 'eow') {
+            ctx.strokeStyle = theme.face;
+            ctx.lineWidth = 3 * u;
+            ctx.stroke();
+        }
         ctx.fillStyle = colour;
         ctx.fill();
         ctx.restore();
