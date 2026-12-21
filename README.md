@@ -44,6 +44,8 @@ In two-switch mode, the **Enter** and **Space** labels appear above their respec
 
 At a word boundary, the list beside **More** previews up to four additional predictions in menu order. Select **More** to choose one of them.
 
+EOW uses the current sentence and your presses so far to spread likely next letters apart in time. For example, after one press, both **the** and **that** contribute to the score for **h**. QuickClick uses all available continuations in the main prediction response, including words outside the visible list. This requires no extra request and leaves the clock speeds unchanged.
+
 | Menu | Enter selects | Space selects |
 | --- | --- | --- |
 | **More** before typing | Next-word predictions ranked 4–7 | Undo if available, Go back, Settings |

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CLOCK_IDS, createOneClickEngine} from '../../js/oneclick/engine/index.mjs';
 import {SpacedArray, UserDelayModel} from '../../js/oneclick/engine/math.mjs';
-import {wordRequest} from '../../js/oneclick/textslinger-transport.mjs';
+import {wordRequest, wordResponse} from '../../js/oneclick/textslinger-transport.mjs';
 
 const next = ['i','the','a','and','it','to','you','of'];
 const options = words => words.map((text, rank) => ({text, rank, logprob: -rank}));
-function session() {
+function session(characterProbability = () => 1/27) {
     const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5});
     const state = engine.getSnapshot;
     let time = 0;
@@ -31,11 +31,81 @@ function session() {
     const {effects} = send('initialize');
     assert.equal(effects.at(-1).eowRevision,1);
     const characters = effects.slice(0,-1);
-    const results = characters.map(({left}) => ({token:left, logProb:Math.log(1/characters.length)}));
+    const results = characters.map(({left}) => ({token:left, logProb:Math.log(characterProbability(left))}));
     for (const {index} of characters) send('character-response',{index, data:{results}});
     predict(next);
     return {state,send,predict,complete,labels,enter,space,open};
 }
+
+function checkPhaseOrder({letters}, leading) {
+    const spaced = new SpacedArray(letters.num_divs_time).arr;
+    const labels = spaced.slice(0, leading.length).map(phase => letters.clocks.find(c => c.phase === phase).label);
+    assert.equal(labels.join(''), leading);
+}
+
+test('EOW uses first letters at each word boundary and clears the prior while loading', () => {
+    const {state,send,enter,space,open,predict} = session();
+    checkPhaseOrder(state(), 'itayo');
+    const {effects} = enter(0);
+    assert.equal(effects.length, 1);
+    assert.equal(effects[0].left, 'i ');
+    assert.equal(new Set(state().cscores).size, 1);
+    predict(['want','am','will']);
+    checkPhaseOrder(state(), 'wa');
+    const {cscores} = state();
+    assert.ok(Math.abs(Math.exp(cscores[1]) - 0.1/27) < 1e-12);
+    send('speed-change', {group:'letters',index:5});
+    checkPhaseOrder(state(), 'wa');
+    open();
+    space(1);
+    assert.deepEqual(state().cscores, cscores);
+    open();
+    space(0);
+    predict([]);
+    checkPhaseOrder(state(), 'abc');
+    assert.equal(new Set(state().cscores).size, 1);
+});
+
+const favorX = letter => letter === 'x' ? 0.48 : 0.02;
+test('EOW sums all continuing word mass by next letter and mixes in normalized bigrams', () => {
+    const {state,send,labels,space,open,complete} = session(favorX);
+    const {effects} = space(19);
+    assert.deepEqual(effects.map(e => e.type), ['predict-words']);
+    const {eowRevision} = effects[0];
+    // An exact word dominates. Only the hidden tail of the list supports E.
+    const entries = [['t',1],['the',0.20],['too',0.18],["t's",0.09]];
+    for (let i = 0; i < 196; i++) {
+        entries.push(['wE' + String.fromCharCode(97 + Math.floor(i/14), 97 + i%14), 0.003]);
+    }
+    const predictions = entries.map(([word, weight], i) => ({word, probability:{
+        log_retained_joint_mass: i === 0 ? -1 : -12000 + Math.log(weight)}}));
+    const [{data}] = wordResponse({words:{predictions}}, 1);
+    assert.deepEqual(send('prediction-response', {eowRevision, data}).effects, []);
+    assert.deepEqual(labels(), ['t','the','too','End of word']);
+    checkPhaseOrder(state(), "eho'x");
+    const {cscores,letters,observations} = state();
+    const total = 0.20 + 0.18 + 0.09 + 196 * 0.003;
+    assert.ok(Math.abs(Math.exp(cscores[4]) - (0.9 * 196 * 0.003/total + 0.1 * 0.02)) < 1e-12);
+    assert.ok(Math.abs(Math.exp(cscores[23]) - 0.1 * 0.48) < 1e-12);
+    assert.ok(Math.abs(cscores.reduce((sum, v) => sum + Math.exp(v), 0) - 1) < 1e-12);
+    complete(['a','i']);
+    assert.deepEqual(state().letters.phases, letters.phases);
+    open();
+    space(1);
+    assert.deepEqual(state().cscores, cscores);
+    assert.deepEqual(state().observations, observations);
+    checkPhaseOrder(state(), "eho'x");
+});
+
+test('EOW falls back to the transition model with no usable continuation', () => {
+    const {state,space,predict} = session(favorX);
+    space(19);
+    predict(['t-'], ['a','i']);
+    checkPhaseOrder(state(), 'xab');
+    space(7);
+    predict([]);
+    checkPhaseOrder(state(), 'xab');
+});
 
 test('EOW widens only the complete-word search and still requests seven results', () => {
     const {space} = session();
@@ -210,7 +280,6 @@ test('EOW ignores superseded responses, late searches and presses during a bound
 
 test('EOW spaces all letters by the previous likelihoods for the upcoming position before replies arrive', () => {
     const {state,send,predict,complete,space,open} = session();
-    const normal = state().letters.phases;
     for (const id of [19,7]) {
         space(id);
         complete([]);
@@ -245,13 +314,14 @@ test('EOW spaces all letters by the previous likelihoods for the upcoming positi
     checkPosition(1);
     send('speed-change',{group:'letters',index:2});
     space(7);
-    // The uniform transition model gives the ordinary phase order again.
-    assert.deepEqual(state().letters.phases,normal);
+    // No saved row remains. Use the uniform transition model immediately.
+    checkPhaseOrder(state(), 'abc');
     complete([]);
     checkReply(['this']);
     space(4);
     predict(['there']);
-    assert.deepEqual(state().letters.phases,normal);
+    // After going beyond the saved length, use the new mixed list again.
+    checkPhaseOrder(state(), 'rab');
 });
 
 test('EOW Spell again combines each prefix until the first extra press discards all earlier evidence', () => {

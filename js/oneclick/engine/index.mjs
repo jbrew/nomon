@@ -253,12 +253,17 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
             scores = prior;
             phasedSeq = pressSeq;
         }
+        // Blend only from a fresh transition prior or a neutral word start.
+        // Menu returns reuse the ranking and repeat presses use saved timing.
+        if (end && !end.previous && (prior || !last)) {
+            scores = end.nextLetterScores(observations.length, prior);
+        }
         // Sort from natural order on every call; ties do not inherit the previous ranking.
         const weights = saved ?? scores;
         const sorted = alphabet.map((_, i) => i).sort((a,b) => weights[b] - weights[a]);
         const spaced = new SpacedArray(letters.num_divs_time).arr;
         sorted.forEach((id, rank) => {letters.phases[id] = spaced[rank % letters.num_divs_time];});
-        if (prior && scores[sorted[0]] - scores[sorted[1]] > config.max_init_diff) {
+        if (scores === prior && scores[sorted[0]] - scores[sorted[1]] > config.max_init_diff) {
             scores[sorted[0]] = scores[sorted[1]] + config.max_init_diff;
         }
     }
@@ -397,7 +402,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
                 rotateIndex = event.index;
                 if (end?.view === 'menu') break;
                 if (ready) letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
-                if (end?.previous) rephaseLetters();
+                if (ready && end && (end.previous || wordComplete)) rephaseLetters();
                 break;
             case 'word-clock-reflow':
                 if (ready && end) layoutRevision++;

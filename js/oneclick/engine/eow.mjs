@@ -1,3 +1,8 @@
+import {key_chars as alphabet} from './keyboard-config.mjs';
+
+// Keep some weight on letters missing from the finite word list.
+const fallbackWeight = 0.10;
+
 // One spelling revision owns both searches. Freeze the menu on entry so a
 // late response can never change a target the user is already aiming for.
 export class EndOfWord {
@@ -19,6 +24,31 @@ export class EndOfWord {
     receive(words, source) {
         this.complete = words;
         this.source = source;
+    }
+
+    // Condition on another letter being needed. The mixed search already
+    // accounts for the committed context and all the noisy presses so far.
+    nextLetterScores(position, bigram) {
+        const fallback = bigram ?? alphabet.map(() => 0);
+        const mass = alphabet.map(() => 0);
+        let maxLog, total = 0;
+        for (const {text, logprob} of this.mixed) {
+            const id = alphabet.indexOf(text.charAt(position).toLowerCase());
+            if (id < 0 || !Number.isFinite(logprob)) continue;
+            // The list is ranked. Scale by the best usable continuation so
+            // even very small joint likelihoods can be summed safely.
+            maxLog ??= logprob;
+            const weight = Math.exp(logprob - maxLog);
+            mass[id] += weight;
+            total += weight;
+        }
+        if (!total) return fallback;
+
+        const maxFallback = Math.max(...fallback);
+        const weights = fallback.map(score => Math.exp(score - maxFallback));
+        const sum = weights.reduce((a, b) => a + b, 0);
+        return mass.map((value, i) => Math.log(
+            (1 - fallbackWeight) * value / total + fallbackWeight * weights[i] / sum));
     }
 
     // Align by position provisionally. An extra press makes every earlier

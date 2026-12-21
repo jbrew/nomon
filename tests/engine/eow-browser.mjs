@@ -99,6 +99,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual(await page.locator('.theme-speed > span:first-child').allTextContents(),
         ['Letter speed','Word & menu speed']);
     assert.deepEqual(await active(), ['the','a','i','More']);
+    assert.equal((await state()).letters.clocks.find(c => c.phase === 0).label, 't');
     const mainFont = await checkHeadings(false, ['is','you','that','to']);
     assert.deepEqual(await dotColours(), [blue,green]);
     await image('start');
@@ -125,6 +126,9 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await space(19);
     await ready();
     assert.deepEqual(await active(), ['and','a','at','End of word']);
+    // The strongest continuation is "and" even though the press targeted T.
+    assert.equal((await state()).letters.clocks.find(c => c.phase === 0).label, 'n');
+    assert.equal(mock.matrixRequests, 1);
     await image('typing');
     assert.equal(requests.length, 3);
     const [mixed, complete] = requests.slice(1);
