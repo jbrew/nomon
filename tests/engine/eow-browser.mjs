@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+
+export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
+    const page = await browser.newPage({viewport:{width:1280, height:820}});
+    page.setDefaultTimeout(10000);
+    const errors = [], requests = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('https://**/*', r => r.abort());
+    const mock = await mockTextSlinger(page, 'subword', requests, request => {
+        const n = request.input_events.length;
+        if (!n) return ['the','a','i','is','you','that','to','which'];
+        if (request.lane === 'eow-complete') return n === 1 ? ['a','b','c','d','e'] : ['we','be','my','he'];
+        return n === 1 ? ['and','a','at','apple','x','y','z'] : ['there','this','than','as','in','of'];
+    });
+    const open = async switches => {
+        await page.goto(origin + '/html/oneclick.html?layout=eow&letterSpeed=2&wordSpeed=5&experiment=1&reference=the&switches='+switches);
+        await page.evaluate(async () => {
+            const mod = await import(document.getElementById('quickclick-module').src);
+            clearInterval(mod.animationTimer);
+            window.testKeyboard = mod.keyboard;
+            testKeyboard.audio_checkbox.checked = false;
+        });
+        await page.waitForFunction(() => testKeyboard.full_init);
+        await page.keyboard.press('Space');
+    };
+    const ready = () => page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
+    const state = () => page.evaluate(() => testKeyboard.engine_snapshot);
+    const active = () => page.evaluate(() => [...testKeyboard.clockgrid.wordClocks.values()].map(c => c.text));
+    const image = async name => {
+        if (!process.env.QC_EOW_SCREENSHOT) return;
+        await page.evaluate(() => document.getAnimations().forEach(a => a.finish()));
+        await page.screenshot({path:process.env.QC_EOW_SCREENSHOT + '-' + name + '.png'});
+    };
+    const word = async (id, key = 'Enter') => {
+        await aimAt(page, id);
+        await page.keyboard.press(key);
+    };
+    const space = async id => {
+        await page.evaluate(id => {
+            const {letters:g} = testKeyboard.engine_snapshot;
+            if (!g.clocks[id]?.active) throw new Error('Inactive selection ' + id);
+            const ticks = (Math.floor(g.num_divs_time/2) - g.phases[id] + g.num_divs_time) % g.num_divs_time;
+            let time = testKeyboard.now();
+            testKeyboard.now = () => time;
+            for (let i=0; i<ticks; i++) {
+                time += 0.04;
+                testKeyboard.animate();
+            }
+            const current = testKeyboard.engine_snapshot.letters;
+            time = current.latest_time + current.period/2 - current.phases[id]*current.period/current.num_divs_time;
+        }, id);
+        await page.keyboard.press('Space');
+    };
+    await open(2);
+    assert.deepEqual(await active(), ['the','a','i','More']);
+    await image('start');
+    await word(86);
+    assert.deepEqual(await active(), ['is','you','that','to']);
+    assert.deepEqual((await state()).letters.clocks.filter(c => c.active).map(c => c.label), ['Go back','Settings']);
+    await image('boundary');
+    await space(1);
+    assert.equal(requests.length, 1);
+    mock.holdComplete = true;
+    await space(19);
+    await ready();
+    assert.deepEqual(await active(), ['and','a','at','End of word']);
+    await image('typing');
+    assert.equal(requests.length, 3);
+    const [mixed, complete] = requests.slice(1);
+    assert.equal(mixed.revision, complete.revision);
+    assert.equal(mixed.session_id, complete.session_id);
+    assert.notEqual(mixed.request_id, complete.request_id);
+    assert.deepEqual(mixed.input_events, complete.input_events);
+    assert.equal(complete.lane, 'eow-complete');
+    assert.ok(!('word_search' in complete));
+    await word(86);
+    assert.equal((await state()).eow.view, 'waiting');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => testKeyboard.engine_snapshot.eow.view === 'menu');
+    const frozen = await active();
+    assert.deepEqual(frozen, ['x','y','z','“t”']);
+    mock.releaseComplete();
+    await page.waitForFunction(() => quickClickExperiment.report().requests.at(-1).status === 'accepted');
+    assert.deepEqual(await active(), frozen);
+    assert.equal(requests.length, 3);
+    await space(1);
+    mock.holdComplete = true;
+    await space(7);
+    await ready();
+    await word(86);
+    assert.equal((await state()).eow.view, 'waiting');
+    mock.releaseComplete();
+    await page.waitForFunction(() => testKeyboard.engine_snapshot.eow.view === 'menu');
+    assert.deepEqual(await active(), ['we','be','my','“th”']);
+    await image('menu');
+    await page.setViewportSize({width:820, height:740});
+    await page.waitForFunction(() => testKeyboard.keygrid_canvas.window_width === 820);
+    assert.deepEqual(await active(), ['we','be','my','“th”']);
+    await image('narrow');
+    await space(2);
+    assert.ok(await page.locator('.ts-panel').isVisible());
+    await page.keyboard.press('Enter');
+    assert.equal((await state()).observations.length, 2);
+    await word(86);
+    await space(3);
+    await ready();
+    assert.equal((await state()).eow.repeat_length, 2);
+    mock.failComplete = true;
+    await space(19);
+    await ready();
+    await page.waitForFunction(() => testKeyboard.engine_snapshot.eow.complete_ready);
+    await word(86);
+    assert.deepEqual(await active(), frozen);
+    await space(1);
+    await space(7);
+    await ready();
+    await image('repeat');
+    await word(86);
+    await word(84);
+    await ready();
+    assert.equal((await state()).typed, 'th ');
+    await word(86);
+    await space(0);
+    await ready();
+    assert.equal((await state()).typed, '');
+    const report = await page.evaluate(() => quickClickExperiment.report());
+    assert.equal(report.layout, 'eow');
+    const menus = report.actions.filter(a => a.menu_source);
+    assert.equal(menus[0].menu_source, 'next-words');
+    assert.equal(menus[0].menu_wait_ms, 0);
+    assert.equal(menus[1].menu_source, 'timeout');
+    assert.ok(menus[1].menu_wait_ms > 1900);
+    assert.equal(menus[2].menu_source, 'complete');
+    assert.ok(menus.some(a => a.menu_source === 'mixed-fallback'));
+    assert.equal(report.actions.at(-1).choice, 'Undo');
+    assert.equal(report.actions.at(-1).letter_log_likelihoods, undefined);
+    assert.equal(mock.connections, 1);
+
+    await open(1);
+    await page.evaluate(() => {
+        const {letters} = testKeyboard.engine_snapshot;
+        for (let i=0; i<Math.ceil(letters.num_divs_time*1.5); i++) testKeyboard.animate();
+    });
+    await word(86, 'Space');
+    assert.equal((await state()).eow.view, 'menu');
+    assert.equal(await page.evaluate(() => testKeyboard.focus.group), 'words');
+    await word(0, 'Space');
+    await ready();
+    assert.equal((await state()).typed, 'is ');
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log('EOW menus, timeout, separate searches, second pass, Settings, Undo and single switch passed');
+}

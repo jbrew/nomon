@@ -118,9 +118,9 @@ export const hand_sizes = [{name: 'small', scale: 0.8}, {name: 'medium', scale: 
 const themes = {classic, bloom, 'bloom-dark': bloom_dark};
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 const requestedLayout = params.get('layout');
-export const layout = ['top', 'top5', 'top6', 'likely'].includes(requestedLayout) ? requestedLayout : 'inline';
+export const layout = ['top', 'top5', 'top6', 'likely', 'eow'].includes(requestedLayout) ? requestedLayout : 'inline';
 export const topLayout = layout !== 'inline';
-export const rankedLayout = layout === 'top5' || layout === 'top6' || layout === 'likely';
+export const rankedLayout = layout === 'top5' || layout === 'top6' || layout === 'likely' || layout === 'eow';
 const base = themes[params.get('theme')] || bloom;
 const mono = params.get('clocks') === 'mono';
 const roles = mono ? null : bluegreen[base.name];

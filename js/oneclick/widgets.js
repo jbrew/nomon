@@ -1,5 +1,5 @@
 import * as kconfig from './kconfig.js';
-import {theme, rounded_rect, topLayout, likelyCount} from './theme.js';
+import {theme, rounded_rect, topLayout, likelyCount, layout} from './theme.js';
 
 // Global variable to track font setting
 var current_font = 'regular';
@@ -178,6 +178,7 @@ export class KeyGrid {
     generate_layout() {
         const narrow = this.keygrid_canvas.window_width < 1050;
         this.predictionRows = narrow ? 2 : 1;
+        if (layout === 'eow') this.predictionRows = 1;
         if (likelyCount !== null) {
             // Size for the literal too, so entering a letter never moves the letter clocks.
             this.predictionRows = Math.min(3, Math.ceil((likelyCount + 1) / (narrow ? 4 : 7)));
@@ -839,14 +840,14 @@ export class Clock{
             var weight = this.is_word_clock ? theme.word_weight : theme.letter_weight;
             var letter_scale = this.label_pos === 'below' ? 1.1 : this.label_pos === 'inside' ? (this.text === "'" ? 1.2 : 0.84)
                 : theme.beside ? 1.32 : 2.0;
-            var font_height = this.is_word_clock ? this.radius * (this.text_scale || 1.4) : this.radius * letter_scale;
+            var font_height = this.is_word_clock || this.card_label ? this.radius * (this.text_scale || 1.4) : this.radius * letter_scale;
             ctx.font = weight + font_height.toString().concat("px " + getFontFamily());
 
-            var rendered_text = this.text.replace(/ /g, "_");
+            var rendered_text = this.card_label ? this.text : this.text.replace(/ /g, "_");
             // If a word-clock text would overflow its cell, shrink the font to fit
             // (with a 0.5x floor so it stays readable for very long words).
             var hint = this.hint;
-            if (this.is_word_clock && rendered_text && this.text_max_width) {
+            if ((this.is_word_clock || this.card_label) && rendered_text && this.text_max_width) {
                 var text_width = ctx.measureText(rendered_text).width;
                 // A note after the word ("as typed") shrinks with it, and is left off when the word needs the room.
                 if (hint) {
@@ -895,7 +896,7 @@ export class Clock{
                 ctx.save();
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                const belowGap = topLayout && this.is_word_clock ? 1.58 : 1.26;
+                const belowGap = topLayout && (this.is_word_clock || this.card_label) ? 1.58 : 1.26;
                 ctx.fillText(rendered_text, this.x_pos, this.label_pos === 'below'
                     ? this.y_pos + this.radius * belowGap + font_height * 0.36 : this.y_pos + this.radius * 0.03);
                 ctx.restore();

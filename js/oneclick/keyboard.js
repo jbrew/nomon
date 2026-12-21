@@ -5,6 +5,7 @@ import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
 import {theme, wordsPerLetter, layout, topLayout, rankedLayout, likelyCount} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
+import {EowClockGrid} from './eow-clock-grid.js';
 import {Settings} from './settings.js';
 import {SwitchFocus, switchTiming} from './single-switch.mjs';
 import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
@@ -18,6 +19,7 @@ import {makeCorsRequest} from "../cors_request.js";
  * @type {number}
  */
 const words_loading_delay = 300;
+const eow_wait_ms = 2000;
 
 /**
  * In two-switch mode, seconds of rest before Settings joins the Enter clocks.
@@ -81,8 +83,11 @@ export class Keyboard{
            if (trial && (e.key === "Tab" || e.target.id === "trial-finish")) return;
            e.preventDefault();
            if (this.focus && (e.key !== " " || e.repeat)) return;
+           if (layout === 'eow' && (e.repeat || this.engine_snapshot.eow.view === 'waiting')) return;
            if (this.focus?.loadingWords) return;
            const words = this.focus ? !this.settings?.open && this.focus.group === 'words' : e.key === "Enter";
+           if (layout === 'eow' && words && !this.settings?.open &&
+               (!this.engine_snapshot.word_response_complete || !this.valid_word_indices.length)) return;
            if (this.press_sign && (e.key === " " || e.key === "Enter")) this.press_sign.show(words);
            // While Settings is open, it takes the switch presses.
            if (this.settings && this.settings.open) {
@@ -141,7 +146,8 @@ export class Keyboard{
         const hasSettings = topLayout || theme.finish_card;
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            commands: hasSettings ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
+            eow: layout === 'eow',
+            commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;
         this.engine_snapshot = this.engine.getSnapshot();
@@ -181,33 +187,48 @@ export class Keyboard{
         this.top_word = snapshot.top_word;
         if (snapshot.ready) {
             if (!previous.ready) this.render_focus(true);
-            if (event.type === 'enter') {
-                // Prediction and literal commits append a word. Undo and
-                // Settings return to letters, even with a partial word.
-                this.note_press(snapshot.typed.length > previous.typed.length ? 'words' : 'letters');
+            const openingMenu = snapshot.eow?.view === 'menu' && previous.eow.view !== 'menu';
+            if (event.type === 'enter' || openingMenu) {
+                // A fresh menu with word choices gets a full word window.
+                const words = snapshot.typed.length > previous.typed.length ||
+                    (openingMenu && snapshot.valid_word_indices.length);
+                this.note_press(words ? 'words' : 'letters');
             } else if (this.focus?.loadingWords && snapshot.word_response_complete) {
                 this.reset_focus('words');
+            }
+            if (snapshot.eow && snapshot.eow.view !== previous.eow.view) {
+                clearTimeout(this.eow_timer);
+                if (snapshot.eow.view === 'waiting') {
+                    this.eow_timer = setTimeout(() => this.send_engine_event({
+                        type: 'eow-timeout', eowRevision: snapshot.eow.revision, time: this.now()
+                    }), eow_wait_ms);
+                }
             }
             if (snapshot.layout_revision !== previous.layout_revision) {
                 this.show_words_loading(!snapshot.word_response_complete);
                 this.render_word_clocks();
                 if (event.type !== "word-clock-reflow") {
-                    if (snapshot.word_response_complete) this.textbox.draw_text(snapshot.typed, snapshot.top_word, snapshot.observations.length);
-                    for (const item of snapshot.letters.clocks) {
-                        const clock = this.clockgrid.clocks[this.clockgrid.get_letter_clock_index(item.id)];
-                        clock.highlighted = true;
-                        clock.draw_face();
+                    if (snapshot.word_response_complete || snapshot.eow) {
+                        this.textbox.draw_text(snapshot.typed, snapshot.top_word, snapshot.observations.length);
+                    }
+                    if (!snapshot.eow) {
+                        for (const item of snapshot.letters.clocks) {
+                            const clock = this.clockgrid.clocks[this.clockgrid.get_letter_clock_index(item.id)];
+                            clock.highlighted = true;
+                            clock.draw_face();
+                        }
                     }
                 }
             } else if (previous.word_response_complete && !snapshot.word_response_complete) {
                 this.show_words_loading(true);
             }
-            if (event.type === "enter" && (snapshot.typed !== previous.typed)) {
+            const action = event.type === 'enter' || (event.type === 'space' && previous.eow?.view === 'menu');
+            if (action && (snapshot.typed !== previous.typed)) {
                 this.textbox.draw_text(snapshot.typed);
                 this.refresh_gaussian_plot();
             }
             const selection = snapshot.last_selection;
-            if (event.type === "enter" && selection?.command === "settings" && this.settings) {
+            if (action && selection?.command === "settings" && this.settings) {
                 if (!topLayout && !this.focus) this.textbox.draw_text(snapshot.typed);
                 this.settings.show();
             }
@@ -245,19 +266,25 @@ export class Keyboard{
         if (!this.focus || !this.full_init) return;
         const {group, fade, loadingWords} = this.focus;
         const words = group === 'words';
-        const changed = this.focus_label.dataset.group !== group || this.focus_loading !== loadingWords;
+        const view = this.engine_snapshot.eow?.view;
+        const changed = this.focus_label.dataset.group !== group || this.focus_loading !== loadingWords || this.focus_view !== view;
         if (!changed && this.focus_fade === fade) return;
         this.focus_fade = fade;
         if (changed) {
             this.focus_loading = loadingWords;
+            this.focus_view = view;
             this.focus_label.dataset.group = group;
-            this.focus_label.textContent = loadingWords ? 'Waiting for predictions' : !words ? 'Space selects letters'
+            const menu = view === 'menu';
+            this.focus_label.textContent = loadingWords || view === 'waiting' ? 'Waiting for predictions'
+                : layout === 'eow' ? 'Space selects ' + (words ? (menu ? 'words' : 'words and menu') : menu ? 'actions' : 'letters')
+                : !words ? 'Space selects letters'
                 : this.idle_offered ? 'Space selects words, Undo and Settings' : 'Space selects words and Undo';
         }
         if (initial) return; // The first prediction response draws the keyboard below.
         // Repaint both groups together without changing their clock phases.
         this.clockface_canvas.clear();
         this.render_word_clocks();
+        if (layout === 'eow') return;
         for (const clock of this.clockgrid.clocks) {
             if (!clock.is_word_clock) clock.draw_face();
         }
@@ -382,7 +409,7 @@ export class Keyboard{
 
         this.info_button = document.getElementById("help_button");
         this.info_button.onclick = function () {
-            if (this.focus) {
+            if (this.focus || layout === 'eow') {
                 this.last_press_time = null;
                 this.reset_focus();
                 document.getElementById('instructions-overlay').style.display = 'flex';
@@ -445,7 +472,7 @@ export class Keyboard{
             const letters = kconfig.key_chars;
             const rows = [letters.slice(0, 9), letters.slice(9, 18), letters.slice(18)];
             this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, rows);
-            this.clockgrid = new TopClockGrid(this);
+            this.clockgrid = layout === 'eow' ? new EowClockGrid(this) : new TopClockGrid(this);
             this.gaussian_plot = new widgets.GaussianPlot(this.output_canvas, this.clockgrid);
         } else {
             this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, kconfig.alpha_target_layout);
@@ -1004,7 +1031,7 @@ export class Keyboard{
         if (this.full_init) {
             this.send_engine_event({type: "frame", group: "letters", time: this.now()});
             this.send_engine_event({type: "frame", group: "words", time: this.now()});
-            if (this.settings?.open || this.in_info_screen) return;
+            if (this.settings?.open || this.in_info_screen || this.engine_snapshot.eow?.view === 'waiting') return;
             if (this.last_press_time === null) {
                 // Reading the welcome screen does not count as a typing pause.
                 const intro = document.getElementById('instructions-overlay');
@@ -1012,7 +1039,7 @@ export class Keyboard{
                 this.note_press();
             }
             if (this.focus) {
-                if (this.trial?.finished) return;
+                if (this.trial?.finished || (this.engine_snapshot.eow?.view === 'menu' && !this.valid_word_indices.length)) return;
                 const wasWords = this.focus.group === 'words';
                 this.focus.advance(this.engine_snapshot);
                 // Adding Settings redistributes the word clocks. Do it only
@@ -1026,7 +1053,7 @@ export class Keyboard{
     }
 
     offer_settings(){
-        if (!this.settings || this.idle_offered) return;
+        if (layout === 'eow' || !this.settings || this.idle_offered) return;
         this.idle_offered = true;
         this.send_engine_event({type: "idle"});
     }

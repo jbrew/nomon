@@ -34,11 +34,11 @@ export function wordResponse(data, clicks) {
     return [{type: 'prediction-response', data: {prefix, best}}];
 }
 
-export function wordRequest(effect) {
+export function wordRequest(effect, completeOnly = false) {
     return {
-        operation: 'words', lane: 'noisy-current', left_context: effect.left,
-        nbest: 200, word_spelling_characters: alphabet, word_ending_characters: [' '],
-        input_channel: {complete_prior: 0.5, channel_insertion_probability: 0,
+        operation: 'words', lane: completeOnly ? 'eow-complete' : 'noisy-current', left_context: effect.left,
+        nbest: completeOnly ? 7 : 200, word_spelling_characters: alphabet, word_ending_characters: [' '],
+        input_channel: {complete_prior: completeOnly ? 1 : 0.5, channel_insertion_probability: 0,
             channel_deletion_probability: 0, uniform_mixture_probability: 0},
         input_events: effect.distribs.map(({distrib}) => ({
             // The protocol requires a background density even when insertion probability is zero.
@@ -79,7 +79,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         const isWordRequest = job.payload.operation === 'words';
         const label = `[QuickClick ${model} #${requestId}]`;
         if (isWordRequest && lane !== 'completion') console.log(label, 'left context', JSON.stringify(job.payload.left_context));
-        const done = trial?.request({request_id: requestId, revision: job.payload.revision, attempt: ++job.attempt,
+        const done = trial?.request({request_id: requestId, revision: job.payload.revision, lane, attempt: ++job.attempt,
             action: job.action, operation: job.payload.operation, left_context: job.payload.left_context ?? null,
             clicks: job.payload.input_events?.length ?? null});
         const started = performance.now();
@@ -88,6 +88,12 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             ({response} = await connection.predict({...job.payload, request_id: requestId}));
         } catch (error) {
             done?.('failed', performance.now() - started, error.message);
+            if (pending.get(lane) !== job || connection !== client) return;
+            if (job.fallback) {
+                pending.delete(lane);
+                job.fallback();
+                return;
+            }
             retryConnection(connection);
             return;
         }
@@ -105,6 +111,11 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             events = job.events(response.data);
         } catch (error) {
             done?.(response.status === 'replaced' ? 'superseded' : 'failed', elapsed, error.message);
+            if (job.fallback) {
+                pending.delete(lane);
+                job.fallback();
+                return;
+            }
             errors.set(lane, 'Prediction failed (' + model + '): ' + error.message);
             // Retry temporary server failures after backoff. A newer click supersedes this job.
             if (['timeout', 'overloaded', 'unavailable'].includes(response.status)) {
@@ -142,8 +153,8 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         for (const job of pending.values()) send(connection, job);
     }
 
-    function queue(payload, events, respond) {
-        const job = {payload: {...payload, session_id: sessionId, revision, model}, events, respond,
+    function queue(payload, events, respond, fallback) {
+        const job = {payload: {...payload, session_id: sessionId, revision, model}, events, respond, fallback,
             action: trial?.actions.length, attempt: 0};
         pending.set(payload.lane, job);
         if (connected) send(client, job);
@@ -161,7 +172,21 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         }
         for (const effect of effects) {
             if (effect.type === 'predict-words') {
-                queue(wordRequest(effect), data => wordResponse(data, effect.distribs.length), respond);
+                const {eowRevision, distribs} = effect;
+                const decode = data => wordResponse(data, distribs.length);
+                if (eowRevision === undefined) {
+                    queue(wordRequest(effect), decode, respond);
+                    continue;
+                }
+                // Same spelling and revision, different lanes. A commit or Undo
+                // also invalidates a pending search from the previous spelling.
+                pending.delete('eow-complete');
+                queue(wordRequest(effect), data => [{...decode(data)[0], eowRevision}], respond);
+                if (distribs.length) {
+                    const result = {type: 'eow-response', eowRevision};
+                    queue(wordRequest(effect, true), data => [{...result, data: decode(data)[0].data}],
+                        respond, () => respond(result));
+                }
             } else if (effect.type === 'complete-words') {
                 // RCS supplies a fixed prefix in left_context and no noisy letter observations.
                 queue({operation: 'words', lane: 'completion', left_context: effect.left,

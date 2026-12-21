@@ -10,13 +10,13 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Open [the OneClick keyboard](http://127.0.0.1:8000/html/oneclick.html). The browser uses the shared JavaScript engine directly; Node is not needed to use the page. QuickClick opens a WebSocket to `wss://textslinger.imagineville.org:8443/api/v1/ws` and uses the `subword` model for both letter-clock initialization and word predictions. Open [QuickClick with ngram](http://127.0.0.1:8000/html/oneclick.html?model=ngram) to switch models, or [QuickClick with the legacy API](http://127.0.0.1:8000/html/oneclick.html?api=legacy) for comparison. These parameters also work at the PHP site root.
 
-Each click sends one word request with the current word’s click likelihoods, a 0.5 mixture, up to 200 candidates and zero insertion and deletion probabilities. In the default layout, exact-length words appear in Finish the word and longer words appear under the next letter. Committing or undoing refreshes predictions for the resulting text.
+The main word request uses the current word’s click likelihoods, a 0.5 mixture, up to 200 candidates and zero insertion and deletion probabilities. In the default layout, exact-length words appear in Finish the word and longer words appear under the next letter. Committing or undoing refreshes predictions for the resulting text.
 
 Set `?words=2` or `?words=3` to allow that many predictions in each letter box. The default is one, including when the value is invalid. The keyboard displays the top three eligible completions across the grid. In multi-word mode, each displayed completion has its own Enter clock to the right of the letter clock, or below it in narrow boxes. Combine options with `&`, for example `?model=ngram&words=2`. Experiment reports record the setting in `words_per_letter`.
 
 Open [the top prediction layout](http://127.0.0.1:8000/html/oneclick.html?layout=top) with `?layout=top`. Enter selects a completion, a whole word, or the literal spelling under **As typed** above the three rows of letter clocks. This layout allows all three completions to share the same next letter by default. Add `&words=1` or `&words=2` to limit them.
 
-Three layouts rank completions and whole words together using the same 0.5 mixture as the other layouts.
+Top5, Top6 and Likely rank completions and whole words together using the same 0.5 mixture as the other layouts.
 
 | Layout | Before the first letter | After one or more letters |
 | --- | --- | --- |
@@ -32,7 +32,22 @@ Experiment reports set `words_per_letter` to `null` for all three ranked layouts
 
 Including Undo, `top6` and `top` each offer up to four Enter clocks at word start and eight mid-word during continuous typing. The difference is that `top6` can use all six prediction slots for either kind of prediction, while `top` reserves three slots for each kind.
 
-In all four layouts with predictions above the letters, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
+In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
+
+### End of word
+
+Open [EOW at letter speed 2 and word speed 5](https://quickclick.imagineville.org/?layout=eow&letterSpeed=2&wordSpeed=5) after deployment. Use Space for letters and Enter for the three most likely words. The fourth Enter clock opens a menu. This layout ignores `words`.
+
+| Menu | Enter selects | Space selects |
+| --- | --- | --- |
+| **More** before typing | Next-word predictions ranked 4–7 | Undo if available, Go back, Settings |
+| **End of word** after typing | Up to three additional complete words and the quoted literal in the fourth slot | Undo, Go back, Settings, Spell again |
+
+**Go back** and **Settings** preserve the spelling. Settings is always in the menu and never appears on idle. **Undo** clears the current spelling, or removes the last word at a word boundary. **Spell again** starts a new pass. When its length matches the previous pass, QuickClick adds the two sets of letter log likelihoods at each position and applies the language model once. If the lengths differ, it uses the new pass alone. Undo also clears the saved pass.
+
+Each letter starts a second TextSlinger search for seven complete words in parallel with the main request. Both use server-default search effort. The menu excludes the three main predictions and any duplicate of the literal, then fills spare slots with exact-length words from the main response. After selecting End of word, the keyboard waits up to two seconds for any outstanding complete search. On failure or timeout it uses the available mixed results. The legacy API uses only its existing exact-length list. A late reply cannot move an open menu's clocks.
+
+With `switches=1`, Space alternates between the two groups. Word choices have focus first inside the menu when available. Menu actions use letter speed. In human experiment reports, menu openings record `menu_wait_ms` and `menu_source`. Space actions record `space_clocks` and the selected action. Word requests identify their `lane`.
 
 ### Setting letter and word clock speeds
 
@@ -68,7 +83,7 @@ Try [Likely with faster words and extra time for letters](http://127.0.0.1:8000/
 
 #### Opening Settings with Space
 
-Let a full word window pass without pressing Space. When focus returns to letters, **Settings** appears in grey alongside Undo. The keyboard redistributes the word clocks while they are inactive. The next time the word targets turn orange, press Space at noon on Settings. It stays available on subsequent word windows until you press Space.
+In EOW, open **More** or **End of word** and select **Settings** when the action clocks are active. In the other layouts, let a full word window pass without pressing Space. When focus returns to letters, **Settings** appears in grey alongside Undo. The keyboard redistributes the word clocks while they are inactive. The next time the word targets turn orange, press Space at noon on Settings. It stays available on subsequent word windows until you press Space.
 
 From the start of letter focus at the default speeds, Settings appears after about 10.96 seconds and becomes selectable after about 16.44 seconds. After a word commit, those times are about 5.48 and 10.96 seconds from the arrival of the new predictions.
 

@@ -33,6 +33,14 @@ Enter selects the active word clock closest to the learned click delay: `abs(cli
 
 Set `wordRotateIndex` (integer 0–20) to give the word group its own speed. If omitted, word clocks use the letter speed at initialization. Both groups continue to receive frames regardless of which physical switch is active. The browser controls focus and routes presses. The engine applies the corresponding group's period to selection timing.
 
+## End of word
+
+Pass `{eow: true}` to enable the fixed three-prediction layout and its built-in menu. Use this option alone among the ranked layouts, without custom commands. The fourth Enter choice uses `CLOCK_IDS.command`. The engine exposes `snapshot.eow.view` as `typing`, `waiting` or `menu`. On the menu, `letters.clocks` contains the Space actions in stable slots. Use each clock's `active` flag before offering it. A Space selection sets `last_selection.command` to `undo`, `back`, `settings` or `spell-again`. The host opens Settings for `settings`. Only word commits train the timing model.
+
+Each `predict-words` effect carries an `eowRevision`. Include that value on both replies for the same input. Send the usual `prediction-response` for the mixed list. For a nonempty spelling, also request seven complete words with the same observations and `complete_prior: 1`. Dispatch `{type: 'eow-response', eowRevision, time, data: {best}}` when ready or omit `data` on failure. These responses can arrive in either order. No second search is needed at word boundaries.
+
+If the view changes to `waiting` after an Enter, start a two-second timer and dispatch `{type: 'eow-timeout', eowRevision, time}` if the view is still waiting at expiry. The menu opens when the matching result or timeout arrives. Older revisions and late updates are ignored. Spell again combines equal-length passes in the engine, so send the effect's distributions unchanged.
+
 ## Events and results
 
 `dispatch(event)` returns `{snapshot, effects}` synchronously. `getSnapshot()` returns the current snapshot without changing state. Returned objects and response data are detached from internal state. Dispatch `initialize` once; create another instance to restart. Time values are finite seconds from a consistent host time base. The engine never reads the time itself.

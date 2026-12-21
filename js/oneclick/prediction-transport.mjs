@@ -60,7 +60,12 @@ function executeLegacyEffects(effects, respond, recordLatency, trial) {
                     completions: (data.prefix ?? []).slice(0, 5).map(item => item.text),
                     wholeWords: (data.best ?? []).slice(0, 5).map(item => item.text),
                 });
-                respond({type: 'prediction-response', data});
+                if (effect.eowRevision !== undefined) {
+                    // Legacy returns a single list of exact-length alternatives.
+                    const {eowRevision} = effect;
+                    respond({type: 'eow-response', eowRevision});
+                    respond({type: 'prediction-response', data, eowRevision});
+                } else respond({type: 'prediction-response', data});
             } else {
                 respond({type: 'character-response', index: effect.index, data: asTokens(data)});
             }

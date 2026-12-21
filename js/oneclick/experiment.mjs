@@ -99,10 +99,25 @@ export class Experiment {
     observe(event, before, after, timing) {
         if (this.finished) return;
         if (!before.ready && after.ready) this.readyMs = this.elapsed();
+        if (before.eow?.view === 'waiting' && after.eow.view === 'menu') {
+            const opening = this.actions.at(-1);
+            opening.menu_wait_ms = this.elapsed() - opening.at_ms;
+            opening.menu_source = after.eow.source;
+        }
         if (!before.ready || !['space', 'enter'].includes(event.type)) return;
         const action = {key: event.type, at_ms: this.elapsed(), engine_time_s: event.time,
             ...enterClockSnapshot(before, event.time),
             typed: after.typed, speed_index: after.rotate_index, had_current_predictions: before.word_response_complete};
+        if (before.eow) {
+            action.eow = before.eow;
+            if (before.eow.view === 'typing' && after.eow.view === 'menu') {
+                action.menu_wait_ms = 0;
+                action.menu_source = after.eow.source;
+            }
+            if (before.eow.view === 'menu') {
+                action.space_clocks = before.letters.clocks.filter(c => c.active).map(({id,label,phase}) => ({id,label,phase}));
+            }
+        }
         // Keep key as the logical engine action so existing word metrics still work.
         if (timing) action.word_speed_index = timing.wordSpeed;
         if (timing?.letterRotations !== undefined) {
@@ -114,6 +129,9 @@ export class Experiment {
         if (event.type === 'enter') {
             action.clock_id = after.last_selection?.id;
             action.choice = before.words.clocks[action.clock_id]?.label;
+        } else if (before.eow?.view === 'menu') {
+            action.clock_id = after.last_selection.id;
+            action.choice = before.letters.clocks[action.clock_id].label;
         } else {
             action.letter_log_likelihoods = after.observations.at(-1);
         }
