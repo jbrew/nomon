@@ -2,7 +2,7 @@ import * as config from './config.mjs';
 import * as keys from './keyboard-config.mjs';
 import {UserDelayModel, SpacedArray, logAddExp, argMax} from './math.mjs';
 import {EndOfWord, nextLetterScores} from './eow.mjs';
-import {Spin} from './spin.mjs';
+import {Spin, spinDefaults} from './spin.mjs';
 
 export const CLOCK_IDS = Object.freeze({best: keys.key_chars.length * keys.n_pred,
     literal: keys.key_chars.length * keys.n_pred + keys.n_best,
@@ -71,9 +71,11 @@ function phaseAngle(group, id) {
 }
 
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
-export function createOneClickEngine({rotateIndex = config.default_rotate_ind, wordRotateIndex,
+export function createOneClickEngine({spin = false,
+    rotateIndex = spin ? spinDefaults.letterSpeed : config.default_rotate_ind,
+    wordRotateIndex = spin ? spinDefaults.wordSpeed : undefined,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
-    likelyCount = null, eow = false, spin = false, spinPenalty = 1, spinSearch = 'all', spinCompletions = 2, spinComplete = 2,
+    likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
     letterPhase = null, wordPhase = null, commands = []} = {}) {
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
     if ([top5, top6, likelyCount !== null].filter(Boolean).length > 1) {
@@ -85,7 +87,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
     if (spin && (eow || likelyCount !== null || top5 || top6 || commands.length)) {
         throw new TypeError('Spin supplies its own predictions and Undo');
     }
-    const cycle = spin ? new Spin(spinPenalty, spinCompletions, spinComplete, spinSearch) : null;
+    const cycle = spin ? new Spin(spinCompletions, spinComplete, spinSearch) : null;
     const end = eow ? new EndOfWord() : null;
     const fixedCount = eow ? 3 : top5 ? 5 : likelyCount;
     const ranked = fixedCount !== null || top6;
@@ -331,7 +333,8 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
                 active: letterGroup ? (menu ? menu[id].active : end?.view !== 'waiting') : valid.includes(id),
                 phase, angle: phaseAngle(group, id)}))};
         };
-        return copy({ready, ...(end && {eow: end.snapshot()}), ...(cycle && {spin: {revision: cycle.revision, penalty: cycle.penalty, search: cycle.search, completions: cycle.completions, complete: cycle.complete}}),
+        return copy({ready, ...(end && {eow: end.snapshot()}), ...(cycle && {spin: {revision: cycle.revision,
+            search: cycle.search, completions: cycle.completions, complete: cycle.complete}}),
             layout_revision: layoutRevision, typed, typed_versions: history, observations, formatted_observations: formattedObservations(),
             words_by_letter: wordsByLetter, best_words: bestWords, literal_word: literal, top_word: topWord,
             valid_word_indices: valid, undo_hint: undoHint, letters: describe(letters, true), words: describe(words, false),

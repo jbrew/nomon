@@ -10,6 +10,9 @@ function fold(rows, length) {
     return slots;
 }
 
+export const spinDefaults = Object.freeze({
+    letterSpeed: 2, wordSpeed: 3, completions: 4, complete: 1, search: 'top2-half',
+});
 export const spinSearches = Object.freeze(['all', 'twice', 'three', 'timing20', 'top2-half', 'top2-16', 'top2-10']);
 
 // Integrate an unknown letter under a uniform prior. Comparing the sum
@@ -60,15 +63,13 @@ export class Spin {
     revision = 0;
     continuations = [];
 
-    constructor(penalty, completions = 2, complete = 2, search = 'all') {
+    constructor(completions = spinDefaults.completions, complete = spinDefaults.complete, search = spinDefaults.search) {
         if (!spinSearches.includes(search)) throw new RangeError('Invalid spinSearch');
-        if (!Number.isFinite(penalty) || penalty < 0 || penalty > 1) throw new RangeError('Invalid spinPenalty');
         for (const count of [completions, complete]) {
             if (!Number.isInteger(count) || count < 1 || count > 4) throw new RangeError('Invalid Spin count');
         }
         this.completions = completions;
         this.complete = complete;
-        this.penalty = penalty;
         this.search = search;
     }
 
@@ -78,7 +79,7 @@ export class Spin {
         this.replies = new Map();
         this.continuations = [];
         // The mixed list covers both length N and longer words.
-        this.lengths = this.penalty ? [0, ...shorterLengths(rows, this.search)] : [0];
+        this.lengths = [0, ...shorterLengths(rows, this.search)];
         return this.lengths.map(length => ({
             spin: {revision, length}, rows: length ? fold(rows, length) : rows,
         }));
@@ -103,14 +104,10 @@ export class Spin {
             if (!i) continue;
             const reply = i === this.count ? original : this.replies.get(i);
             const whole = this.count % i === 0;
-            const trips = Math.floor((this.count - 1) / i);
-            const adjustment = trips ? trips * Math.log(this.penalty) : 0;
             for (const {text, logprob} of reply.best ?? []) {
-                if (typeof text !== 'string' || text.length !== i) continue;
-                const score = logprob + adjustment;
-                if (!Number.isFinite(score)) continue;
-                if (whole) complete.push({type: 'best', text, logprob: score});
-                else partial.push({type: 'prefix', text, logprob: score, nextIndex: this.count % i});
+                if (typeof text !== 'string' || text.length !== i || !Number.isFinite(logprob)) continue;
+                if (whole) complete.push({type: 'best', text, logprob});
+                else partial.push({type: 'prefix', text, logprob, nextIndex: this.count % i});
             }
         }
         this.continuations = ranked(partial);

@@ -36,17 +36,15 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 ### Spin
 
-After deployment, open [Spin at letter speed 2 and word speed 5](https://quickclick.imagineville.org/?layout=spin&letterSpeed=2&wordSpeed=5). Press Space at noon for each letter and Enter at noon to choose a word. If you reach the end without seeing your word, start spelling from the first letter again. You can choose the word at any point.
+After deployment, open [QuickClick Spin](https://quickclick.imagineville.org/?layout=spin). The default letter speed is 2 and the default word speed is 3. Press Space at noon for each letter and Enter at noon to choose a word. If you finish spelling without seeing your word, start spelling from the first letter again. Choose your word as soon as it appears.
 
-At a word boundary, Spin offers four next words. During spelling, the first two slots show completions and the other two show complete words by default. Use `spinCompletions` and `spinComplete` to change them independently. Each accepts 1–4 and defaults to 2. The four word-start predictions stay fixed. For example, after `catca`, **cat** can appear as a completion. After `catcat` or `catcatcat`, it can appear as a complete word. Each pass adds evidence to the preceding ones. **Undo** clears all pending passes or removes the last committed word at a word boundary. It only appears when there is something to undo. Spin has no literal or Settings clock.
+At a word boundary, Spin offers four next words. During spelling, it shows up to four completions and one complete word. Use `spinCompletions` and `spinComplete` to change those counts independently from 1 to 4. Word-start predictions stay fixed. Spin ignores `words`.
 
-The optional `spinPenalty` URL parameter multiplies a candidate’s score each time its spelling starts over. The default of `1` gives all lengths equal treatment. With `&spinPenalty=0.5`, the second pass receives half weight and the third receives one quarter. The accepted range is 0–1. Zero skips all repeated spellings. Spin ignores `words`.
+Each pass adds evidence to the preceding ones. For example, after `catca`, **cat** can appear as a completion. After `catcat` or `catcatcat`, it can appear as a complete word. Repeated spellings compete at full weight. **Undo** clears all pending passes or removes the last committed word at a word boundary. It only appears when there is something to undo. Spin has no literal or Settings clock.
 
-By default, for N presses Spin sends N requests in parallel. One mixed search uses the original spelling, equal autocomplete and complete-input priors, beam 8, up to 320 active hypotheses and an n-best limit of 1,000. Each shorter length gets a separate complete-input search using its combined timing evidence. At word start Spin makes a single autocomplete request for up to 200 words. It displays the predictions together. The latency display measures the wait for the whole set.
+The default `spinSearch=top2-half` sends at most five parallel requests per letter press. One mixed search uses the original spelling, equal autocomplete and complete-input priors, beam 8, up to 320 active hypotheses and an n-best limit of 1,000. For N presses, Spin also searches the two shorter word lengths that best fit the press timings, plus N/2 and N/3 when integral. Each distinct shorter length gets one complete-input search that combines all presses. Use `spinSearch=all` to search every length or `spinSearch=three` for all lengths consistent with up to three passes. See the [engine guide](js/oneclick/engine/README.md#spin) for the other options.
 
-To reduce requests, try `&spinSearch=three` for up to three passes, or `&spinSearch=top2-half` for the two most likely shorter lengths plus N/2 and N/3 when integral. Both retain the original mixed search and combine all presses for each requested length. For example, [Spin with four completions and one complete word](https://quickclick.imagineville.org/?layout=spin&letterSpeed=2&wordSpeed=3&spinPenalty=0.3&spinCompletions=4&spinComplete=1&spinSearch=top2-half) uses speeds 2/3 and a repeat multiplier of 0.3. See the [engine guide](js/oneclick/engine/README.md#spin) for all experimental choices.
-
-During a search you can keep spelling. QuickClick ignores Enter until the new choices appear.
+At word start Spin makes a single autocomplete request for up to 200 words. It displays the predictions together. The latency display measures the wait for the whole set. During a search you can keep spelling. QuickClick ignores Enter until the new choices appear.
 
 ### End of word
 
@@ -85,7 +83,7 @@ With `switches=1`, Space alternates between the two groups. Word choices have fo
 
 Use [Likely with three predictions at speeds 2 and 5](http://127.0.0.1:8000/html/oneclick.html?layout=likely&words=3&switches=2&letterSpeed=2&wordSpeed=5) to try the two-switch experiment settings. Space selects letters (4.92 seconds per rotation). Enter selects predictions, the literal, Undo or Settings (3.64 seconds per rotation).
 
-All layouts accept `letterSpeed` and `wordSpeed` in either switch mode. Use integers from 1 to 20. Higher values turn faster. The toolbar always shows both speeds. Each defaults to 5 when omitted or invalid. Only `switches=1` enables timed focus changes.
+All layouts accept `letterSpeed` and `wordSpeed` in either switch mode. Use integers from 1 to 20. Higher values turn faster. The toolbar always shows both speeds. Omitted or invalid speeds fall back independently to 2 for letters and 3 for words in Spin, or 5 for both in other layouts. Only `switches=1` enables timed focus changes.
 
 The toolbar updates the URL as you adjust each speed. In Settings, select **Done** to keep the changes or rest for 20 seconds to cancel. Human trials record the starting speeds as `initial_speed_index` and `initial_word_speed_index`, and each action records `speed_index` and `word_speed_index`.
 
@@ -100,12 +98,12 @@ Add `switches=1` to any layout. Try [Likely with three predictions](http://127.0
 
 #### Timing the two groups
 
-Both groups start at speed 5 with 1½ rotations of focus each (5.48 seconds). Over the active group's last quarter-turn, its clocks fade toward grey as the other group's clocks brighten. The noon targets switch instantly when Space changes groups. Both groups keep turning at their own speeds. For windows shorter than a quarter-turn, the fade lasts the whole window. The keyboard keeps old predictions grey until the new ones arrive.
+Each group gets 1½ rotations of focus by default. Spin starts at speeds 2 and 3. Other layouts start both groups at speed 5 (5.48 seconds of focus each). Over the active group's last quarter-turn, its clocks fade toward grey as the other group's clocks brighten. The noon targets switch instantly when Space changes groups. Both groups keep turning at their own speeds. For windows shorter than a quarter-turn, the fade lasts the whole window. The keyboard keeps old predictions grey until the new ones arrive.
 
 | URL parameter | Default | Effect |
 | --- | ---: | --- |
-| `letterSpeed` | 5 | Letter clock speed, from 1 to 20 |
-| `wordSpeed` | 5 | Speed of predictions, literal, Undo, Settings entry and all EOW menu clocks, from 1 to 20 |
+| `letterSpeed` | 2 in Spin, otherwise 5 | Letter clock speed, from 1 to 20 |
+| `wordSpeed` | 3 in Spin, otherwise 5 | Speed of predictions, literal, Undo, Settings entry and all EOW menu clocks, from 1 to 20 |
 | `letterRotations` | 1.5 | Number of letter turns before switching to words |
 | `wordRotations` | 1.5 | Number of word turns before switching back to letters |
 

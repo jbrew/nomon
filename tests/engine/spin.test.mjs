@@ -8,8 +8,8 @@ import {wordRequest, wordResponse} from '../../js/oneclick/textslinger-transport
 const list = (...words) => words.map((text, i) => ({text, logprob: 0 - i}));
 const start = {prefix: list('i','the','a','you','then')};
 
-function session() {
-    const engine = createOneClickEngine({spin:true});
+function session(options = {}) {
+    const engine = createOneClickEngine({spin:true, ...options});
     const state = engine.getSnapshot;
     const send = (type, props = {}) => engine.dispatch({type, time:0, ...props});
     const reply = ({spin}, data = start) => send('prediction-response', {spin, data});
@@ -27,8 +27,22 @@ function session() {
     return {send, reply, state, labels, enter};
 }
 
+test('Spin defaults to independent speeds, four completions, one complete word and a reduced search', () => {
+    const {send, reply, state, labels} = session();
+    assert.deepEqual(state().spin, {revision:1, completions:4, complete:1, search:'top2-half'});
+    assert.equal(state().letters.period,4.92);
+    assert.equal(state().words.period,4.48);
+    assert.deepEqual(labels(), ['i','the','a','you']);
+    const [first] = send('space').effects;
+    reply(first, {prefix:list('the','and','you','with','then'), best:list('a','i')});
+    assert.deepEqual(labels(), ['the','and','you','with','a','Undo']);
+    const jobs = new Spin().begin(Array.from({length:12}, () => [0]));
+    assert.deepEqual(jobs.map(job => job.spin.length), [0,4,6,10,11]);
+    assert.equal(session({rotateIndex:7}).state().words.period,4.48);
+});
+
 test('Spin folds each individual log likelihood once per possible length, including partial passes', () => {
-    const cycle = new Spin(1);
+    const cycle = new Spin(4,1,'all');
     const raw = [[1,-1],[2,-2],[3,-3],[4,-4],[5,-5]];
     const jobs = cycle.begin(raw);
     assert.deepEqual(jobs.map(job => job.spin.length), [0,1,2,3,4]);
@@ -42,7 +56,7 @@ test('Spin folds each individual log likelihood once per possible length, includ
 test('Every divisor competes as a complete word, even for odd counts. Other lengths are completions', () => {
     for (let n = 1; n <= 12; n++) {
         for (let length = 1; length <= n; length++) {
-            const cycle = new Spin(1);
+            const cycle = new Spin(4,1,'all');
             const jobs = cycle.begin(Array.from({length:n}, () => [0]));
             let result;
             for (const {spin} of jobs.reverse()) {
@@ -55,28 +69,22 @@ test('Every divisor competes as a complete word, even for odd counts. Other leng
     }
 });
 
-test('Each return costs one factor, with no charge for finishing the first pass', () => {
-    function score(penalty) {
-        const cycle = new Spin(penalty);
-        const jobs = cycle.begin(Array.from({length:9}, () => [0]));
-        const choices = {1:'a', 3:'cat', 4:'cats', 9:'catcatcat'};
-        let result;
-        for (const {spin} of jobs) {
-            const word = choices[spin.length || 9];
-            result = cycle.receive(spin, {best:word ? list(word) : [], prefix:list('catcatcats')});
-        }
-        return result.map(w => [w.text, w.logprob]);
+test('Full and partial repeats compete on their unchanged recognition scores', () => {
+    const cycle = new Spin(2,3,'all');
+    const jobs = cycle.begin(Array.from({length:9}, () => [0]));
+    const choices = {1:['a',-0.2], 3:['cat',-0.1], 4:['cats',-0.3], 9:['catcatcat',-0.4]};
+    let result;
+    for (const {spin} of jobs.reverse()) {
+        const [text,logprob] = choices[spin.length || 9] ?? [];
+        result = cycle.receive(spin, {best:text ? [{text,logprob}] : [], prefix:[{text:'catcatcats',logprob:-0.5}]});
     }
-    assert.deepEqual(score(1), [['catcatcats',0],['cats',0],['a',0],['cat',0]]);
-    assert.deepEqual(score(0.5), [['catcatcats',0],['cats',Math.log(0.25)],['catcatcat',0],['cat',Math.log(0.25)]]);
-    assert.deepEqual(score(0), [['catcatcats',0],['catcatcat',0]]);
-    for (const p of [-1,1.1,NaN]) assert.throws(() => createOneClickEngine({spin:true, spinPenalty:p}), RangeError);
+    assert.deepEqual(result.map(w => [w.text,w.logprob]),
+        [['cats',-0.3],['catcatcats',-0.5],['cat',-0.1],['a',-0.2],['catcatcat',-0.4]]);
     assert.throws(() => createOneClickEngine({spin:true, eow:true}), TypeError);
 });
 
 test('Spin waits for the full current batch, ignores duplicates and rejects stale Enter presses', () => {
-    const {send, reply, state, labels} = session();
-    assert.equal(state().spin.penalty, 1);
+    const {send, reply, state, labels} = session({spinCompletions:2, spinComplete:2});
     assert.deepEqual(labels(), ['i','the','a','you']);
     const old = send('space').effects;
     const current = send('space').effects;
@@ -102,7 +110,7 @@ test('Spin waits for the full current batch, ignores duplicates and rejects stal
 });
 
 test('Partial passes use the next letter in the current lap. Undo clears all passes before removing words', () => {
-    const {send, reply, state, labels, enter} = session();
+    const {send, reply, state, labels, enter} = session({spinSearch:'all'});
     const commit = enter(1);
     assert.equal(commit.effects[0].left,'the ');
     reply(commit.effects[0]);
@@ -127,9 +135,9 @@ test('A sparse row keeps complete words in their own slots and commits them once
     let jobs;
     for (let i=0; i<9; i++) jobs = send('space').effects;
     for (const job of jobs) reply(job, {best:list('cat')});
-    assert.deepEqual(state().valid_word_indices,[2,CLOCK_IDS.undo]);
-    assert.equal(state().words.clocks[2].label,'cat');
-    const {effects} = enter(2);
+    assert.deepEqual(state().valid_word_indices,[4,CLOCK_IDS.undo]);
+    assert.equal(state().words.clocks[4].label,'cat');
+    const {effects} = enter(4);
     assert.equal(state().typed,'cat ');
     assert.equal(effects.length,1);
     assert.equal(effects[0].distribs.length,0);
@@ -156,7 +164,7 @@ test('Spin uses one wide mixed request and undoes endpoint priors for fair compa
 
 test('Spin varies the two limits independently and always offers four word starts', () => {
     for (const [a,b] of [[1,4],[4,1],[3,3],[2,2]]) {
-        const spin = new Spin(1,a,b);
+        const spin = new Spin(a,b);
         const [begin] = spin.begin([]);
         assert.equal(spin.receive(begin.spin,start).length,4);
         const [job] = spin.begin([[0]]);
@@ -165,19 +173,19 @@ test('Spin varies the two limits independently and always offers four word start
         assert.equal(result.filter(w=>w.type==='best').length,b);
         assert.deepEqual(result.map(w=>w.clock_id),Array.from({length:a+b},(_,i)=>i));
     }
-    assert.throws(()=>new Spin(1,0,2),RangeError);
-    assert.throws(()=>new Spin(1,2,5),RangeError);
+    assert.throws(()=>new Spin(0,2),RangeError);
+    assert.throws(()=>new Spin(2,5),RangeError);
 });
 
 test('Spin can limit search without dropping presses or waiting for skipped replies', () => {
     const rows = Array.from({length:9}, (_, i) => [i + 1, i + 1]);
-    const plan = (mode, penalty = 1) => new Spin(penalty, 2, 2, mode).begin(rows).map(e => e.spin.length);
-    assert.deepEqual(plan('all', 0), [0]);
+    const plan = mode => new Spin(2,2,mode).begin(rows).map(e => e.spin.length);
+    assert.deepEqual(plan('all'), [0,1,2,3,4,5,6,7,8]);
     assert.deepEqual(plan('twice'), [0,5,6,7,8]);
     assert.deepEqual(plan('three'), [0,3,4,5,6,7,8]);
     assert.deepEqual(plan('top2-half'), [0,3,7,8]);
     assert.throws(() => createOneClickEngine({spin:true, spinSearch:'unrecognized'}), RangeError);
-    const cycle = new Spin(.5, 2, 2, 'top2-10');
+    const cycle = new Spin(2,2,'top2-10');
     const jobs = cycle.begin(rows);
     assert.deepEqual(jobs.map(e => e.spin.length), [0,3,7,8]);
     assert.deepEqual(jobs[1].rows, [[12,12],[15,15],[18,18]]);
@@ -189,7 +197,7 @@ test('Spin can limit search without dropping presses or waiting for skipped repl
 });
 
 test('Timing evidence distinguishes contradictory and consistent repeats', () => {
-    const plan = (mode, rows) => new Spin(1, 2, 2, mode).begin(rows).map(e => e.spin.length);
+    const plan = (mode, rows) => new Spin(2,2,mode).begin(rows).map(e => e.spin.length);
     const conflict = [[0,-13],[-13,0]];
     assert.deepEqual(plan('top2-10', conflict), [0]);
     assert.deepEqual(plan('top2-16', conflict), [0,1]);

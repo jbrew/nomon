@@ -152,7 +152,7 @@ export class Experiment {
         return structuredClone({schema_version: 2, started_at: this.startedAt, duration_ms: this.elapsed(),
             model: this.model, theme: this.theme, initial_speed_index: this.initialSpeed,
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
-            ...(this.layout === 'spin' && {spin_penalty: this.spinPenalty, spin_search: this.spinSearch,
+            ...(this.layout === 'spin' && {spin_search: this.spinSearch,
                 spin_completions: this.spinCompletions, spin_complete: this.spinComplete}),
             ...(this.letterPhase && {letter_phase: this.letterPhase}),
             ...(this.wordPhase && {word_phase: this.wordPhase}),

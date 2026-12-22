@@ -4,7 +4,7 @@
 // with the letter beside them, and words on chips). Only colours, shapes and positions change, never timing.
 
 import {isLikelyCount} from './engine/index.mjs';
-import {spinSearches} from './engine/spin.mjs';
+import {spinDefaults, spinSearches} from './engine/spin.mjs';
 
 const classic = {
     name: 'classic',
@@ -123,13 +123,11 @@ export const layout = ['top', 'top5', 'top6', 'likely', 'eow', 'spin'].includes(
 export const wordSpeedLabel = layout === 'eow' ? 'Word & menu speed' : 'Word speed';
 export const topLayout = layout !== 'inline';
 export const switchHeadings = layout === 'eow' || layout === 'spin';
-const penalty = Number(params.get('spinPenalty')?.trim() || 1);
-export const spinPenalty = penalty >= 0 && penalty <= 1 ? penalty : 1;
 const search = params.get('spinSearch');
-export const spinSearch = spinSearches.includes(search) ? search : 'all';
-const spinCount = key => /^[1-4]$/.test(params.get(key)) ? Number(params.get(key)) : 2;
-export const spinCompletions = spinCount('spinCompletions');
-export const spinComplete = spinCount('spinComplete');
+export const spinSearch = spinSearches.includes(search) ? search : spinDefaults.search;
+const spinCount = (value, fallback) => /^[1-4]$/.test(value) ? Number(value) : fallback;
+export const spinCompletions = spinCount(params.get('spinCompletions'), spinDefaults.completions);
+export const spinComplete = spinCount(params.get('spinComplete'), spinDefaults.complete);
 export const rankedLayout = layout === 'top5' || layout === 'top6' || layout === 'likely' || switchHeadings;
 const base = themes[params.get('theme')] || bloom;
 const mono = params.get('clocks') === 'mono';

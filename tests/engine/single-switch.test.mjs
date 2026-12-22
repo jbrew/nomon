@@ -38,6 +38,17 @@ test('two switches accept separate speeds without enabling focus windows', () =>
     assert.deepEqual(switchTiming(new URLSearchParams(), 8), speeds(8,8));
 });
 
+test('Spin uses independent layout speeds in both switch modes, including invalid or omitted overrides', () => {
+    const read = query => switchTiming(new URLSearchParams('layout=spin' + query), 8);
+    assert.deepEqual(read(''), {letterSpeed:2, wordSpeed:3});
+    assert.deepEqual(read('&letterSpeed=4'), {letterSpeed:4, wordSpeed:3});
+    assert.deepEqual(read('&wordSpeed=5'), {letterSpeed:2, wordSpeed:5});
+    assert.deepEqual(read('&letterSpeed=0&wordSpeed=bad'), {letterSpeed:2, wordSpeed:3});
+    assert.deepEqual(read('&switches=1'), {letterSpeed:2, wordSpeed:3, letterRotations:1.5, wordRotations:1.5});
+    assert.deepEqual(read('&switches=1&letterSpeed=9&wordSpeed=21&rotations=2'),
+        {letterSpeed:9, wordSpeed:3, letterRotations:2, wordRotations:2});
+});
+
 const state = {letters: {num_divs_time: 21}, words: {num_divs_time: 91}, word_response_complete: true};
 function advance(focus, frames, ready = true) {
     for (let i = 0; i < frames; i++) focus.advance({...state, word_response_complete: ready});

@@ -20,8 +20,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
         await page.keyboard.press('Enter');
         await ready();
     };
-    const open = async (query, speed = 5) => {
-        await page.goto(origin + '/html/oneclick.html?layout=spin&letterSpeed=2&wordSpeed=' + speed + '&experiment=1&reference=cat' + query);
+    const open = async (query = '') => {
+        await page.goto(origin + '/html/oneclick.html?layout=spin' + query);
         await page.evaluate(async () => {
             const mod = await import(document.getElementById('quickclick-module').src);
             clearInterval(mod.animationTimer);
@@ -30,11 +30,12 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
         });
         await page.waitForFunction(() => testKeyboard.full_init);
     };
-    await open('&spinPenalty=0.5');
+    // Old URLs must still search repeated spellings, even with a legacy zero multiplier.
+    await open('&experiment=1&reference=cat&letterSpeed=2&wordSpeed=5&spinCompletions=2&spinComplete=2&spinSearch=all&spinPenalty=0');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#instructions-overlay').isVisible(),true);
     await page.keyboard.press('Space');
-    assert.equal((await state()).spin.penalty,0.5);
+    assert.equal((await state()).spin.search,'all');
     assert.deepEqual(await active(), ['the','a','i','is']);
     assert.equal(await page.evaluate(() => testKeyboard.settings),null);
     mock.holdNext = true;
@@ -57,10 +58,10 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await page.waitForFunction(() => quickClickExperiment.report().requests.some(r => r.status === 'superseded'));
     assert.deepEqual(requests.slice(-3).map(r => r.lane),['spin-0','spin-1','spin-2']);
     // A two-letter word is now one press into a second pass.
-    assert.deepEqual(await active(), ['at','catch','cat','a','Undo spelling']);
+    assert.deepEqual(await active(), ['at','catch','a','cat','Undo spelling']);
     assert.equal((await state()).literal_word,null);
     if (process.env.QC_SPIN_SCREENSHOT) await page.screenshot({path:process.env.QC_SPIN_SCREENSHOT});
-    await press(2);
+    await press(3);
     assert.equal((await state()).typed,'cat ');
     assert.deepEqual(await active(), ['the','a','i','is','Undo “cat”']);
     await page.keyboard.press('Space');
@@ -70,7 +71,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await press(CLOCK_IDS.undo);
     assert.equal((await state()).typed,'');
     const report = await page.evaluate(() => quickClickExperiment.report());
-    assert.equal(report.spin_penalty,0.5);
+    assert.equal('spin_penalty' in report,false);
+    assert.equal(report.initial_word_speed_index,5);
     assert.equal(report.layout,'spin');
     mock.failLane = 'spin-0';
     await page.keyboard.press('Space');
@@ -80,15 +82,15 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await press(CLOCK_IDS.undo);
     assert.equal(await page.locator('#prediction-status').isVisible(),false);
 
-    await open('&spinCompletions=3&spinComplete=1&spinSearch=twice');
+    await open('&experiment=1&reference=cat&spinCompletions=3&spinSearch=twice');
     await page.keyboard.press('Space');
     assert.deepEqual(await active(),['the','a','i','is']);
     await page.keyboard.press('Space');
     await ready();
     assert.deepEqual(await active(),['catch','cats','car','a','Undo spelling']);
-    assert.equal(await page.evaluate(() => quickClickExperiment.report().spin_completions),3);
-
-    assert.equal(await page.evaluate(() => quickClickExperiment.report().spin_search),'twice');
+    const custom = await page.evaluate(() => quickClickExperiment.report());
+    assert.deepEqual([custom.spin_completions, custom.spin_complete, custom.spin_search],[3,1,'twice']);
+    assert.deepEqual([custom.initial_speed_index, custom.initial_word_speed_index],[2,3]);
     for (let n=2; n<=3; n++) {
         await page.keyboard.press('Space');
         await ready();
@@ -96,15 +98,14 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual(requests.slice(-2).map(r => r.lane),['spin-0','spin-2']);
     assert.equal((await state()).spin.search,'twice');
 
-    await open('&spinCompletions=4&spinComplete=1&spinPenalty=0.3&spinSearch=top2-half', 3);
+    await open();
     await page.keyboard.press('Space');
     assert.deepEqual(await active(),['the','a','i','is']);
     await page.keyboard.press('Space');
     await ready();
     assert.deepEqual(await active(),['catch','cats','car','coffee','a','Undo spelling']);
     assert.deepEqual(await page.evaluate(() => [testKeyboard.rotate_index, testKeyboard.word_rotate_index]),[2,3]);
-    assert.equal((await state()).spin.penalty,0.3);
-    assert.equal((await state()).spin.search,'top2-half');
+    assert.deepEqual((await state()).spin,{revision:2, completions:4, complete:1, search:'top2-half'});
     if (process.env.QC_SPIN_SCREENSHOT) await page.screenshot({path:process.env.QC_SPIN_SCREENSHOT});
     await press(4);
     assert.equal((await state()).typed,'a ');
@@ -118,16 +119,15 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
         lengths.push(n);
         return r.fulfill({json:{prefix:[{text:'catch',logprob:-1}],best:[{text:['','a','at'][n],logprob:-2}]}});
     });
-    await open('&api=legacy&spinSearch=bad');
-    assert.equal((await state()).spin.search,'all');
-    assert.equal((await state()).spin.penalty,1);
+    await open('&api=legacy&spinSearch=bad&spinCompletions=5&spinComplete=0');
+    assert.deepEqual((await state()).spin,{revision:1, completions:4, complete:1, search:'top2-half'});
     await page.keyboard.press('Space');
     for (let n=1; n<=2; n++) {
         await page.keyboard.press('Space');
         await ready();
     }
     assert.deepEqual(lengths.sort(),[0,1,1,2]);
-    assert.deepEqual(await active(),['catch','a','at','Undo spelling']);
+    assert.deepEqual(await active(),['catch','a','Undo spelling']);
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('Spin search batches, supersession, clock placement, commit and Undo passed');
