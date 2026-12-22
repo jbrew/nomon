@@ -61,6 +61,17 @@ If the view changes to `waiting` after an Enter, start a two-second timer and di
 
 For each position being repeated, the engine ranks all 27 letter clocks by the saved log likelihoods at that position and assigns phases with the usual spacing algorithm. These scores are available in `snapshot.cscores`. Phases update immediately on **Spell again** and each repeated press. Prediction replies leave the rotating letter clocks alone. The first position beyond the saved spelling uses the character transition model immediately. Once the extra press discards the saved spelling, the next mixed response resumes the word-based ranking.
 
+## Spin
+
+Pass `{spin: true, spinPenalty: 1}` without other layouts or custom commands. The engine keeps one raw likelihood vector for each Space press. It sends a batch of `predict-words` effects with a shared `spin.revision`. Return the effect's `spin` object on each `prediction-response`. Each effect has its own `spin.length`.
+
+- Length zero uses the original N observations to search for words longer than N. Use TextSlinger autocomplete with `complete_prior: 0` and return the longer words in `prefix`. At word start this is the only request.
+- Each length i from 1 through N uses i observations. Fold press j (zero based) into position `j % i` by adding its log likelihoods to that position. Use `complete_prior: 1` with no insertions or deletions and return exact-length words in `best`. When i divides N, these words are complete. Otherwise they compete with the longer completions. The letter ranking uses position `N % i` for a partial repeat.
+
+Compare TextSlinger's `log_retained_joint_mass` across searches without normalizing each list or folded observation separately. Multiply each candidate's mass by `spinPenalty` for every return to the first letter. The number of returns is `Math.floor((N - 1) / i)` for an exact-length search and zero for the longer-word search. With nine presses, a three-letter word pays twice. The default factor is 1. A factor of 0 excludes repeated words.
+
+The engine waits for one reply per length and ignores stale revisions and duplicate replies. Space supersedes the batch. Enter is ignored until the current batch finishes. At a word boundary clocks 0–3 show next words. During spelling clocks 0–1 show completions and 2–3 show complete words. Missing candidates leave empty slots. Undo clears the pending presses or removes the last committed word. Neither the literal nor the command clock is active.
+
 ## Events and results
 
 `dispatch(event)` returns `{snapshot, effects}` synchronously. `getSnapshot()` returns the current snapshot without changing state. Returned objects and response data are detached from internal state. Dispatch `initialize` once; create another instance to restart. Time values are finite seconds from a consistent host time base. The engine never reads the time itself.
@@ -117,7 +128,7 @@ Snapshots describe logical phase angles. Existing canvas widgets may retain thei
 
 - With default placement, word clocks are ordered by alphabet slot, then BEST, literal, and Undo. Word candidates are deduplicated case-insensitively with the first occurrence kept before sorting.
 - Midword Undo discards the click attempt; between-word Undo removes the last text commit. Every non-Undo commit trains the delay model, with no simulator correctness oracle. Rollback stores only one prior model update, so repeated text Undo does not repeatedly undo learning.
-- Word-response arrival order is authoritative. There are no revision IDs or stale-response filtering. Repeated responses can reset phases without recomputing a fresh letter prior.
+- For layouts other than Spin and EOW, word-response arrival order is authoritative. Repeated responses can reset phases without recomputing a fresh letter prior.
 - The original shared response gate is retained: usually readiness follows both character and word loading, but two word responses can open the gate before the matrix completes. Missing matrix rows prevent transition-based reordering.
 - Speed changes affect only the letter period. Resize reflows word phases. Both are known existing quirks, not recommendations for future algorithm design.
 - Browser audio, focus/intro handling, fonts, widgets, and timers remain outside the engine. Old inference/LM files remain for legacy/reference purposes but are no longer imported by the active OneClick page. Unrelated tutorial code and the Python simulator are unchanged.

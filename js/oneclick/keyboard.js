@@ -3,9 +3,9 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
-import {theme, wordsPerLetter, layout, topLayout, rankedLayout, likelyCount} from './theme.js';
+import {theme, wordsPerLetter, layout, topLayout, rankedLayout, likelyCount, switchHeadings, spinPenalty} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
-import {EowClockGrid} from './eow-clock-grid.js';
+import {SwitchClockGrid} from './eow-clock-grid.js';
 import {Settings} from './settings.js';
 import {SwitchFocus, switchTiming} from './single-switch.mjs';
 import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
@@ -86,10 +86,10 @@ export class Keyboard{
            if (trial && (e.key === "Tab" || e.target.id === "trial-finish")) return;
            e.preventDefault();
            if (this.focus && (e.key !== " " || e.repeat)) return;
-           if (layout === 'eow' && (e.repeat || this.engine_snapshot.eow.view === 'waiting')) return;
+           if (switchHeadings && (e.repeat || this.engine_snapshot.eow?.view === 'waiting')) return;
            if (this.focus?.loadingWords) return;
            const words = this.focus ? !this.settings?.open && this.focus.group === 'words' : e.key === "Enter";
-           if (layout === 'eow' && words && !this.settings?.open &&
+           if (switchHeadings && words && !this.settings?.open &&
                (!this.engine_snapshot.word_response_complete || !this.valid_word_indices.length)) return;
            if (this.press_sign && (e.key === " " || e.key === "Enter")) this.press_sign.show(words);
            // While Settings is open, it takes the switch presses.
@@ -132,6 +132,7 @@ export class Keyboard{
             trial.initialSpeed = this.rotate_index;
             trial.wordsPerLetter = rankedLayout ? null : wordsPerLetter;
             trial.likelyCount = likelyCount;
+            if (layout === 'spin') trial.spinPenalty = spinPenalty;
             trial.initialTiming = timing;
             trial.letterPhase = letterPhase;
             trial.wordPhase = wordPhase;
@@ -148,10 +149,10 @@ export class Keyboard{
             document.getElementById('latency-mean').textContent = mean === null ? '—' : Math.round(mean);
             document.getElementById('latency-max').textContent = maximum === null ? '—' : Math.round(maximum);
         }, trial);
-        const hasSettings = topLayout || theme.finish_card;
+        const hasSettings = layout !== 'spin' && (topLayout || theme.finish_card);
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            eow: layout === 'eow', letterPhase, wordPhase,
+            eow: layout === 'eow', spin: layout === 'spin', spinPenalty, letterPhase, wordPhase,
             commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;
@@ -216,7 +217,7 @@ export class Keyboard{
                     if (snapshot.word_response_complete || snapshot.eow) {
                         this.textbox.draw_text(snapshot.typed, snapshot.top_word, snapshot.observations.length);
                     }
-                    if (!snapshot.eow) {
+                    if (!switchHeadings) {
                         for (const item of snapshot.letters.clocks) {
                             const clock = this.clockgrid.clocks[this.clockgrid.get_letter_clock_index(item.id)];
                             clock.highlighted = true;
@@ -293,7 +294,7 @@ export class Keyboard{
         // Repaint both groups together without changing their clock phases.
         this.clockface_canvas.clear();
         this.render_word_clocks();
-        if (layout === 'eow') return;
+        if (switchHeadings) return;
         for (const clock of this.clockgrid.clocks) {
             if (!clock.is_word_clock) clock.draw_face();
         }
@@ -418,7 +419,7 @@ export class Keyboard{
 
         this.info_button = document.getElementById("help_button");
         this.info_button.onclick = function () {
-            if (this.focus || layout === 'eow') {
+            if (this.focus || switchHeadings) {
                 this.last_press_time = null;
                 this.reset_focus();
                 document.getElementById('instructions-overlay').style.display = 'flex';
@@ -481,7 +482,7 @@ export class Keyboard{
             const letters = kconfig.key_chars;
             const rows = [letters.slice(0, 9), letters.slice(9, 18), letters.slice(18)];
             this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, rows);
-            this.clockgrid = layout === 'eow' ? new EowClockGrid(this) : new TopClockGrid(this);
+            this.clockgrid = switchHeadings ? new SwitchClockGrid(this) : new TopClockGrid(this);
             this.gaussian_plot = new widgets.GaussianPlot(this.output_canvas, this.clockgrid);
         } else {
             this.keygrid = new widgets.KeyGrid(this.keygrid_canvas, kconfig.alpha_target_layout);

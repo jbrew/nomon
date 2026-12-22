@@ -2,7 +2,7 @@
 import {createTextSlingerTransport} from './textslinger-transport.mjs?v=trial1';
 // Legacy HTTP API used by ?api=legacy.
 const LM_SERVER = 'https://api.imagineville.org';
-// Each word request supersedes the ones before it: a slow reply to an earlier press is
+// Each word batch supersedes the ones before it: a slow reply to an earlier press is
 // dropped, so it can't replace the words for what has been typed since.
 let latestWordRequest = 0;
 
@@ -15,10 +15,17 @@ function asTokens(data) {
 }
 
 function executeLegacyEffects(effects, respond, recordLatency, trial) {
+    const batch = effects.some(e => e.type === 'predict-words') ? ++latestWordRequest : null;
+    // Legacy provides both lists in one response for the original spelling.
+    const original = effects.find(e => e.spin?.length === 0);
+    const count = original?.distribs.length;
+    let remaining = count || 1;
+    const batchStart = performance.now();
     for (const effect of effects) {
+        if (count && effect === original) continue;
         const words = effect.type === 'predict-words';
         if (!words && effect.type !== 'predict-characters') continue;
-        const id = words ? ++latestWordRequest : effect.index;
+        const id = words ? batch : effect.index;
         const label = `[QuickClick legacy #${id}]`;
         const {left, numBest, numPrefix, distribs, config} = effect;
         const xhr = new XMLHttpRequest();
@@ -31,11 +38,21 @@ function executeLegacyEffects(effects, respond, recordLatency, trial) {
         }
         const body = words ? JSON.stringify({left, numBest, numPrefix, distribs, config}) : null;
         const done = trial?.request({operation: words ? 'words' : 'characters',
-            request_id: (words ? 'word-' : 'character-') + id, left_context: left, clicks: distribs?.length ?? null});
+            request_id: (words ? 'word-' : 'character-') + id + (effect.spin ? '-' + effect.spin.length : ''),
+            left_context: left, clicks: distribs?.length ?? null});
         const started = performance.now();
+        function spinResult(data) {
+            if (id !== latestWordRequest) return;
+            if (--remaining === 0) recordLatency(performance.now() - batchStart);
+            respond({type: 'prediction-response', data, spin: effect.spin});
+            if (count && effect.spin.length === count) {
+                respond({type: 'prediction-response', data, spin: original.spin});
+            }
+        }
         function failed(reason) {
             done?.('failed', performance.now() - started, reason);
             console.error(label, reason);
+            if (effect.spin) spinResult({prefix: [], best: []});
         }
         xhr.onerror = () => failed('Network error');
         xhr.onabort = () => failed('Request aborted');
@@ -54,6 +71,7 @@ function executeLegacyEffects(effects, respond, recordLatency, trial) {
                 return;
             }
             done?.('accepted', elapsed);
+            if (effect.spin) return spinResult(data);
             if (words) {
                 recordLatency(elapsed);
                 console.log(label, 'top word predictions', {

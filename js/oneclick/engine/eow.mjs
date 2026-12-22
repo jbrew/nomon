@@ -15,6 +15,31 @@ const bonakerWordShifts = {
     actionStart: {3: 85}, actionWord: {4: 16}
 };
 
+// Condition on another letter being needed. The ranked list already
+// accounts for the committed context and all the noisy presses so far.
+export function nextLetterScores(candidates, position, bigram) {
+    const fallback = bigram ?? alphabet.map(() => 0);
+    const mass = alphabet.map(() => 0);
+    let maxLog, total = 0;
+    for (const {text, logprob, nextIndex = position} of candidates) {
+        const id = alphabet.indexOf(text.charAt(nextIndex).toLowerCase());
+        if (id < 0 || !Number.isFinite(logprob)) continue;
+        // The list is ranked. Scale by the best usable continuation so
+        // even very small joint likelihoods can be summed safely.
+        maxLog ??= logprob;
+        const weight = Math.exp(logprob - maxLog);
+        mass[id] += weight;
+        total += weight;
+    }
+    if (!total) return fallback;
+
+    const maxFallback = Math.max(...fallback);
+    const weights = fallback.map(score => Math.exp(score - maxFallback));
+    const sum = weights.reduce((a, b) => a + b, 0);
+    return mass.map((value, i) => Math.log(
+        (1 - fallbackWeight) * value / total + fallbackWeight * weights[i] / sum));
+}
+
 // One spelling revision owns both searches. Freeze the menu on entry so a
 // late response can never change a target the user is already aiming for.
 export class EndOfWord {
@@ -47,31 +72,6 @@ export class EndOfWord {
     wordShift(row, length, count, ticks, policy) {
         if (policy !== 'bonaker' || ticks !== 91) return 0;
         return bonakerWordShifts[row + (length ? 'Word' : 'Start')][count] ?? 0;
-    }
-
-    // Condition on another letter being needed. The mixed search already
-    // accounts for the committed context and all the noisy presses so far.
-    nextLetterScores(position, bigram) {
-        const fallback = bigram ?? alphabet.map(() => 0);
-        const mass = alphabet.map(() => 0);
-        let maxLog, total = 0;
-        for (const {text, logprob} of this.mixed) {
-            const id = alphabet.indexOf(text.charAt(position).toLowerCase());
-            if (id < 0 || !Number.isFinite(logprob)) continue;
-            // The list is ranked. Scale by the best usable continuation so
-            // even very small joint likelihoods can be summed safely.
-            maxLog ??= logprob;
-            const weight = Math.exp(logprob - maxLog);
-            mass[id] += weight;
-            total += weight;
-        }
-        if (!total) return fallback;
-
-        const maxFallback = Math.max(...fallback);
-        const weights = fallback.map(score => Math.exp(score - maxFallback));
-        const sum = weights.reduce((a, b) => a + b, 0);
-        return mass.map((value, i) => Math.log(
-            (1 - fallbackWeight) * value / total + fallbackWeight * weights[i] / sum));
     }
 
     // Align by position provisionally. An extra press makes every earlier

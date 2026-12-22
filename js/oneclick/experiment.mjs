@@ -12,6 +12,7 @@ export function enterClockSnapshot(before, time) {
         else if (id === CLOCK_IDS.command) kind = 'command';
         else if (id === CLOCK_IDS.literal) kind = 'literal';
         else if (!letters) kind = 'next_word';
+        else if (before.spin) kind = before.best_words.some(word => word.clock_id === id) ? 'whole_word' : 'completion';
         else kind = label.length === letters ? 'whole_word' : 'completion';
         return {id, label, kind, phase};
     });
@@ -151,6 +152,7 @@ export class Experiment {
         return structuredClone({schema_version: 2, started_at: this.startedAt, duration_ms: this.elapsed(),
             model: this.model, theme: this.theme, initial_speed_index: this.initialSpeed,
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
+            ...(this.layout === 'spin' && {spin_penalty: this.spinPenalty}),
             ...(this.letterPhase && {letter_phase: this.letterPhase}),
             ...(this.wordPhase && {word_phase: this.wordPhase}),
             ...(timing ? {switches: timing.letterRotations === undefined ? 2 : 1, initial_word_speed_index: timing.wordSpeed} : {}),

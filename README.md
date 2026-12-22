@@ -34,6 +34,16 @@ Including Undo, `top6` and `top` each offer up to four Enter clocks at word star
 
 In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
 
+### Spin
+
+After deployment, open [Spin at letter speed 2 and word speed 5](https://quickclick.imagineville.org/?layout=spin&letterSpeed=2&wordSpeed=5). Press Space at noon for each letter and Enter at noon to choose a word. If you reach the end without seeing your word, start spelling from the first letter again. You can choose the word at any point.
+
+At a word boundary, Spin offers four next words. During spelling, the first two slots show completions and the other two show complete words. For example, after `catca`, **cat** can appear as a completion. After `catcat` or `catcatcat`, it can appear as a complete word. Each pass adds evidence to the preceding ones. **Undo** clears all pending passes or removes the last committed word at a word boundary. It only appears when there is something to undo. Spin has no literal or Settings clock.
+
+The optional `spinPenalty` URL parameter multiplies a candidate’s score each time its spelling starts over. The default of `1` gives all lengths equal treatment. With `&spinPenalty=0.5`, the second pass receives half weight and the third receives one quarter. The accepted range is 0–1. Zero excludes repeated spellings. Spin ignores `words`.
+
+For N presses, QuickClick sends TextSlinger N exact-length searches plus one search for longer words in parallel. It displays the predictions together. The latency display measures the wait for the whole set. During a search you can keep spelling. QuickClick ignores Enter until the new choices appear.
+
 ### End of word
 
 Open [EOW at speeds 2 and 5](https://quickclick.imagineville.org/?layout=eow&letterSpeed=2&wordSpeed=5) after deployment. Use Space for letters and Enter for the three most likely words. The fourth Enter clock opens a menu. This layout ignores `words`.

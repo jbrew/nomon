@@ -35,12 +35,15 @@ export function wordResponse(data, clicks) {
 }
 
 export function wordRequest(effect, completeOnly = false) {
+    const {spin} = effect;
+    const exact = completeOnly || spin?.length > 0;
+    const lane = spin ? 'spin-' + spin.length : completeOnly ? 'eow-complete' : 'noisy-current';
     return {
-        operation: 'words', lane: completeOnly ? 'eow-complete' : 'noisy-current', left_context: effect.left,
-        nbest: completeOnly ? 7 : 200, word_spelling_characters: alphabet, word_ending_characters: [' '],
+        operation: 'words', lane, left_context: effect.left,
+        nbest: exact ? 7 : 200, word_spelling_characters: alphabet, word_ending_characters: [' '],
         // Widen only the background search for the End of word menu.
         ...(completeOnly ? {word_config: {beam_best: 8, max_active_hypotheses: 320}} : {}),
-        input_channel: {complete_prior: completeOnly ? 1 : 0.5, channel_insertion_probability: 0,
+        input_channel: {complete_prior: exact ? 1 : spin ? 0 : 0.5, channel_insertion_probability: 0,
             channel_deletion_probability: 0, uniform_mixture_probability: 0},
         input_events: effect.distribs.map(({distrib}) => ({
             // The protocol requires a background density even when insertion probability is zero.
@@ -127,12 +130,14 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             }
             pending.delete(lane);
             onStatus(errors.get(lane));
+            // An invalid result for one length must not disable every Enter target.
+            if (lane.startsWith('spin-')) job.respond({type: 'prediction-response', data: {prefix: [], best: []}});
             return;
         }
         done?.('accepted', elapsed);
         pending.delete(lane);
         if (isWordRequest) {
-            recordLatency(elapsed);
+            if (!lane.startsWith('spin-')) recordLatency(elapsed);
             if (lane !== 'completion') console.log(label, 'top word predictions', response.data.words.predictions.slice(0, 5).map(item => item.word));
         }
         errors.delete(lane);
@@ -166,6 +171,13 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
     return (effects, respond) => {
         if (!effects.length) return;
         revision++;
+        let remaining = effects.filter(effect => effect.spin).length;
+        const started = performance.now();
+        if (remaining) {
+            // Drop any longer, obsolete searches too, including on reconnect.
+            for (const lane of pending.keys()) if (lane.startsWith('spin-')) pending.delete(lane);
+            for (const lane of errors.keys()) if (lane.startsWith('spin-')) errors.delete(lane);
+        }
         const rows = effects.filter(effect => effect.type === 'predict-characters');
         if (rows.length) {
             queue({operation: 'lookahead', lane: 'transition-matrix', replaceable: false,
@@ -177,6 +189,14 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             if (effect.type === 'predict-words') {
                 const {eowRevision, distribs} = effect;
                 const decode = data => wordResponse(data, distribs.length);
+                if (effect.spin) {
+                    queue(wordRequest(effect), decode, event => {
+                        // The user waits for the entire row, not the average lane.
+                        if (--remaining === 0) recordLatency(performance.now() - started);
+                        respond({...event, spin: effect.spin});
+                    });
+                    continue;
+                }
                 if (eowRevision === undefined) {
                     queue(wordRequest(effect), decode, respond);
                     continue;

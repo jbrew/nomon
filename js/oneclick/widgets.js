@@ -1,5 +1,5 @@
 import * as kconfig from './kconfig.js';
-import {theme, rounded_rect, topLayout, likelyCount, layout} from './theme.js';
+import {theme, rounded_rect, topLayout, likelyCount, switchHeadings} from './theme.js';
 
 // Global variable to track font setting
 var current_font = 'regular';
@@ -184,7 +184,7 @@ export class KeyGrid {
     generate_layout() {
         const narrow = this.keygrid_canvas.window_width < 1050;
         this.predictionRows = narrow ? 2 : 1;
-        if (layout === 'eow') this.predictionRows = 1;
+        if (switchHeadings) this.predictionRows = 1;
         if (likelyCount !== null) {
             // Size for the literal too, so entering a letter never moves the letter clocks.
             this.predictionRows = Math.min(3, Math.ceil((likelyCount + 1) / (narrow ? 4 : 7)));
@@ -193,7 +193,7 @@ export class KeyGrid {
         this.predictionHeight = topLayout ? this.keygrid_canvas.screen_height * predictionShare : 0;
         // Both EOW views use the same two headings. The second one needs
         // its own space above the first row of letter cards.
-        this.groupHeaderHeight = layout === 'eow' ? Math.min(100, this.keygrid_canvas.screen_height * .14) : 0;
+        this.groupHeaderHeight = switchHeadings ? Math.min(100, this.keygrid_canvas.screen_height * .14) : 0;
         const letterTop = this.predictionHeight + this.groupHeaderHeight;
         const letterHeight = this.keygrid_canvas.screen_height - letterTop;
         var y_height = letterHeight / this.target_layout.length * 0.95;
@@ -951,7 +951,7 @@ export class Clock{
         ctx.arc(this.x_pos, this.y_pos, this.radius, 0, 2 * Math.PI);
         // EOW uses the same switch colours for the headings, tracks and moving dots.
         const track = w && this.highlighted && !this.winner && !this.stale && theme.dot_track_word ? theme.dot_track_word
-            : w || layout === 'eow' || this.winner || this.stale ? this.state_colour(theme.ring) : theme.dot_track;
+            : w || switchHeadings || this.winner || this.stale ? this.state_colour(theme.ring) : theme.dot_track;
         ctx.strokeStyle = this.focus_colour(track, theme.ring.stale);
         ctx.lineWidth = (thick ? 12 : 7) * u;
         ctx.stroke();
@@ -983,7 +983,7 @@ export class Clock{
             ctx.restore();
         }
         var colour = this.focus_colour(this.winner ? theme.hand.winner : this.stale ? theme.hand.stale
-            : (w || layout === 'eow') && !theme.dot_plain ? this.state_colour(theme.hand) : theme.text);
+            : (w || switchHeadings) && !theme.dot_plain ? this.state_colour(theme.hand) : theme.text);
         ctx.save();
         ctx.beginPath();
         ctx.arc(x, y, R, this.angle - 0.96, this.angle);
@@ -997,7 +997,7 @@ export class Clock{
         ctx.arc(x + Math.cos(this.angle) * R, y + Math.sin(this.angle) * R, dot_r, 0, 2 * Math.PI);
         // Keep the dot distinct from the noon target even in greyscale.
         // Stroke first so the full dot radius is preserved.
-        if (layout === 'eow') {
+        if (switchHeadings) {
             ctx.strokeStyle = theme.face;
             ctx.lineWidth = 3 * u;
             ctx.stroke();
@@ -1195,7 +1195,7 @@ export class GaussianPlot{
     calculate_size(){
         if (topLayout) {
             const {screen_width: width, screen_height: height} = this.face_canvas;
-            const card = layout === 'eow' ? this.face_canvas.actionCard : null;
+            const card = switchHeadings ? this.face_canvas.actionCard : null;
             this.box_x_offset = card?.x ?? width * 0.61;
             this.box_y_offset = 0;
             this.box_width = card?.width ?? width * 0.14;
@@ -1920,7 +1920,7 @@ export class Textbox{
     calculate_size(){
         this.box.style['top'] = this.output_canvas.canvas.style.top;
         const {screen_width, resolution_factor, screen_fill_factor} = this.output_canvas;
-        const textWidth = layout === 'eow' ? this.output_canvas.actionCard.x * screen_fill_factor / resolution_factor - 15
+        const textWidth = switchHeadings ? this.output_canvas.actionCard.x * screen_fill_factor / resolution_factor - 15
             : screen_width / resolution_factor * 3/5 - 20;
         this.box.style.width = textWidth + 'px';
         this.box.style['height'] = ((this.output_canvas.screen_height/2)*0.9).toString().concat("px");

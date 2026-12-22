@@ -52,13 +52,13 @@ function morePreview(ctx, words, x, y, w, h, colour) {
     });
 }
 
-// The fourth column stays in place even when the model returns a short list.
-// Menu actions use the word speed but keep the keyboard colour and Space switch.
-export class EowClockGrid extends TopClockGrid {
+// EOW and Spin share the switch headings and letter grid. Keep each group
+// of word choices in fixed columns even when the model returns a short list.
+export class SwitchClockGrid extends TopClockGrid {
     update(state) {
         const {clockface_canvas: face, clockhand_canvas: hand, keygrid, focus} = this.keyboard;
         const {screen_width: width, screen_height: height, ctx} = face;
-        const {view} = state.eow;
+        const view = state.eow?.view ?? 'typing';
         const menu = view === 'menu';
         const midWord = !!state.observations.length;
         face.clear();
@@ -81,27 +81,34 @@ export class EowClockGrid extends TopClockGrid {
             }
         }
         const rowHeight = menu ? height / 2 : keygrid.predictionHeight;
-        const pitch = width / 4;
+        const ids = state.spin ? [0, 1, 2, 3, CLOCK_IDS.undo]
+            : [0, 1, 2, !menu ? CLOCK_IDS.command : midWord ? CLOCK_IDS.literal : 3];
+        const pitch = width / ids.length;
         const gap = Math.min(12, rowHeight * 0.045, pitch * 0.04);
         const header = keygrid.groupHeaderHeight;
         const labelSize = Math.min(27, header * 0.54, pitch * 0.14);
-        const words = !menu ? 'Predictions' : midWord ? 'Complete words' : 'More predictions';
+        const words = state.spin ? (midWord ? 'Completions' : 'Next words')
+            : !menu ? 'Predictions' : midWord ? 'Complete words' : 'More predictions';
         const letters = menu ? 'Actions' : 'Letters';
         const secondY = rowHeight + header / 2;
+        const titleWidth = pitch * (state.spin ? 1.9 : 2.8);
         if (focus) {
-            caption(ctx, words.toUpperCase(), 2 * gap, header / 2, labelSize, pitch * 2.8);
+            caption(ctx, words.toUpperCase(), 2 * gap, header / 2, labelSize, titleWidth);
             caption(ctx, letters.toUpperCase(), 2 * gap, secondY, labelSize, width / 2);
         } else {
-            switchHeading(ctx, 'Enter', words, theme.hand.word, 2 * gap, header / 2, pitch * 2.8, header);
-            switchHeading(ctx, 'Space', letters, theme.hand.letter, 2 * gap, secondY, pitch * 2.8, header);
+            switchHeading(ctx, 'Enter', words, theme.hand.word, 2 * gap, header / 2, titleWidth, header);
+            switchHeading(ctx, 'Space', letters, theme.hand.letter, 2 * gap, secondY, titleWidth, header);
         }
-        const previous = state.eow.repeat_length;
+        const previous = state.eow?.repeat_length;
         if (!menu && previous) {
             const n = state.observations.length;
             const hint = n > previous ? 'Using new spelling only' : 'Spell again  ·  ' + n + ' of ' + previous + ' combined';
             caption(ctx, hint, width - 2 * gap, secondY, labelSize, width * .45, theme.text_secondary, 'right');
         }
-        if (!menu || midWord) {
+        if (state.spin && midWord) {
+            caption(ctx, 'Complete words', 2 * pitch + 2 * gap, header / 2,
+                Math.min(44, header * .45, titleWidth * .08) * .82, titleWidth, theme.text);
+        } else if (!state.spin && (!menu || midWord)) {
             caption(ctx, menu ? 'AS TYPED' : 'MENU', 3 * pitch + 2 * gap, header / 2, labelSize, pitch * 0.9);
         }
         if (menu && !state.words.clocks[0].active) {
@@ -110,8 +117,13 @@ export class EowClockGrid extends TopClockGrid {
                 center, (rowHeight + header) / 2, labelSize * 1.3, center * 1.8, theme.text_secondary, 'center');
         }
 
-        for (let col = 0; col < 4; col++) {
-            const id = col !== 3 ? col : !menu ? CLOCK_IDS.command : midWord ? CLOCK_IDS.literal : col;
+        if (state.spin && !state.word_response_complete) {
+            caption(ctx, 'Finding words…', width / 2, (rowHeight + header) / 2,
+                labelSize * 1.3, width * .9, theme.text_secondary, 'center');
+            return;
+        }
+
+        for (const [col, id] of ids.entries()) {
             const x = col * pitch + gap;
             const w = pitch - 2 * gap, h = rowHeight - header - gap;
             for (let row = 0; row <= Number(menu); row++) {
@@ -122,7 +134,8 @@ export class EowClockGrid extends TopClockGrid {
                 }
                 draw_card(ctx, x, y, w, h);
                 const radius = Math.min(h * .24, w * .18);
-                const label = !row && id === CLOCK_IDS.literal ? '“' + item.label + '”' : item.label;
+                let label = !row && id === CLOCK_IDS.literal ? '“' + item.label + '”' : item.label;
+                if (id === CLOCK_IDS.undo) label = midWord ? 'Undo spelling' : 'Undo “' + state.undo_hint.text + '”';
                 const preview = id === CLOCK_IDS.command && state.eow.more_preview.length > 0;
                 const clock = new Clock(face, hand, x + w * (preview ? .24 : .5), y + h / 2 - radius * .47, radius, label, !row);
                 clock.card_label = true;

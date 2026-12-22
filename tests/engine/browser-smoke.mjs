@@ -2,6 +2,7 @@ import {checkRowColumn} from './rowcol-browser.mjs';
 // Real page, real Keyboard, fixed WebSocket and legacy HTTP prediction responses. No live LM required.
 import {checkSingleSwitch} from './single-switch-browser.mjs';
 import {checkEow} from './eow-browser.mjs';
+import {checkSpin} from './spin-browser.mjs';
 import assert from 'node:assert/strict';
 import {simulatePhrase} from '../../scripts/simulate-phrase.mjs';
 import fs from 'node:fs/promises';
@@ -66,9 +67,11 @@ async function mockTextSlinger(page, model, requests, wordList) {
    requests.push(request);
    assert.equal(request.operation, 'words');
    const complete = request.lane === 'eow-complete';
-   assert.equal(request.nbest, complete ? 7 : 200);
+   const spin = request.lane.startsWith('spin-');
+   const exact = complete || (spin && request.lane !== 'spin-0');
+   assert.equal(request.nbest, exact ? 7 : 200);
    assert.deepEqual(request.word_config, complete ? {beam_best: 8, max_active_hypotheses: 320} : undefined);
-   assert.deepEqual(request.input_channel, {complete_prior: complete ? 1 : 0.5, channel_insertion_probability: 0,
+   assert.deepEqual(request.input_channel, {complete_prior: exact ? 1 : spin ? 0 : 0.5, channel_insertion_probability: 0,
     channel_deletion_probability: 0, uniform_mixture_probability: 0});
    assert.deepEqual(request.word_spelling_characters, alphabet);
    if (state.disconnectNext) {
@@ -80,7 +83,10 @@ async function mockTextSlinger(page, model, requests, wordList) {
    const words = wordList ? wordList(request) : ['cats', 'dog', 'apple', 'a'.repeat(clicks)].filter(Boolean);
    const sendWords = () => reply({words: {predictions: words.map((word, i) =>
     ({word, probability: {log_retained_joint_mass: -i - 0.1}}))}});
-   if (complete && state.failComplete) {
+   if (state.failLane === request.lane) {
+    state.failLane = null;
+    socket.send(JSON.stringify({request_id:request.request_id,revision:request.revision,status:'invalid_request'}));
+   } else if (complete && state.failComplete) {
     state.failComplete = false;
     socket.send(JSON.stringify({request_id:request.request_id,revision:request.revision,status:'timeout'}));
    } else if (complete && state.holdComplete) {
@@ -623,6 +629,7 @@ try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
  await checkRowColumn(browser, `http://127.0.0.1:${server.address().port}`);
  await checkModuleURLs('rowcol.html');
+ await checkSpin(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkEow(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkSingleSwitch(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkTopLayout(browser, 'likely');
