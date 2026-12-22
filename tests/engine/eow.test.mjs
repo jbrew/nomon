@@ -6,8 +6,8 @@ import {wordRequest, wordResponse} from '../../js/oneclick/textslinger-transport
 
 const next = ['i','the','a','and','it','to','you','of'];
 const options = words => words.map((text, rank) => ({text, rank, logprob: -rank}));
-function session(characterProbability = () => 1/27) {
-    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5});
+function session(characterProbability = () => 1/27, letterPhase = null) {
+    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterPhase});
     const state = engine.getSnapshot;
     let time = 0;
     const send = (type, fields = {}) => engine.dispatch({type, time, ...fields});
@@ -42,6 +42,37 @@ function checkPhaseOrder({letters}, leading) {
     const labels = spaced.slice(0, leading.length).map(phase => letters.clocks.find(c => c.phase === phase).label);
     assert.equal(labels.join(''), leading);
 }
+
+test('Bonaker rotates all EOW letters together at speed 2 and leaves menu phases alone', () => {
+    const original = session(), tuned = session(undefined, 'bonaker');
+    const both = action => [original,tuned].forEach(action);
+    const check = shift => {
+        const a = original.state(), b = tuned.state();
+        assert.deepEqual(b.letters.phases, a.letters.phases.map(p => (p + shift) % a.letters.num_divs_time));
+        assert.deepEqual(b.valid_word_indices.map(i => b.words.phases[i]), a.valid_word_indices.map(i => a.words.phases[i]));
+        assert.equal(b.letters.period, a.letters.period);
+        assert.deepEqual(b.literal_word, a.literal_word);
+    };
+    check(85);
+    both(s => s.send('speed-change',{group:'letters',index:5}));
+    check(0);
+    both(s => s.send('speed-change',{group:'letters',index:2}));
+    check(85);
+    both(s => {s.space(19);s.predict(['the','to']);s.complete([]);});
+    check(80);
+    both(s => s.open());
+    check(0);
+    both(s => s.space(1));
+    check(80);
+    both(s => {s.open();s.space(3);s.predict(next);});
+    check(96);
+    both(s => {s.space(19);s.predict(['the','to']);});
+    check(96);
+    both(s => {s.space(7);s.predict(['the','there']);});
+    check(80);
+    both(s => {s.enter(0);s.predict(next);});
+    check(85);
+});
 
 test('EOW uses first letters at each word boundary and clears the prior while loading', () => {
     const {state,send,enter,space,open,predict} = session();

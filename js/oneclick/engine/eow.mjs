@@ -3,6 +3,10 @@ import {key_chars as alphabet} from './keyboard-config.mjs';
 // Keep some weight on letters missing from the finite word list.
 const fallbackWeight = 0.10;
 
+// Common rotations in 40 ms ticks. The Bonaker letter-acquisition model
+// was fitted at speed 2 only (123 ticks per turn). Preserve every pairwise gap.
+const bonakerShifts = {start: 85, continuing: 80, repeat: 96};
+
 // One spelling revision owns both searches. Freeze the menu on entry so a
 // late response can never change a target the user is already aiming for.
 export class EndOfWord {
@@ -24,6 +28,12 @@ export class EndOfWord {
     receive(words, source) {
         this.complete = words;
         this.source = source;
+    }
+
+    letterShift(length, speed, policy) {
+        if (policy !== 'bonaker' || speed !== 2) return 0;
+        if (this.previous) return bonakerShifts.repeat;
+        return length ? bonakerShifts.continuing : bonakerShifts.start;
     }
 
     // Condition on another letter being needed. The mixed search already

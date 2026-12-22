@@ -72,7 +72,7 @@ function phaseAngle(group, id) {
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({rotateIndex = config.default_rotate_ind, wordRotateIndex,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
-    likelyCount = null, eow = false, commands = []} = {}) {
+    likelyCount = null, eow = false, letterPhase = null, commands = []} = {}) {
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
     if ([top5, top6, likelyCount !== null].filter(Boolean).length > 1) {
         throw new TypeError('Choose at most one of likelyCount, top5 and top6');
@@ -262,7 +262,11 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
         const weights = saved ?? scores;
         const sorted = alphabet.map((_, i) => i).sort((a,b) => weights[b] - weights[a]);
         const spaced = new SpacedArray(letters.num_divs_time).arr;
-        sorted.forEach((id, rank) => {letters.phases[id] = spaced[rank % letters.num_divs_time];});
+        const shift = end?.letterShift(observations.length, rotateIndex, letterPhase) ?? 0;
+        sorted.forEach((id, rank) => {
+            const phase = spaced[rank % letters.num_divs_time];
+            letters.phases[id] = shift ? (phase + shift) % letters.num_divs_time : phase;
+        });
         if (scores === prior && scores[sorted[0]] - scores[sorted[1]] > config.max_init_diff) {
             scores[sorted[0]] = scores[sorted[1]] + config.max_init_diff;
         }

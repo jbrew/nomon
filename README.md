@@ -46,6 +46,8 @@ At a word boundary, the list beside **More** previews up to four additional pred
 
 EOW uses the current sentence and your presses so far to spread likely next letters apart in time. For example, after one press, both **the** and **that** contribute to the score for **h**. QuickClick uses all available continuations in the main prediction response, including words outside the visible list. This requires no extra request and leaves the clock speeds unchanged.
 
+To try the experimental [Bonaker letter timing at speeds 2 and 5](https://quickclick.imagineville.org/?layout=eow&switches=2&letterSpeed=2&wordSpeed=5&letterPhase=bonaker) after deployment, add `letterPhase=bonaker` to two-switch EOW at letter speed 2. This gives the most likely letter more time to reach noon. All letter hands move together, keeping their relative spacing. The first noon crossing for the highest-ranked letter is 3.98 seconds after placement at word start, 4.18 seconds during spelling and 3.54 seconds during **Spell again**. You can press on any crossing. Other letter speeds, one-switch mode and URLs without this option retain the original phases.
+
 | Menu | Enter selects | Space selects |
 | --- | --- | --- |
 | **More** before typing | Next-word predictions ranked 4–7 | Undo if available, Go back, Settings |
