@@ -68,10 +68,11 @@ export class Keyboard{
         this.clockhand_canvas_word = new widgets.OutputCanvas("clock_hand_word", this.keygrid_canvas.screen_height / 2 + this.keygrid_canvas.topbar_height, 3);
 
         const params = new URLSearchParams(location.search);
-        const letterPhase = layout === 'eow' && params.get('switches') !== '1' &&
-            params.get('letterPhase') === 'bonaker' ? 'bonaker' : null;
         const timing = switchTiming(params, prev_data?.rotate_index);
         this.focus = params.get('switches') === '1' ? new SwitchFocus(timing.letterRotations, timing.wordRotations) : null;
+        const phasePolicy = key => layout === 'eow' && !this.focus && params.get(key) === 'bonaker' ? 'bonaker' : null;
+        const letterPhase = phasePolicy('letterPhase');
+        const wordPhase = phasePolicy('wordPhase');
         if (this.focus) {
             this.focus_label = document.getElementById('switch-focus');
             this.focus_label.hidden = false;
@@ -133,6 +134,7 @@ export class Keyboard{
             trial.likelyCount = likelyCount;
             trial.initialTiming = timing;
             trial.letterPhase = letterPhase;
+            trial.wordPhase = wordPhase;
         }
         this.now = now;
         this.transport = transport ?? createPredictionTransport(params, message => {
@@ -149,7 +151,7 @@ export class Keyboard{
         const hasSettings = topLayout || theme.finish_card;
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            eow: layout === 'eow', letterPhase,
+            eow: layout === 'eow', letterPhase, wordPhase,
             commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;

@@ -13,8 +13,8 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
         if (request.lane === 'eow-complete') return n === 1 ? ['a','b','c','d','e'] : ['we','be','my','he'];
         return n === 1 ? ['and','a','at','apple','x','y','z'] : ['there','this','than','as','in','of'];
     });
-    const open = async (switches, theme = 'bloom', phase = '') => {
-        await page.goto(origin + '/html/oneclick.html?layout=eow&letterSpeed=2&wordSpeed=5&experiment=1&reference=the&switches='+switches+'&theme='+theme+'&letterPhase='+phase);
+    const open = async (switches, theme = 'bloom', phase = '', wordPhase = '') => {
+        await page.goto(origin + '/html/oneclick.html?layout=eow&letterSpeed=2&wordSpeed=5&experiment=1&reference=the&switches='+switches+'&theme='+theme+'&letterPhase='+phase+'&wordPhase='+wordPhase);
         await page.evaluate(async () => {
             const mod = await import(document.getElementById('quickclick-module').src);
             clearInterval(mod.animationTimer);
@@ -330,8 +330,20 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await ready();
     assert.equal((await state()).letters.clocks[13].phase, 80);
     assert.equal(await page.evaluate(() => quickClickExperiment.report().letter_phase), 'bonaker');
-    await open(1,'bloom','bonaker');
+    assert.equal((await state()).words.phases[0], 0);
+    await open(2,'bloom','bonaker','bonaker');
+    assert.equal((await state()).letters.clocks[19].phase, 85);
+    assert.equal((await state()).words.phases[0], 22);
+    await word(86);
+    assert.equal((await state()).words.phases[0], 32);
+    await space(1);
+    await space(19);
+    await ready();
+    assert.equal((await state()).words.phases[0], 90);
+    assert.equal(await page.evaluate(() => quickClickExperiment.report().word_phase), 'bonaker');
+    await open(1,'bloom','bonaker','bonaker');
     assert.equal((await state()).letters.clocks[19].phase, 0);
+    assert.equal((await state()).words.phases[0], 0);
     assert.deepEqual(errors, []);
     await page.close();
     console.log('EOW menus, timeout, separate searches, second pass, Settings, Undo and single switch passed');

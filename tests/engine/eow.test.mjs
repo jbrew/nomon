@@ -6,8 +6,8 @@ import {wordRequest, wordResponse} from '../../js/oneclick/textslinger-transport
 
 const next = ['i','the','a','and','it','to','you','of'];
 const options = words => words.map((text, rank) => ({text, rank, logprob: -rank}));
-function session(characterProbability = () => 1/27, letterPhase = null) {
-    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterPhase});
+function session(characterProbability = () => 1/27, letterPhase = null, wordPhase = null) {
+    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterPhase, wordPhase});
     const state = engine.getSnapshot;
     let time = 0;
     const send = (type, fields = {}) => engine.dispatch({type, time, ...fields});
@@ -43,7 +43,7 @@ function checkPhaseOrder({letters}, leading) {
     assert.equal(labels.join(''), leading);
 }
 
-test('Bonaker rotates all EOW letters together at speed 2 and leaves menu phases alone', () => {
+test('Bonaker letter-only timing rotates all EOW letters together at speed 2 and leaves menu phases alone', () => {
     const original = session(), tuned = session(undefined, 'bonaker');
     const both = action => [original,tuned].forEach(action);
     const check = shift => {
@@ -72,6 +72,56 @@ test('Bonaker rotates all EOW letters together at speed 2 and leaves menu phases
     check(80);
     both(s => {s.enter(0);s.predict(next);});
     check(85);
+});
+
+test('Joint timing rotates Enter and menu rows independently without changing their gaps', () => {
+    const {state,enter,open,space,predict,complete,send} = session(undefined,'bonaker','bonaker');
+    const phases = group => state()[group].clocks.filter(c => c.active).map(c => c.phase);
+    assert.equal(state().letters.phases[8],85);
+    assert.deepEqual(phases('words'),[22,44,67,90]);
+    open();
+    assert.deepEqual(phases('words'),[32,54,77,9]);
+    assert.deepEqual(phases('letters'),[0,45]); // No Undo at sentence start.
+    space(1);
+    enter(0);
+    predict(next);
+    open();
+    assert.deepEqual(phases('letters'),[85,24,54]);
+    space(1);
+    space(19);
+    predict(['the','this','to']);
+    complete(['a','b','c']);
+    assert.deepEqual(phases('words'),[90,21,44,67]);
+    open();
+    assert.deepEqual(phases('letters'),[16,38,61,84]);
+    assert.deepEqual(phases('words'),[78,9,32,55]);
+    send('frame',{group:'words',ticks:3});
+    send('word-clock-reflow');
+    assert.deepEqual(phases('words'),[81,12,35,58]);
+    space(1);
+    assert.deepEqual(phases('words'),[90,21,44,67]);
+    send('speed-change',{group:'words',index:6});
+    open();
+    assert.equal(phases('words')[0],0);
+    assert.equal(phases('letters')[0],0);
+    send('speed-change',{group:'words',index:5});
+    space(1);
+    assert.equal(phases('words')[0],90);
+});
+
+test('Bonaker word timing uses active row sizes and works independently of letter timing', () => {
+    for (const [count,main,menu] of [[0,0,84],[1,44,84],[2,29,38],[3,90,78]]) {
+        const {state,space,predict,complete,open} = session(undefined,null,'bonaker');
+        const positions = () => state().valid_word_indices.map(i => state().words.phases[i]);
+        assert.equal(state().letters.phases[8],0);
+        space(19);
+        predict(['these','this','the'].slice(0,count));
+        complete(['a','b','c'].slice(0,count));
+        assert.equal(positions()[0],main);
+        open();
+        assert.equal(positions()[0],menu);
+        assert.equal(new Set(positions()).size,count+1);
+    }
 });
 
 test('EOW uses first letters at each word boundary and clears the prior while loading', () => {

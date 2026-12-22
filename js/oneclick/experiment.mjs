@@ -152,6 +152,7 @@ export class Experiment {
             model: this.model, theme: this.theme, initial_speed_index: this.initialSpeed,
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
             ...(this.letterPhase && {letter_phase: this.letterPhase}),
+            ...(this.wordPhase && {word_phase: this.wordPhase}),
             ...(timing ? {switches: timing.letterRotations === undefined ? 2 : 1, initial_word_speed_index: timing.wordSpeed} : {}),
             ...(timing?.letterRotations !== undefined ? {
                 letter_rotations: timing.letterRotations, word_rotations: timing.wordRotations,

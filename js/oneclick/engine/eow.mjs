@@ -7,6 +7,14 @@ const fallbackWeight = 0.10;
 // was fitted at speed 2 only (123 ticks per turn). Preserve every pairwise gap.
 const bonakerShifts = {start: 85, continuing: 80, repeat: 96};
 
+// Joint fit at word speed 5 (91 ticks). Each row moves as a unit. Index
+// by active count because More, the literal and the commands share the row.
+const bonakerWordShifts = {
+    mainStart: {4: 22}, mainWord: {2: 44, 3: 29, 4: 90},
+    choiceStart: {4: 32}, choiceWord: {1: 84, 2: 84, 3: 38, 4: 78},
+    actionStart: {3: 85}, actionWord: {4: 16}
+};
+
 // One spelling revision owns both searches. Freeze the menu on entry so a
 // late response can never change a target the user is already aiming for.
 export class EndOfWord {
@@ -34,6 +42,11 @@ export class EndOfWord {
         if (policy !== 'bonaker' || speed !== 2) return 0;
         if (this.previous) return bonakerShifts.repeat;
         return length ? bonakerShifts.continuing : bonakerShifts.start;
+    }
+
+    wordShift(row, length, count, ticks, policy) {
+        if (policy !== 'bonaker' || ticks !== 91) return 0;
+        return bonakerWordShifts[row + (length ? 'Word' : 'Start')][count] ?? 0;
     }
 
     // Condition on another letter being needed. The mixed search already

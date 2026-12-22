@@ -72,7 +72,7 @@ function phaseAngle(group, id) {
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({rotateIndex = config.default_rotate_ind, wordRotateIndex,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
-    likelyCount = null, eow = false, letterPhase = null, commands = []} = {}) {
+    likelyCount = null, eow = false, letterPhase = null, wordPhase = null, commands = []} = {}) {
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
     if ([top5, top6, likelyCount !== null].filter(Boolean).length > 1) {
         throw new TypeError('Choose at most one of likelyCount, top5 and top6');
@@ -151,7 +151,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
             if (end.view === 'waiting') valid = [];
             undoHint = length || end.previous ? {text: 'Clear spelling'}
                 : history.length ? {text: typed.slice(history.at(-1).length).trim()} : null;
-            spaceClocks(words, valid);
+            spaceEowRow(words, valid, menu ? 'choice' : 'main');
             return;
         }
         if (ranked) {
@@ -179,6 +179,10 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
         const n = group.num_divs_time;
         ids.forEach((id, i) => {group.phases[id] = (start + Math.floor(i * n / ids.length)) % n;});
     }
+    function spaceEowRow(group, ids, row) {
+        const start = end.wordShift(row, observations.length, ids.length, group.num_divs_time, wordPhase);
+        spaceClocks(group, ids, start);
+    }
     function retimeChoices(group, ids, period) {
         // Keep the first active choice at its current angle and avoid rounding other clocks onto it.
         const start = (group.phases[ids[0]] ?? 0) / group.num_divs_time;
@@ -194,7 +198,7 @@ export function createOneClickEngine({rotateIndex = config.default_rotate_ind, w
         if (end.view === 'menu') {
             // Space still selects the actions, but both menu rows use the word period.
             letters = createClocks(alphabet.length, words.period, letters.latest_time);
-            spaceClocks(letters, activeActions(actions()));
+            spaceEowRow(letters, activeActions(actions()), 'action');
         }
     }
     function selectAction(time) {
