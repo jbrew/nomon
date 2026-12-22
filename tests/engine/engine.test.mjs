@@ -23,7 +23,7 @@ function equivalent(actual,expected,path='') {
 }
 for(const trace of traces)test(`original parity: ${trace.name}`,()=>{
  // Frozen pre-extraction traces intentionally retain uncompensated Enter selection.
- const engine=createOneClickEngine({useClickOffset: false});
+ const engine=createOneClickEngine({useClickOffset: false, letterModel:'replay'});
  for(const [index,step] of trace.steps.entries()) {
   let result;for(const event of step.events)result=engine.dispatch(event);
   equivalent(result,{snapshot:step.snapshot,effects:step.effects},`${trace.name} checkpoint ${index} ${step.label}`);
@@ -32,11 +32,7 @@ for(const trace of traces)test(`original parity: ${trace.name}`,()=>{
 
 function offsetEngine(config = {}) {
  const engine = createOneClickEngine({rotateIndex: 20, ...config});
- const initial = engine.dispatch({type: 'initialize', time: 0});
- for (const effect of initial.effects) {
-  if (effect.type === 'predict-characters') engine.dispatch({type: 'character-response', time: 0,
-   index: effect.index, data: {results: [..."abcdefghijklmnopqrstuvwxyz'"].map(token => ({token, logProb: Math.log(1/27)}))}});
- }
+ engine.dispatch({type: 'initialize', time: 0});
  loadOffsetWord(engine);
  return engine;
 }
@@ -114,7 +110,8 @@ test('reference source hashes match the pre-extraction manifest',()=>{
 });
 function readyEngine() {
  const engine=createOneClickEngine();
- for(const step of traces[0].steps.slice(0,29))for(const event of step.events)engine.dispatch(event);
+ engine.dispatch({type:'initialize',time:0});
+ loadOffsetWord(engine);
  assert.ok(engine.getSnapshot().ready);return engine;
 }
 test('snapshots, response inputs and effects cannot mutate engine state',()=>{
@@ -196,7 +193,7 @@ test('import has no browser, timer, network or wall-clock dependency',()=>{
 test('startup gating, early input, and invalid event contracts',()=>{
  const engine=createOneClickEngine();
  assert.throws(()=>engine.dispatch({type:'space',time:0}),/initialize/);
- assert.equal(engine.dispatch({type:'initialize',time:0}).effects.length,28);
+ assert.equal(engine.dispatch({type:'initialize',time:0}).effects.length,1);
  assert.throws(()=>engine.dispatch({type:'initialize',time:1}),/already/);
  assert.equal(engine.dispatch({type:'space',time:0}).effects.length,0);
  assert.throws(()=>engine.dispatch({type:'frame',group:'letters'}),/finite time/);

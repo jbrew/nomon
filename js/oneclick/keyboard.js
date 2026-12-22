@@ -73,6 +73,7 @@ export class Keyboard{
         const phasePolicy = key => layout === 'eow' && !this.focus && params.get(key) === 'bonaker' ? 'bonaker' : null;
         const letterPhase = phasePolicy('letterPhase');
         const wordPhase = phasePolicy('wordPhase');
+        const letterModel = params.get('letterModel') === 'trigram' ? 'trigram' : 'bigram';
         if (this.focus) {
             this.focus_label = document.getElementById('switch-focus');
             this.focus_label.hidden = false;
@@ -152,7 +153,7 @@ export class Keyboard{
         const hasSettings = layout !== 'spin' && (topLayout || theme.finish_card);
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            eow: layout === 'eow', spin: layout === 'spin', spinSearch, spinCompletions, spinComplete, letterPhase, wordPhase,
+            eow: layout === 'eow', spin: layout === 'spin', spinSearch, spinCompletions, spinComplete, letterModel, letterPhase, wordPhase,
             commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;
@@ -239,7 +240,7 @@ export class Keyboard{
                 this.settings.show();
             }
             if (event.type === "frame") this.render_clock_hands(event.group);
-            // Spell again can assign the next phases before the server replies.
+            // Local-only rankings and Spell again update before the server replies.
             if (event.type === 'space' && snapshot.phased_seq !== previous.phased_seq) {
                 this.render_clock_hands('letters');
             }

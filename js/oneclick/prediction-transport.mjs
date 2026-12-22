@@ -6,35 +6,22 @@ const LM_SERVER = 'https://api.imagineville.org';
 // dropped, so it can't replace the words for what has been typed since.
 let latestWordRequest = 0;
 
-// Keith's server names each character "text" and the space "<sp>"; the engine reads "token" and " ", as
-// MIT's server sent them. The scores pass through unchanged.
-function asTokens(data) {
-    const results = (data && data.results || []).map(item => ({
-        token: item.token ?? (item.text === '<sp>' ? ' ' : item.text), logProb: item.logProb}));
-    return {...data, results};
-}
-
 function executeLegacyEffects(effects, respond, recordLatency, trial) {
-    const batch = effects.some(e => e.type === 'predict-words') ? ++latestWordRequest : null;
+    if (!effects.length) return;
+    const id = ++latestWordRequest;
     let remaining = effects.filter(effect => effect.spin).length;
     const batchStart = performance.now();
     for (const effect of effects) {
-        const words = effect.type === 'predict-words';
-        if (!words && effect.type !== 'predict-characters') continue;
-        const id = words ? batch : effect.index;
+        if (effect.type !== 'predict-words') continue;
         const label = `[QuickClick legacy #${id}]`;
         const {left, numBest, numPrefix, distribs, config} = effect;
         const xhr = new XMLHttpRequest();
-        if (words) {
-            xhr.open('POST', LM_SERVER + '/rec/distrib');
-            xhr.setRequestHeader('Content-Type', 'application/json; charset=UTF-8');
-            console.log(label, 'left context', JSON.stringify(left));
-        } else {
-            xhr.open('GET', LM_SERVER + '/character/predict?' + new URLSearchParams({left}));
-        }
-        const body = words ? JSON.stringify({left, numBest, numPrefix, distribs, config}) : null;
-        const done = trial?.request({operation: words ? 'words' : 'characters',
-            request_id: (words ? 'word-' : 'character-') + id + (effect.spin ? '-' + effect.spin.length : ''),
+        xhr.open('POST', LM_SERVER + '/rec/distrib');
+        xhr.setRequestHeader('Content-Type', 'application/json; charset=UTF-8');
+        console.log(label, 'left context', JSON.stringify(left));
+        const body = JSON.stringify({left, numBest, numPrefix, distribs, config});
+        const done = trial?.request({operation: 'words',
+            request_id: 'word-' + id + (effect.spin ? '-' + effect.spin.length : ''),
             left_context: left, clicks: distribs?.length ?? null});
         const started = performance.now();
         function spinResult(data) {
@@ -52,11 +39,11 @@ function executeLegacyEffects(effects, respond, recordLatency, trial) {
         xhr.onload = () => {
             if (xhr.status < 200 || xhr.status >= 300) return failed('HTTP ' + xhr.status);
             const elapsed = performance.now() - started;
-            if (words && id !== latestWordRequest) return done?.('superseded', elapsed);
+            if (id !== latestWordRequest) return done?.('superseded', elapsed);
             let data;
             try {
                 data = JSON.parse(xhr.responseText);
-                if (words ? !Array.isArray(data?.prefix) && !Array.isArray(data?.best) : !Array.isArray(data?.results)) {
+                if (!Array.isArray(data?.prefix) && !Array.isArray(data?.best)) {
                     throw new Error('Invalid prediction response');
                 }
             } catch (error) {
@@ -65,21 +52,17 @@ function executeLegacyEffects(effects, respond, recordLatency, trial) {
             }
             done?.('accepted', elapsed);
             if (effect.spin) return spinResult(data);
-            if (words) {
-                recordLatency(elapsed);
-                console.log(label, 'top word predictions', {
-                    completions: (data.prefix ?? []).slice(0, 5).map(item => item.text),
-                    wholeWords: (data.best ?? []).slice(0, 5).map(item => item.text),
-                });
-                if (effect.eowRevision !== undefined) {
-                    // Legacy returns a single list of exact-length alternatives.
-                    const {eowRevision} = effect;
-                    respond({type: 'eow-response', eowRevision});
-                    respond({type: 'prediction-response', data, eowRevision});
-                } else respond({type: 'prediction-response', data});
-            } else {
-                respond({type: 'character-response', index: effect.index, data: asTokens(data)});
-            }
+            recordLatency(elapsed);
+            console.log(label, 'top word predictions', {
+                completions: (data.prefix ?? []).slice(0, 5).map(item => item.text),
+                wholeWords: (data.best ?? []).slice(0, 5).map(item => item.text),
+            });
+            if (effect.eowRevision !== undefined) {
+                // Legacy returns a single list of exact-length alternatives.
+                const {eowRevision} = effect;
+                respond({type: 'eow-response', eowRevision});
+                respond({type: 'prediction-response', data, eowRevision});
+            } else respond({type: 'prediction-response', data});
         };
         xhr.send(body);
     }

@@ -27,10 +27,8 @@ test('open metadata identifies sources and does not initialize the engine; EOF e
 });
 
 test('dispatch and snapshots match direct execution; close terminates without reading more requests', () => {
-    const config = {rotateIndex: 20, useClickOffset: true};
+    const config = {rotateIndex: 20, useClickOffset: true, letterModel:'trigram'};
     const events = [{type: 'initialize', time: 0}];
-    for (let index = 26; index >= 0; index--) events.push({type: 'character-response', index, time: 0.1,
-        data: {results: [{token: 'a', logProb: -0.5}, {token: "'", logProb: -2}]}});
     events.push({type: 'prediction-response', time: 0.2, data: {prefix: [{text: "café'\n☕", logprob: -0.4}], best: []}},
         {type: 'frame', group: 'letters', time: 0.24}, {type: 'frame', group: 'words', time: 0.241},
         {type: 'space', time: 0.25});
@@ -71,7 +69,7 @@ test('malformed JSON and numeric overflow produce errors, never corrupted output
 });
 
 test('non-finite engine output is a fatal error rather than JSON null', () => {
-    const result = run([open(), {id: 2, op: 'dispatch', event: {type: 'initialize', time: 0}},
+    const result = run([open({letterModel:'replay'}), {id: 2, op: 'dispatch', event: {type: 'initialize', time: 0}},
         {id: 3, op: 'dispatch', event: {type: 'character-response', index: 0, time: 0, data: {results: []}}}]);
     assert.equal(result.status, 1);
     assert.equal(result.messages.at(-1).ok, false);

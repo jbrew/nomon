@@ -8,7 +8,7 @@ From this directory:
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open [the OneClick keyboard](http://127.0.0.1:8000/html/oneclick.html). The browser uses the shared JavaScript engine directly; Node is not needed to use the page. QuickClick opens a WebSocket to `wss://textslinger.imagineville.org:8443/api/v1/ws` and uses the `subword` model for both letter-clock initialization and word predictions. Open [QuickClick with ngram](http://127.0.0.1:8000/html/oneclick.html?model=ngram) to switch models, or [QuickClick with the legacy API](http://127.0.0.1:8000/html/oneclick.html?api=legacy) for comparison. These parameters also work at the PHP site root.
+Open [the OneClick keyboard](http://127.0.0.1:8000/html/oneclick.html). The browser uses the shared JavaScript engine directly; Node is not needed to use the page. QuickClick opens a WebSocket to `wss://textslinger.imagineville.org:8443/api/v1/ws` and uses the `subword` model for word predictions. Open [QuickClick with ngram](http://127.0.0.1:8000/html/oneclick.html?model=ngram) to switch models, or [QuickClick with the legacy API](http://127.0.0.1:8000/html/oneclick.html?api=legacy) for comparison. These parameters also work at the PHP site root.
 
 Outside Spin, the main word request uses the current word’s click likelihoods, a 0.5 mixture, up to 200 candidates and zero insertion and deletion probabilities. In the default layout, exact-length words appear in Finish the word and longer words appear under the next letter. Committing or undoing refreshes predictions for the resulting text.
 
@@ -33,6 +33,14 @@ Experiment reports set `words_per_letter` to `null` for all three ranked layouts
 Including Undo, `top6` and `top` each offer up to four Enter clocks at word start and eight mid-word during continuous typing. The difference is that `top6` can use all six prediction slots for either kind of prediction, while `top` reserves three slots for each kind.
 
 In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
+
+### Letter clock placement
+
+QuickClick loads its letter probabilities locally. The default `letterModel=bigram` uses the last letter press. [Try Spin with the trigram model](http://127.0.0.1:8000/html/oneclick.html?layout=spin&letterModel=trigram) to use the last two presses. The same option works on every QuickClick layout, independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
+
+Spin and EOW normally wait for the word predictions and rank letters using 90% from possible word continuations and 10% from the local model. With no usable continuation the local model supplies the whole ranking. EOW keeps its separate **Spell again** behavior. Other layouts reposition the letters immediately on a press and keep them moving when word predictions arrive.
+
+See [local letter models](js/oneclick/engine/README.md#local-letter-models) for how we handle uncertain presses and extract the tables from KenLM.
 
 ### Spin
 

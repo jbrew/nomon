@@ -41,7 +41,7 @@ const alphabet = Array.from("abcdefghijklmnopqrstuvwxyz'");
 const wsURL = 'wss://textslinger.imagineville.org:8443/api/v1/ws';
 
 async function mockTextSlinger(page, model, requests, wordList) {
- const state = {connections: 0, matrixRequests: 0, holdNext: false, release: null, disconnectNext: false};
+ const state = {connections: 0, holdNext: false, release: null, disconnectNext: false};
  await page.routeWebSocket(wsURL, socket => {
   state.connections++;
   socket.send(JSON.stringify({version: 1, type: 'ready'}));
@@ -50,19 +50,6 @@ async function mockTextSlinger(page, model, requests, wordList) {
    assert.equal(request.model, model);
    function reply(data) {
     socket.send(JSON.stringify({request_id: request.request_id, revision: request.revision, status: 'ok', data}));
-   }
-   if (request.operation === 'lookahead') {
-    state.matrixRequests++;
-    assert.equal(request.future_operation, 'characters');
-    assert.deepEqual(request.output_characters, alphabet);
-    assert.deepEqual(request.future_contexts.map(row => row.left_context), alphabet);
-    const futures = request.future_contexts.map(({tag}) => ({tag, characters: {
-     predictions: alphabet.map(character => ({character, probability: {
-      log_retained_joint_mass: tag === character ? -0.5 : '-inf',
-     }})),
-    }}));
-    reply({futures: futures.reverse()});
-    return;
    }
    requests.push(request);
    assert.equal(request.operation, 'words');
@@ -131,10 +118,8 @@ async function checkKeyboard(browser, mode, experiment = false) {
   return route.fulfill({json:{prefix:[{text:'cats',logprob:-0.1},{text:'dog',logprob:-0.2},{text:'apple',logprob:-0.3}],
    best:n?[{text:'a'.repeat(n),logprob:-0.1}]:[]}});
  });
- // Letters come from Keith's server too, in its own format ("text", "<sp>"). Registered last, so it's matched first.
- await page.route('https://api.imagineville.org/character/**',route=>route.fulfill({json:{results:[...'abcdefghijklmnopqrstuvwxyz',"'",'<sp>'].map(text=>({text,logProb:Math.log(1/27)}))}}));
  const origin=`http://127.0.0.1:${server.address().port}`;
- const query = {subword: '', ngram: '&model=ngram', legacy: '&api=legacy'}[mode];
+ const query = {subword: '', ngram: '&model=ngram&letterModel=trigram', legacy: '&api=legacy&letterModel=bad'}[mode];
  const url = `${origin}/html/oneclick.html?theme=classic${query}`;
  if (experiment) {
   await page.goto(url + '&experiment=1&phrase_id=test-1&seed=7');
@@ -168,6 +153,7 @@ async function checkKeyboard(browser, mode, experiment = false) {
  const meanLatency = Number(await page.locator('#latency-mean').textContent());
  const maxLatency = Number(await page.locator('#latency-max').textContent());
  assert.ok(maxLatency >= meanLatency && maxLatency >= Number(firstLatency));
+ assert.equal(one.letter_model, mode === 'ngram' ? 'trigram' : 'bigram');
  assert.equal(one.formatted_observations[0].distrib.length,27);
  assert.ok(one.valid_word_indices.includes(81));assert.ok(one.valid_word_indices.includes(84));
  if (legacy) {
@@ -176,8 +162,6 @@ async function checkKeyboard(browser, mode, experiment = false) {
  } else {
   assert.equal(requests.length, 2); // Startup and one click
   assert.equal(socket.connections, 1);
-  assert.equal(socket.matrixRequests, 1);
-  assert.ok(one.transition_matrix[1][1] > one.transition_matrix[1][0]);
   assert.deepEqual(requests[1].input_events[0].alternatives,
    one.formatted_observations[0].distrib.map(({text,logProb}) => ({character:text,log_likelihood:logProb})));
   assert.equal(requests[1].left_context, '');
@@ -214,7 +198,8 @@ async function checkKeyboard(browser, mode, experiment = false) {
   assert.equal(report.summary.wer, 1);
   assert.ok(Math.abs(report.summary.keystroke_savings_pct - 100/3) < 1e-8);
   assert.equal(report.summary.word_latency.count, 2);
-  assert.equal(report.requests.filter(r=>r.action===0).length, legacy ? 28 : 2);
+  assert.equal(report.requests.filter(r=>r.action===0).length, 1);
+  assert.equal(report.letter_model, one.letter_model);
  }
  const messages = await page.consoleMessages();
  const committedRequest = messages.find(message => message.text().startsWith(`[QuickClick ${mode} #`) &&
@@ -271,7 +256,6 @@ async function checkKeyboard(browser, mode, experiment = false) {
   await page.keyboard.press('Space');
   await page.waitForFunction(()=>testKeyboard.engine_snapshot.best_words.some(word=>word.text==='aaa'));
   assert.equal(socket.connections, 2);
-  assert.equal(socket.matrixRequests, 1);
   const [interrupted, replay] = requests.slice(-2);
   assert.equal(interrupted.session_id, replay.session_id);
   assert.equal(interrupted.revision, replay.revision);

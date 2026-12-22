@@ -17,8 +17,8 @@ const bonakerWordShifts = {
 
 // Condition on another letter being needed. The ranked list already
 // accounts for the committed context and all the noisy presses so far.
-export function nextLetterScores(candidates, position, bigram) {
-    const fallback = bigram ?? alphabet.map(() => 0);
+export function nextLetterScores(candidates, position, localScores) {
+    const fallback = localScores ?? alphabet.map(() => 0);
     const mass = alphabet.map(() => 0);
     let maxLog, total = 0;
     for (const {text, logprob, nextIndex = position} of candidates) {

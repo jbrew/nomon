@@ -31,7 +31,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
         await page.waitForFunction(() => testKeyboard.full_init);
     };
     // Old URLs must still search repeated spellings, even with a legacy zero multiplier.
-    await open('&experiment=1&reference=cat&letterSpeed=2&wordSpeed=5&spinCompletions=2&spinComplete=2&spinSearch=all&spinPenalty=0');
+    await open('&experiment=1&reference=cat&letterModel=trigram&letterSpeed=2&wordSpeed=5&spinCompletions=2&spinComplete=2&spinSearch=all&spinPenalty=0');
+    assert.equal((await state()).letter_model, 'trigram');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#instructions-overlay').isVisible(),true);
     await page.keyboard.press('Space');
@@ -112,8 +113,6 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
 
     // Legacy returns both lists on the same request for the original spelling.
     const lengths = [];
-    await page.route('https://api.imagineville.org/character/**', r => r.fulfill({
-        json:{results:[..."abcdefghijklmnopqrstuvwxyz'"].map(text => ({text,logProb:Math.log(1/27)}))}}));
     await page.route('https://api.imagineville.org/rec/distrib', r => {
         const n = r.request().postDataJSON().distribs.length;
         lengths.push(n);

@@ -128,7 +128,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual(await active(), ['and','a','at','End of word']);
     // The strongest continuation is "and" even though the press targeted T.
     assert.equal((await state()).letters.clocks.find(c => c.phase === 0).label, 'n');
-    assert.equal(mock.matrixRequests, 1);
+    assert.equal((await state()).letter_model, 'bigram');
     await image('typing');
     assert.equal(requests.length, 3);
     const [mixed, complete] = requests.slice(1);

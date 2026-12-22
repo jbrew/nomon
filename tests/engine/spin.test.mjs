@@ -14,10 +14,8 @@ function session(options = {}) {
     const send = (type, props = {}) => engine.dispatch({type, time:0, ...props});
     const reply = ({spin}, data = start) => send('prediction-response', {spin, data});
     const {effects} = send('initialize');
-    const first = effects.pop();
-    const results = effects.map(({left}) => ({token:left, logProb:-3}));
-    for (const {index} of effects) send('character-response', {index, data:{results}});
-    reply(first);
+    assert.equal(effects.length, 1);
+    reply(effects[0]);
     const labels = () => state().valid_word_indices.map(id => state().words.clocks[id].label);
     const enter = id => {
         const g = state().words;

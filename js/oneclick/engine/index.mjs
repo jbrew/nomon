@@ -3,6 +3,7 @@ import * as keys from './keyboard-config.mjs';
 import {UserDelayModel, SpacedArray, logAddExp, argMax} from './math.mjs';
 import {EndOfWord, nextLetterScores} from './eow.mjs';
 import {Spin, spinDefaults} from './spin.mjs';
+import {localLetterScores} from './letter-model.mjs';
 
 export const CLOCK_IDS = Object.freeze({best: keys.key_chars.length * keys.n_pred,
     literal: keys.key_chars.length * keys.n_pred + keys.n_best,
@@ -18,7 +19,7 @@ export function isLikelyCount(count) {
     return Number.isInteger(count) && count >= 1 && count <= maxLikelyCount;
 }
 
-// Preserve the service's original normalization, including flooring absent characters.
+// Only for replaying historical recordings with their original service responses.
 function formatCharacters(results) {
     const probabilities = {};
     let normalizer = -Infinity;
@@ -76,7 +77,9 @@ export function createOneClickEngine({spin = false,
     wordRotateIndex = spin ? spinDefaults.wordSpeed : undefined,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
-    letterPhase = null, wordPhase = null, commands = []} = {}) {
+    letterModel = 'bigram', letterPhase = null, wordPhase = null, commands = []} = {}) {
+    const replay = letterModel === 'replay';
+    if (!replay && letterModel !== 'bigram' && letterModel !== 'trigram') throw new RangeError('Invalid letterModel');
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
     if ([top5, top6, likelyCount !== null].filter(Boolean).length > 1) {
         throw new TypeError('Choose at most one of likelyCount, top5 and top6');
@@ -111,8 +114,10 @@ export function createOneClickEngine({spin = false,
             label: c.label, name: String(c.name ?? 'idle')};
         return {word: c.word.toLowerCase(), label: c.label, name: c.word.toLowerCase()};
     });
-    let initialized = false, ready = false, responseGate = false, wordComplete = false;
-    let letters = null, words = null, delay = null, matrix = [];
+    const localOnly = !replay && !cycle && !end;
+    const matrix = replay ? [] : null;
+    let initialized = false, ready = false, responseGate = !replay, wordComplete = false;
+    let letters = null, words = null, delay = null;
     let typed = '', history = [], observations = [], prefix = [], best = [], rankedWords = [];
     let wordsByLetter = {}, bestWords = [], literal = null, topWord = '', valid = [], undoHint = null, command = null;
     let idleOffered = false;
@@ -259,8 +264,7 @@ export function createOneClickEngine({spin = false,
         // Remove the clock immediately, even while the next prediction is in flight.
         if (command?.idle) placeWords();
     }
-    // The next press is at the first position not yet repeated. Keep the
-    // saved scores separate from the normal, capped transition scores.
+    // The next press is at the first position not yet repeated.
     const repeatScores = () => end?.previous?.[observations.length];
     function rephaseLetters() {
         // Every menu exit restores the full alphabet at the current letter speed.
@@ -272,6 +276,10 @@ export function createOneClickEngine({spin = false,
         const last = observations[observations.length - 1];
         if (saved) {
             phasedSeq = pressSeq;
+        } else if (!replay) {
+            prior = localLetterScores(observations, letterModel);
+            scores = prior;
+            phasedSeq = pressSeq;
         } else if (pressSeq !== phasedSeq && last?.length === alphabet.length &&
             alphabet.every((_, i) => matrix[i]?.length === alphabet.length)) {
             prior = Array(alphabet.length).fill(-Infinity);
@@ -281,8 +289,7 @@ export function createOneClickEngine({spin = false,
             scores = prior;
             phasedSeq = pressSeq;
         }
-        // Blend only from a fresh transition prior or a neutral word start.
-        // Menu returns reuse the ranking and repeat presses use saved timing.
+        // Always mix with a fresh prior, never with previously blended scores.
         if ((cycle || (end && !end.previous)) && (prior || !last)) {
             scores = nextLetterScores(cycle?.continuations ?? end.mixed, observations.length, prior);
         }
@@ -295,22 +302,23 @@ export function createOneClickEngine({spin = false,
             const phase = spaced[rank % letters.num_divs_time];
             letters.phases[id] = shift ? (phase + shift) % letters.num_divs_time : phase;
         });
-        if (scores === prior && scores[sorted[0]] - scores[sorted[1]] > config.max_init_diff) {
+        if (replay && scores === prior && scores[sorted[0]] - scores[sorted[1]] > config.max_init_diff) {
             scores[sorted[0]] = scores[sorted[1]] + config.max_init_diff;
         }
     }
     function wordLoaded(time) {
-        if (!ready) {
+        const initial = !ready;
+        if (initial) {
             letters = createClocks(alphabet.length, config.period_li[rotateIndex], time);
             words = createClocks(CLOCK_IDS.undo + (end || commands.length ? 2 : 1), config.period_li[wordRotateIndex ?? rotateIndex], time);
             delay = new UserDelayModel(); scores = alphabet.map(() => 0); ready = true;
         }
         placeWords();
-        // During a repeat, the clocks have been moving since the press.
-        if (!end?.previous) rephaseLetters();
+        // Locally ranked clocks and EOW repeat clocks started moving at the press.
+        if (initial || (!localOnly && !end?.previous)) rephaseLetters();
     }
     function responseCompleted(time) {
-        // Original LanguageModel uses a shared first-response gate, not a Promise.all.
+        // Only old recordings wait for a second response at initialization.
         if (responseGate) wordLoaded(time);
         else responseGate = true;
     }
@@ -339,7 +347,8 @@ export function createOneClickEngine({spin = false,
             words_by_letter: wordsByLetter, best_words: bestWords, literal_word: literal, top_word: topWord,
             valid_word_indices: valid, undo_hint: undoHint, letters: describe(letters, true), words: describe(words, false),
             delay_model: delay && {...delay}, cscores: repeatScores() ?? scores, press_seq: pressSeq, phased_seq: phasedSeq,
-            transition_matrix: Array.from(matrix, row => row ?? null), word_response_complete: wordComplete, last_selection: lastSelection, rotate_index: rotateIndex});
+            ...(replay ? {transition_matrix: Array.from(matrix, row => row ?? null)} : {letter_model: letterModel}),
+            word_response_complete: wordComplete, last_selection: lastSelection, rotate_index: rotateIndex});
     }
     function dispatch(event) {
         effects = [];
@@ -350,9 +359,11 @@ export function createOneClickEngine({spin = false,
             case 'initialize':
                 if (initialized) throw new Error('Session already initialized; create a new engine to restart');
                 initialized = true;
-                effects = alphabet.map((left, index) => ({type: 'predict-characters', index, left}));
+                if (replay) effects = alphabet.map((left, index) => ({type: 'predict-characters', index, left}));
                 requestWords(); break;
             case 'character-response':
+                // Existing simulation traces may include cached character rows.
+                if (!replay) break;
                 if (!Number.isInteger(event.index) || event.index < 0 || event.index >= alphabet.length) throw new RangeError('Invalid character index');
                 matrix[event.index] = formatCharacters(event.data.results);
                 if (alphabet.every((_, i) => matrix[i])) responseCompleted(event.time);
@@ -401,7 +412,7 @@ export function createOneClickEngine({spin = false,
                     phase * letters.period / letters.num_divs_time + (event.time - letters.latest_time) - letters.period * config.frac_period));
                 if (end) observations = end.append(observations, row);
                 else observations.push(row);
-                if (end?.previous) rephaseLetters();
+                if (localOnly || end?.previous) rephaseLetters();
                 requestWords(); break;
             }
             case 'enter': {
@@ -425,6 +436,7 @@ export function createOneClickEngine({spin = false,
                 end?.restart();
                 requestWords();
                 if (end) {placeWords(); rephaseLetters();}
+                else if (localOnly) rephaseLetters();
                 break;
             }
             case 'speed-change':
@@ -441,7 +453,7 @@ export function createOneClickEngine({spin = false,
                 rotateIndex = event.index;
                 if (end?.view === 'menu') break;
                 if (ready) letters = createClocks(alphabet.length, config.period_li[rotateIndex], letters.latest_time);
-                if (ready && (end?.previous || ((end || cycle) && wordComplete))) rephaseLetters();
+                if (ready && (localOnly || end?.previous || ((end || cycle) && wordComplete))) rephaseLetters();
                 break;
             case 'word-clock-reflow':
                 if (ready && (end || cycle)) layoutRevision++;

@@ -33,6 +33,21 @@ Enter selects the active word clock closest to the learned click delay: `abs(cli
 
 Set `wordRotateIndex` (integer 0–20) to give the word group its own speed. If omitted, word clocks start at speed 3 in Spin. Other layouts use the letter speed at initialization. Both groups continue to receive frames regardless of which physical switch is active. The browser controls focus and routes presses. The engine applies the corresponding group's period to selection timing.
 
+## Local letter models
+
+Set `letterModel` to `'bigram'` (default) or `'trigram'`. The browser and Node worker share [the generated tables](letter-tables.mjs). Initialization requests only word predictions. The first word response makes the keyboard ready.
+
+At each word boundary both models use the distribution following a space. After one press the bigram uses that press alone and the trigram uses a space followed by that press. After two or more presses the trigram uses the two latest positions. Spin uses consecutive raw presses across possible spelling passes. Each timing row is normalized independently over the 27 characters. The bigram weights rows by the last distribution and the trigram weights each pair by the product of the two distributions. These weights affect letter placement only. Recognition still receives the original timing evidence.
+
+The extractor starts KenLM with an empty context (`NullContextWrite`), consumes the specified one or two characters and normalizes over the 26 letters and apostrophe. A word boundary uses KenLM's `<sp>` token. This avoids imposing a sentence start on every context. The generated module records the source model and its SHA-256 digest. To regenerate it from the repository root with KenLM installed for 12-gram models, run
+
+```sh
+conda activate textslinger
+python scripts/extract-letter-models.py ../textslinger-server/assets/lm_dec19_char_large_12gram.kenlm
+npm run version:modules
+npm test
+```
+
 ## End of word
 
 Pass `{eow: true}` to enable the fixed three-prediction layout and its built-in menu. Use this option alone among the ranked layouts, without custom commands. The fourth Enter choice uses `CLOCK_IDS.command`. The engine exposes `snapshot.eow.view` as `typing`, `waiting` or `menu`. On the menu, `letters.clocks` contains the Space actions in stable slots. Use each clock's `active` flag before offering it. A Space selection sets `last_selection.command` to `undo`, `back`, `settings` or `spell-again`. The host opens Settings for `settings`. Only word commits train the timing model.
@@ -45,7 +60,7 @@ Each `predict-words` effect carries an `eowRevision`. Include that value on both
 
 For ordinary spelling, EOW estimates the next letter from the entire mixed response (up to 200 words). After `n` presses, it groups distinct continuing words by the letter at zero-based position `n`, sums their retained joint mass and normalizes across letters. Exact-length words contribute no next letter. The estimate includes the committed context and the timing evidence for the whole prefix. For reproducible simulations, cache the full mixed list with its scores, including candidates beyond the visible clocks.
 
-The phase ranking uses 90% of that estimate and 10% of the normalized character bigram distribution. At word start the fallback is uniform. With no usable continuations the fallback supplies the full ranking. These scores only determine which letters receive the most widely spaced phases. The click likelihoods, word rankings and menu search stay independent of the blend.
+EOW and Spin use 90% of the continuation estimate and 10% of the selected local letter model. The fallback at a word boundary uses the local word-start distribution. With no usable continuations the fallback supplies the full ranking. These scores only determine which letters receive the most widely spaced phases. The click likelihoods, word rankings and menu search stay independent of the blend.
 
 In two-switch EOW the browser passes `letterPhase: 'bonaker'` when the URL contains `letterPhase=bonaker`. At `rotateIndex: 2` the engine advances every letter phase by 85 ticks at word start, 80 during spelling or 96 while repeating a spelling, modulo 123 ticks per rotation. Each tick is 40 ms. Switching away from speed 2 restores the standard spacing schedule. Switching back reapplies the offset for the current spelling. The browser experiment report records the requested policy in `letter_phase` and the speed on each action. Menu and prediction phases are unchanged.
 
@@ -84,8 +99,7 @@ The engine waits for one reply per requested length and ignores stale revisions 
 
 | Event `type` | Additional fields | Behavior |
 | --- | --- | --- |
-| `initialize` | `time` | Emits 27 character requests and one word request. |
-| `character-response` | `index`, `data: {results: [{token, logProb}]}`, `time` | Normalizes one transition-matrix row using the original flooring rules. |
+| `initialize` | `time` | Emits one word request. |
 | `prediction-response` | `data: {prefix: [{text, logprob}], best: [{text, logprob}]}`, `time` | Deduplicates/ranks predictions; on readiness, assigns word clocks and rephases letters. |
 | `frame` | `group: 'letters'` or `'words'`, `time` | Advances that group by one phase bin and updates its last-frame timestamp. For replay only, an optional positive integer `ticks` combines consecutive frames of the same group. Use the last frame’s time and do not combine frames across a press or other change to the clocks. |
 | `space` | `time` | Appends a letter-likelihood row and requests predictions. Ignored before readiness. |
@@ -99,7 +113,6 @@ The browser sends separate letter and word frame events with separate timestamp 
 Effects are data, not automatically executed operations:
 
 ```js
-{type: 'predict-characters', index: 0, left: 'a'}
 {type: 'predict-words', left: 'we like ', numBest: 10, numPrefix: 25,
  distribs: [{distrib: [{text: 'a', logProb: -2.1}, /* 26 more */]}],
  config: 'nomon'}
@@ -109,13 +122,13 @@ Effects are data, not automatically executed operations:
 
 ## Snapshot contract
 
-- `layout_revision`: increments when word placement is rebuilt; renderers use it to avoid resetting widgets on incomplete character responses.
+- `layout_revision`: increments when word placement is rebuilt; renderers use it to avoid resetting widgets on incomplete responses.
 - `ready`, `rotate_index`, `typed`, `typed_versions`: readiness, current speed index, committed left context, and Undo history.
 - `observations`: numeric rows in alphabet order; `formatted_observations`: the same rows in service format. These are Gaussian log likelihoods, not normalized character posteriors.
 - `words_by_letter`, `best_words`, `literal_word`, `top_word`, `valid_word_indices`, `undo_hint`: the displayed prediction arrangement. This arrangement updates on responses/reflows, not automatically on every click.
 - `letters`, `words`: null before readiness; afterward each contains `period`, `num_divs_time`, `latest_time`, `phases`, and `clocks`. Each clock has `{id, label, active, phase, angle}`; angle is in radians. Pixel positions and sizes belong to the renderer.
 - `delay_model`: null before readiness; afterward includes `mu`, `sigma2`, `n_samples`, learning constants, and the last rollback snapshot.
-- `transition_matrix`: normalized character rows; missing rows appear as null while loading.
+- `letter_model` records the active local model.
 - `cscores`, `press_seq`, `phased_seq`, `word_response_complete`, `last_selection`: parity/debug information. `last_selection` is null or `{id, location}`, where location is relative click time in seconds; it persists until another Enter selection.
 
 The default placement uses prefix clocks 0–80 (`letterIndex * 3 + slot`) and BEST clocks 81–83. The literal clock is 84 and Undo is 85 in every layout. `CLOCK_IDS` exports the BEST base, literal, and Undo IDs. Selection ties retain the first clock in `valid_word_indices`.
@@ -134,9 +147,7 @@ Snapshots describe logical phase angles. Existing canvas widgets may retain thei
 
 - With default placement, word clocks are ordered by alphabet slot, then BEST, literal, and Undo. Word candidates are deduplicated case-insensitively with the first occurrence kept before sorting.
 - Midword Undo discards the click attempt; between-word Undo removes the last text commit. Every non-Undo commit trains the delay model, with no simulator correctness oracle. Rollback stores only one prior model update, so repeated text Undo does not repeatedly undo learning.
-- For layouts other than Spin and EOW, word-response arrival order is authoritative. Repeated responses can reset phases without recomputing a fresh letter prior.
-- The original shared response gate is retained: usually readiness follows both character and word loading, but two word responses can open the gate before the matrix completes. Missing matrix rows prevent transition-based reordering.
-- Speed changes affect only the letter period. Resize reflows word phases. Both are known existing quirks, not recommendations for future algorithm design.
+- Outside Spin and EOW the letter clocks update immediately at each press. A later word response updates only the word clocks. Spin and EOW wait for their main predictions before placing the letters during normal spelling.
 - Browser audio, focus/intro handling, fonts, widgets, and timers remain outside the engine. Old inference/LM files remain for legacy/reference purposes but are no longer imported by the active OneClick page. Unrelated tutorial code and the Python simulator are unchanged.
 
 ## Verification and provenance
@@ -155,7 +166,7 @@ Node tests require no npm installation. Browser tests use Playwright and fixed i
 
 The test reference folder freezes the original source, with SHA-256 hashes in `tests/engine/fixtures/source-manifest.json`. The checkout was a downloaded archive; the upstream commit is unknown. Baselines use fixed synthetic service responses and controlled timestamps, not recordings claimed to originate from the live service. The reference harness invokes original methods with drawing/network stubs and never imports the extracted engine. Reproduce fixtures with `npm run baseline:capture`; do not update them from new engine output to hide a parity failure.
 
-Original parity is checked with `useClickOffset: false`, since the frozen extraction traces predate the enabled Enter compensation. It requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. Separate tests verify default-enabled compensation for late and early presses, the three-commit threshold, Undo, rollback, and uncompensated learning samples. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
+For historical traces only, the engine option `letterModel: 'replay'` restores the recorded character requests, `character-response` events, `transition_matrix` snapshot and original readiness rules. Replay requires a host supplying recorded responses. The browser only accepts the two local models. Local runs ignore any character responses from old simulation scripts. Original parity checks also set `useClickOffset: false` because the traces predate Enter compensation. It requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. Separate tests verify default-enabled compensation for late and early presses, the three-commit threshold, Undo, rollback, and uncompensated learning samples. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
 
 Live-service availability and response quality are outside these deterministic tests. The Python/Node bridge is available as a standalone component. Simulator migration, new predictors, and behavior fixes remain separate follow-up work.
 

@@ -9,6 +9,7 @@ function logValue(value) {
     return value;
 }
 
+// Kept for offline experiments that decode archived lookahead results.
 export function matrixResponses(effects, data) {
     const rows = new Map(data.futures.map(row => [row.tag, row.characters.predictions]));
     return effects.map(({index, left}) => {
@@ -182,13 +183,6 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
             // Drop any longer, obsolete searches too, including on reconnect.
             for (const lane of pending.keys()) if (lane.startsWith('spin-')) pending.delete(lane);
             for (const lane of errors.keys()) if (lane.startsWith('spin-')) errors.delete(lane);
-        }
-        const rows = effects.filter(effect => effect.type === 'predict-characters');
-        if (rows.length) {
-            queue({operation: 'lookahead', lane: 'transition-matrix', replaceable: false,
-                future_operation: 'characters', output_characters: alphabet,
-                future_contexts: rows.map(({left}) => ({tag: left, left_context: left})),
-            }, data => matrixResponses(rows, data), respond);
         }
         for (const effect of effects) {
             if (effect.type === 'predict-words') {
