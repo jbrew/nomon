@@ -63,14 +63,20 @@ For each position being repeated, the engine ranks all 27 letter clocks by the s
 
 ## Spin
 
-Pass `{spin: true, spinPenalty: 1}` without other layouts or custom commands. The engine keeps one raw likelihood vector for each Space press. It sends a batch of `predict-words` effects with a shared `spin.revision`. Return the effect's `spin` object on each `prediction-response`. Each effect has its own `spin.length`.
+Pass `{spin: true, spinPenalty: 1, spinSearch: 'all', spinCompletions: 2, spinComplete: 2}` without other layouts or custom commands. The engine keeps one raw likelihood vector for each Space press. It sends a batch of `predict-words` effects with a shared `spin.revision`. Return the effect's `spin` object on each `prediction-response`. Each effect has its own `spin.length`.
 
-- Length zero uses the original N observations to search for words longer than N. Use TextSlinger autocomplete with `complete_prior: 0` and return the longer words in `prefix`. At word start this is the only request.
-- Each length i from 1 through N uses i observations. Fold press j (zero based) into position `j % i` by adding its log likelihoods to that position. Use `complete_prior: 1` with no insertions or deletions and return exact-length words in `best`. When i divides N, these words are complete. Otherwise they compete with the longer completions. The letter ranking uses position `N % i` for a partial repeat.
+- Length zero uses the original N observations. For nonempty input, request a mixture with `complete_prior: 0.5`, `beam_best: 8`, `max_active_hypotheses: 320` and `nbest: 1000`. Return longer words in `prefix` and N-letter words in `best`. For longer words take the autocomplete component, and for exact words take the complete-input component. Add log(2) to the component log mass to remove the 0.5 prior before comparing against shorter lengths. At word start only, request autocomplete with `complete_prior: 0` and `nbest: 200`.
+- Each shorter length i from 1 through N−1 uses i observations. Fold press j (zero based) into position `j % i` by adding its log likelihoods to that position. Use `complete_prior: 1` with no insertions or deletions and return exact-length words in `best`. When i divides N, these words are complete. Otherwise they compete with the longer completions. The letter ranking uses position `N % i` for a partial repeat.
 
-Compare TextSlinger's `log_retained_joint_mass` across searches without normalizing each list or folded observation separately. Multiply each candidate's mass by `spinPenalty` for every return to the first letter. The number of returns is `Math.floor((N - 1) / i)` for an exact-length search and zero for the longer-word search. With nine presses, a three-letter word pays twice. The default factor is 1. A factor of 0 excludes repeated words.
+Compare TextSlinger's `log_retained_joint_mass` across searches without normalizing each list or folded observation separately. Multiply each candidate's mass by `spinPenalty` for every return to the first letter. The number of returns is `Math.floor((N - 1) / i)` for an exact-length search and zero for the longer-word search. With nine presses, a three-letter word pays twice. The default factor is 1. A factor of 0 skips all shorter-length searches.
 
-The engine waits for one reply per length and ignores stale revisions and duplicate replies. Space supersedes the batch. Enter is ignored until the current batch finishes. At a word boundary clocks 0–3 show next words. During spelling clocks 0–1 show completions and 2–3 show complete words. Missing candidates leave empty slots. Undo clears the pending presses or removes the last committed word. Neither the literal nor the command clock is active.
+The optional `spinSearch` controls which shorter lengths are requested. The default `all` keeps every length. For `twice` and `three`, retain lengths that need at most two or three passes, including a partial last pass. Timing-based variants score each proposed length by summing the log mean likelihood over its folded slots and subtracting the same sum for independent presses. They use a uniform letter prior. Rank all shorter lengths first, breaking ties in favor of longer words.
+
+- `top2-half` keeps the two highest scoring lengths plus N/2 and N/3 whenever integral.
+- `top2-10` and `top2-16` apply the same rule, then discard lengths needing more than three passes or scoring below −10 or −16 respectively.
+- `timing20` keeps all lengths requiring at most three passes and scoring at least −20.
+
+The engine waits for one reply per requested length and ignores stale revisions and duplicate replies. Space supersedes the batch. Enter is ignored until the current batch finishes. At a word boundary clocks 0–3 show next words. During spelling `spinCompletions` clocks starting at 0 show completions, followed by `spinComplete` clocks for complete words. Both counts accept 1–4 and default to 2. Missing candidates leave empty slots. Undo clears the pending presses or removes the last committed word. Neither the literal nor the command clock is active.
 
 ## Events and results
 

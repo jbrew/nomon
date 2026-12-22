@@ -16,13 +16,9 @@ function asTokens(data) {
 
 function executeLegacyEffects(effects, respond, recordLatency, trial) {
     const batch = effects.some(e => e.type === 'predict-words') ? ++latestWordRequest : null;
-    // Legacy provides both lists in one response for the original spelling.
-    const original = effects.find(e => e.spin?.length === 0);
-    const count = original?.distribs.length;
-    let remaining = count || 1;
+    let remaining = effects.filter(effect => effect.spin).length;
     const batchStart = performance.now();
     for (const effect of effects) {
-        if (count && effect === original) continue;
         const words = effect.type === 'predict-words';
         if (!words && effect.type !== 'predict-characters') continue;
         const id = words ? batch : effect.index;
@@ -45,9 +41,6 @@ function executeLegacyEffects(effects, respond, recordLatency, trial) {
             if (id !== latestWordRequest) return;
             if (--remaining === 0) recordLatency(performance.now() - batchStart);
             respond({type: 'prediction-response', data, spin: effect.spin});
-            if (count && effect.spin.length === count) {
-                respond({type: 'prediction-response', data, spin: original.spin});
-            }
         }
         function failed(reason) {
             done?.('failed', performance.now() - started, reason);

@@ -69,9 +69,10 @@ async function mockTextSlinger(page, model, requests, wordList) {
    const complete = request.lane === 'eow-complete';
    const spin = request.lane.startsWith('spin-');
    const exact = complete || (spin && request.lane !== 'spin-0');
-   assert.equal(request.nbest, exact ? 7 : 200);
-   assert.deepEqual(request.word_config, complete ? {beam_best: 8, max_active_hypotheses: 320} : undefined);
-   assert.deepEqual(request.input_channel, {complete_prior: exact ? 1 : spin ? 0 : 0.5, channel_insertion_probability: 0,
+   const mixed = spin && !exact && request.input_events.length > 0;
+   assert.equal(request.nbest, exact ? 7 : mixed ? 1000 : 200);
+   assert.deepEqual(request.word_config, complete || mixed ? {beam_best: 8, max_active_hypotheses: 320} : undefined);
+   assert.deepEqual(request.input_channel, {complete_prior: exact ? 1 : spin && !mixed ? 0 : 0.5, channel_insertion_probability: 0,
     channel_deletion_probability: 0, uniform_mixture_probability: 0});
    assert.deepEqual(request.word_spelling_characters, alphabet);
    if (state.disconnectNext) {

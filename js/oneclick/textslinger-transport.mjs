@@ -22,10 +22,15 @@ export function matrixResponses(effects, data) {
     });
 }
 
-export function wordResponse(data, clicks) {
+export function wordResponse(data, clicks, spinMixed = false) {
     const prefix = [], best = [];
-    for (const [rank, {word, probability}] of data.words.predictions.entries()) {
-        const logprob = logValue(probability.log_retained_joint_mass);
+    for (const [rank, item] of data.words.predictions.entries()) {
+        const {word, probability} = item;
+        // Each endpoint contribution includes its 0.5 mixture weight. Undo that
+        // weight before comparing to shorter, complete-only Spin searches.
+        const endpoint = word.length === clicks ? item.complete_input_probability : item.autocomplete_probability;
+        const logprob = spinMixed && endpoint ? logValue(endpoint.log_retained_joint_mass) + Math.LN2
+            : logValue(probability.log_retained_joint_mass);
         if (!Number.isFinite(logprob)) continue;
         // Preserve service order for equal scores when the two lists are merged.
         if (word.length > clicks) prefix.push({text: word, logprob, rank});
@@ -37,13 +42,13 @@ export function wordResponse(data, clicks) {
 export function wordRequest(effect, completeOnly = false) {
     const {spin} = effect;
     const exact = completeOnly || spin?.length > 0;
+    const mixed = spin?.length === 0 && effect.distribs.length > 0;
     const lane = spin ? 'spin-' + spin.length : completeOnly ? 'eow-complete' : 'noisy-current';
     return {
         operation: 'words', lane, left_context: effect.left,
-        nbest: exact ? 7 : 200, word_spelling_characters: alphabet, word_ending_characters: [' '],
-        // Widen only the background search for the End of word menu.
-        ...(completeOnly ? {word_config: {beam_best: 8, max_active_hypotheses: 320}} : {}),
-        input_channel: {complete_prior: exact ? 1 : spin ? 0 : 0.5, channel_insertion_probability: 0,
+        nbest: exact ? 7 : mixed ? 1000 : 200, word_spelling_characters: alphabet, word_ending_characters: [' '],
+        ...(completeOnly || mixed ? {word_config: {beam_best: 8, max_active_hypotheses: 320}} : {}),
+        input_channel: {complete_prior: exact ? 1 : spin && !mixed ? 0 : 0.5, channel_insertion_probability: 0,
             channel_deletion_probability: 0, uniform_mixture_probability: 0},
         input_events: effect.distribs.map(({distrib}) => ({
             // The protocol requires a background density even when insertion probability is zero.
@@ -188,7 +193,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         for (const effect of effects) {
             if (effect.type === 'predict-words') {
                 const {eowRevision, distribs} = effect;
-                const decode = data => wordResponse(data, distribs.length);
+                const decode = data => wordResponse(data, distribs.length, effect.spin?.length === 0 && distribs.length > 0);
                 if (effect.spin) {
                     queue(wordRequest(effect), decode, event => {
                         // The user waits for the entire row, not the average lane.

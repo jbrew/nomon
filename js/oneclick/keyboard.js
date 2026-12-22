@@ -3,7 +3,7 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
-import {theme, wordsPerLetter, layout, topLayout, rankedLayout, likelyCount, switchHeadings, spinPenalty} from './theme.js';
+import {theme, wordsPerLetter, layout, topLayout, rankedLayout, likelyCount, switchHeadings, spinPenalty, spinSearch, spinCompletions, spinComplete} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
 import {SwitchClockGrid} from './eow-clock-grid.js';
 import {Settings} from './settings.js';
@@ -132,7 +132,7 @@ export class Keyboard{
             trial.initialSpeed = this.rotate_index;
             trial.wordsPerLetter = rankedLayout ? null : wordsPerLetter;
             trial.likelyCount = likelyCount;
-            if (layout === 'spin') trial.spinPenalty = spinPenalty;
+            if (layout === 'spin') Object.assign(trial, {spinPenalty, spinSearch, spinCompletions, spinComplete});
             trial.initialTiming = timing;
             trial.letterPhase = letterPhase;
             trial.wordPhase = wordPhase;
@@ -152,7 +152,7 @@ export class Keyboard{
         const hasSettings = layout !== 'spin' && (topLayout || theme.finish_card);
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            eow: layout === 'eow', spin: layout === 'spin', spinPenalty, letterPhase, wordPhase,
+            eow: layout === 'eow', spin: layout === 'spin', spinPenalty, spinSearch, spinCompletions, spinComplete, letterPhase, wordPhase,
             commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;

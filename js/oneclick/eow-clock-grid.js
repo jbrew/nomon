@@ -81,7 +81,9 @@ export class SwitchClockGrid extends TopClockGrid {
             }
         }
         const rowHeight = menu ? height / 2 : keygrid.predictionHeight;
-        const ids = state.spin ? [0, 1, 2, 3, CLOCK_IDS.undo]
+        const prefixSlots = state.spin && midWord ? state.spin.completions : 2;
+        const slots = state.spin && midWord ? prefixSlots + state.spin.complete : 4;
+        const ids = state.spin ? [...Array.from({length: slots}, (_, i) => i), CLOCK_IDS.undo]
             : [0, 1, 2, !menu ? CLOCK_IDS.command : midWord ? CLOCK_IDS.literal : 3];
         const pitch = width / ids.length;
         const gap = Math.min(12, rowHeight * 0.045, pitch * 0.04);
@@ -91,7 +93,7 @@ export class SwitchClockGrid extends TopClockGrid {
             : !menu ? 'Predictions' : midWord ? 'Complete words' : 'More predictions';
         const letters = menu ? 'Actions' : 'Letters';
         const secondY = rowHeight + header / 2;
-        const titleWidth = pitch * (state.spin ? 1.9 : 2.8);
+        const titleWidth = pitch * (state.spin ? Math.min(prefixSlots, 2) - .1 : 2.8);
         if (focus) {
             caption(ctx, words.toUpperCase(), 2 * gap, header / 2, labelSize, titleWidth);
             caption(ctx, letters.toUpperCase(), 2 * gap, secondY, labelSize, width / 2);
@@ -106,8 +108,8 @@ export class SwitchClockGrid extends TopClockGrid {
             caption(ctx, hint, width - 2 * gap, secondY, labelSize, width * .45, theme.text_secondary, 'right');
         }
         if (state.spin && midWord) {
-            caption(ctx, 'Complete words', 2 * pitch + 2 * gap, header / 2,
-                Math.min(44, header * .45, titleWidth * .08) * .82, titleWidth, theme.text);
+            caption(ctx, 'Complete words', prefixSlots * pitch + 2 * gap, header / 2,
+                Math.min(44, header * .45, titleWidth * .08) * .82, state.spin.complete * pitch - 4 * gap, theme.text);
         } else if (!state.spin && (!menu || midWord)) {
             caption(ctx, menu ? 'AS TYPED' : 'MENU', 3 * pitch + 2 * gap, header / 2, labelSize, pitch * 0.9);
         }
