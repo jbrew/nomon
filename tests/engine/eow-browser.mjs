@@ -13,8 +13,8 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
         if (request.lane === 'eow-complete') return n === 1 ? ['a','b','c','d','e'] : ['we','be','my','he'];
         return n === 1 ? ['and','a','at','apple','x','y','z'] : ['there','this','than','as','in','of'];
     });
-    const open = async (switches, theme = 'bloom', phase = '', wordPhase = '') => {
-        await page.goto(origin + '/html/oneclick.html?layout=eow&letterSpeed=2&wordSpeed=5&experiment=1&reference=the&switches='+switches+'&theme='+theme+'&letterPhase='+phase+'&wordPhase='+wordPhase);
+    const open = async (switches, theme = 'bloom', phase = '', wordPhase = '', extra = '') => {
+        await page.goto(origin + '/html/oneclick.html?layout=eow&letterSpeed=2&wordSpeed=5&experiment=1&reference=the&switches='+switches+'&theme='+theme+'&letterPhase='+phase+'&wordPhase='+wordPhase+extra);
         await page.evaluate(async () => {
             const mod = await import(document.getElementById('quickclick-module').src);
             clearInterval(mod.animationTimer);
@@ -123,12 +123,25 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual(await periods(), [4.92,3.64]);
     assert.equal(requests.length, 1);
     mock.holdComplete = true;
+    mock.holdNext = true;
     await space(19);
+    const pending = await state();
+    assert.equal(pending.letter_model,'hybrid');
+    assert.match(pending.phase_seed,/^\d+$/);
+    assert.equal(pending.word_response_complete,false);
+    assert.equal(pending.phased_seq,pending.press_seq);
+    assert.deepEqual(await page.evaluate(() => testKeyboard.clockgrid.clocks.map(c => c.angle)),
+        pending.letters.clocks.map(c => c.angle));
+    await page.evaluate(() => testKeyboard.animate());
+    const beforeReply = (await state()).letters;
+    assert.notDeepEqual(beforeReply.phases,pending.letters.phases);
+    mock.release();
     await ready();
     assert.deepEqual(await active(), ['and','a','at','End of word']);
-    // The strongest continuation is "and" even though the press targeted T.
-    assert.equal((await state()).letters.clocks.find(c => c.phase === 0).label, 'n');
-    assert.equal((await state()).letter_model, 'bigram');
+    assert.deepEqual((await state()).letters.phases,beforeReply.phases);
+    assert.deepEqual(await page.evaluate(() => testKeyboard.clockgrid.clocks.map(c => c.angle)),
+        beforeReply.clocks.map(c => c.angle));
+    assert.deepEqual((await state()).cscores,pending.cscores);
     await image('typing');
     assert.equal(requests.length, 3);
     const [mixed, complete] = requests.slice(1);
@@ -231,6 +244,8 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).typed, '');
     const report = await page.evaluate(() => quickClickExperiment.report());
     assert.equal(report.layout, 'eow');
+    assert.equal(report.letter_model, 'hybrid');
+    assert.equal(report.phase_seed, pending.phase_seed);
     const menus = report.actions.filter(a => a.menu_source);
     assert.equal(menus[0].menu_source, 'next-words');
     assert.equal(menus[0].menu_wait_ms, 0);
@@ -324,14 +339,17 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await open(2,'bloom-dark');
     assert.deepEqual(await dotColours(), [[64,156,255],[48,209,88]]);
     await image('dark');
-    await open(2,'bloom','bonaker');
+    await open(2,'bloom','bonaker','','&letterModel=bigram');
+    assert.equal((await state()).letter_model,'bigram');
+    assert.equal((await state()).phase_seed,undefined);
     assert.equal((await state()).letters.clocks[19].phase, 85);
     await space(19);
     await ready();
     assert.equal((await state()).letters.clocks[13].phase, 80);
     assert.equal(await page.evaluate(() => quickClickExperiment.report().letter_phase), 'bonaker');
     assert.equal((await state()).words.phases[0], 0);
-    await open(2,'bloom','bonaker','bonaker');
+    await open(2,'bloom','bonaker','bonaker','&phaseSeed=47');
+    assert.equal((await state()).phase_seed,'47');
     assert.equal((await state()).letters.clocks[19].phase, 85);
     assert.equal((await state()).words.phases[0], 22);
     await word(86);
@@ -342,6 +360,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).words.phases[0], 90);
     assert.equal(await page.evaluate(() => quickClickExperiment.report().word_phase), 'bonaker');
     await open(1,'bloom','bonaker','bonaker');
+    assert.equal((await state()).letter_model,'hybrid');
     assert.equal((await state()).letters.clocks[19].phase, 0);
     assert.equal((await state()).words.phases[0], 0);
     assert.deepEqual(errors, []);

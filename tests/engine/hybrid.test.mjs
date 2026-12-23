@@ -77,7 +77,7 @@ test('full prefixes distinguish hell from well and repeated unknown spellings re
     assert.deepEqual(model.scores([]),new HybridLetters(unigrams).scores([]));
 });
 
-test('hybrid is isolated to Spin and advances once per press, independent of word replies and reflows', () => {
+test('Spin Hybrid advances once per press, independent of word replies and reflows', () => {
     assert.throws(() => createOneClickEngine({letterModel:'hybrid',unigrams}),/letterModel/);
     const engine = createOneClickEngine({spin:true,phaseSeed:1});
     assert.deepEqual(engine.getSnapshot(),createOneClickEngine({spin:true,letterModel:'hybrid',phaseSeed:1}).getSnapshot());

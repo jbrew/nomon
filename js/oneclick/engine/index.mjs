@@ -1,4 +1,4 @@
-// Standalone callers can create a Spin session synchronously. The browser and
+// Standalone callers can create a Hybrid session synchronously. The browser and
 // worker use session.mjs directly so only Hybrid sessions load the word list.
 import {createOneClickEngine as createSession} from './session.mjs';
 import {unigrams} from './hybrid-words.mjs';

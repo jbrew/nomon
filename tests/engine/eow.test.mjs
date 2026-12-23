@@ -3,12 +3,15 @@ import test from 'node:test';
 import {CLOCK_IDS, createOneClickEngine} from '../../js/oneclick/engine/index.mjs';
 import {SpacedArray, UserDelayModel} from '../../js/oneclick/engine/math.mjs';
 import {localLetterScores} from '../../js/oneclick/engine/letter-model.mjs';
+import {HybridLetters} from '../../js/oneclick/engine/hybrid.mjs';
+import {unigrams} from '../../js/oneclick/engine/hybrid-words.mjs';
+import {shuffleSpinRanks} from '../../js/oneclick/engine/spin.mjs';
 import {wordRequest, wordResponse} from '../../js/oneclick/textslinger-transport.mjs';
 
 const next = ['i','the','a','and','it','to','you','of'];
 const options = words => words.map((text, rank) => ({text, rank, logprob: -rank}));
-function session(letterPhase = null, wordPhase = null, letterModel = 'bigram') {
-    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterModel, letterPhase, wordPhase});
+function session(letterPhase = null, wordPhase = null, letterModel, phaseSeed = 0) {
+    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterModel, letterPhase, wordPhase, phaseSeed});
     const state = engine.getSnapshot;
     let time = 0;
     const send = (type, fields = {}) => engine.dispatch({type, time, ...fields});
@@ -41,6 +44,42 @@ function checkPhaseOrder({letters}, leading) {
     const labels = spaced.slice(0, leading.length).map(phase => letters.clocks.find(c => c.phase === phase).label);
     assert.equal(labels.join(''), leading);
 }
+
+test('EOW defaults to immediate shuffled Hybrid without implicit restarts or later word-driven jumps', () => {
+    const {state,send,space,predict,complete,enter,open} = session(null,null,undefined,43);
+    const check = () => {
+        const s = state();
+        assert.equal(s.letter_model,'hybrid');
+        assert.equal(s.phase_seed,'43');
+        assert.equal(s.phased_seq,s.press_seq);
+        assert.deepEqual(s.cscores,new HybridLetters(unigrams,0).scores(s.observations));
+        const ranked = s.cscores.map((_,i)=>i).sort((a,b)=>s.cscores[b]-s.cscores[a]);
+        shuffleSpinRanks(ranked,'43',s.eow.revision);
+        assert.deepEqual(ranked.map(i=>s.letters.phases[i]),
+            new SpacedArray(s.letters.num_divs_time).arr.slice(0,ranked.length));
+    };
+    check();
+    for (const id of [2,14,2,14]) {
+        space(id);
+        assert.equal(state().word_response_complete,false);
+        check();
+        const moving = send('frame',{group:'letters',ticks:4}).snapshot.letters;
+        predict(['cocoz']);
+        complete([]);
+        assert.deepEqual(state().letters,moving);
+    }
+    // "coco" is a prefix of "coconut", not the second pass through "co".
+    const s = state();
+    assert.notDeepEqual(s.cscores,new HybridLetters(unigrams).scores(s.observations));
+    open();
+    space(1);
+    check();
+    enter(0);
+    check();
+    const moving = send('frame',{group:'letters',ticks:4}).snapshot.letters;
+    predict(['zoo']);
+    assert.deepEqual(state().letters,moving);
+});
 
 test('Bonaker letter-only timing rotates all EOW letters together at speed 2 and leaves menu phases alone', () => {
     const original = session(), tuned = session('bonaker');
@@ -76,7 +115,7 @@ test('Bonaker letter-only timing rotates all EOW letters together at speed 2 and
 test('Joint timing rotates Enter and menu rows independently without changing their gaps', () => {
     const {state,enter,open,space,predict,complete,send} = session('bonaker','bonaker');
     const phases = group => state()[group].clocks.filter(c => c.active).map(c => c.phase);
-    assert.equal(state().letters.phases[8],85);
+    assert.equal(state().letters.phases[19],85);
     assert.deepEqual(phases('words'),[22,44,67,90]);
     open();
     assert.deepEqual(phases('words'),[32,54,77,9]);
@@ -112,7 +151,7 @@ test('Bonaker word timing uses active row sizes and works independently of lette
     for (const [count,main,menu] of [[0,0,84],[1,44,84],[2,29,38],[3,90,78]]) {
         const {state,space,predict,complete,open} = session(null,'bonaker');
         const positions = () => state().valid_word_indices.map(i => state().words.phases[i]);
-        assert.equal(state().letters.phases[8],0);
+        assert.equal(state().letters.phases[19],0);
         space(19);
         predict(['these','this','the'].slice(0,count));
         complete(['a','b','c'].slice(0,count));
@@ -123,8 +162,8 @@ test('Bonaker word timing uses active row sizes and works independently of lette
     }
 });
 
-test('EOW uses first letters at each word boundary and uses the local start row while loading', () => {
-    const {state,send,enter,space,open,predict} = session();
+test('Blended EOW uses first letters at each word boundary and the local start row while loading', () => {
+    const {state,send,enter,space,open,predict} = session(null,null,'bigram');
     checkPhaseOrder(state(), 'itaws');
     const {effects} = enter(0);
     assert.equal(effects.length, 1);
@@ -147,7 +186,7 @@ test('EOW uses first letters at each word boundary and uses the local start row 
 });
 
 test('EOW sums all continuing word mass by next letter and mixes in normalized bigrams', () => {
-    const {state,send,labels,space,open,complete} = session();
+    const {state,send,labels,space,open,complete} = session(null,null,'bigram');
     const {effects} = space(19);
     assert.deepEqual(effects.map(e => e.type), ['predict-words']);
     const {eowRevision} = effects[0];
@@ -394,14 +433,13 @@ test('EOW spaces all letters by the previous likelihoods for the upcoming positi
     checkPosition(1);
     send('speed-change',{group:'letters',index:2});
     space(7);
-    // No saved row remains. Use the local transition model immediately.
-    assert.deepEqual(state().cscores, localLetterScores(state().observations, 'bigram'));
+    // No saved row remains. Use the local Hybrid model immediately.
+    assert.deepEqual(state().cscores,new HybridLetters(unigrams,0).scores(state().observations));
     complete([]);
     checkReply(['this']);
     space(4);
-    predict(['there']);
-    // After going beyond the saved length, use the new mixed list again.
-    checkPhaseOrder(state(), 'r');
+    checkReply(['there']);
+    assert.deepEqual(state().cscores,new HybridLetters(unigrams,0).scores(state().observations));
 });
 
 test('EOW Spell again combines each prefix until the first extra press discards all earlier evidence', () => {
@@ -471,7 +509,9 @@ test('EOW Spell again combines each prefix until the first extra press discards 
     open();
     space(0);
     predict(next);
-    close(type(19),[first[0]]);
+    // Undo starts a new shuffle. Only the new press should contribute.
+    const afterUndo = raw(19);
+    close(type(19),[afterUndo]);
 });
 
 test('EOW can commit a prediction before finishing a repeat and clears the saved evidence', () => {

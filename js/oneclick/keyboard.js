@@ -77,7 +77,8 @@ export class Keyboard{
         const weight = params.get('spinUniformWeight')?.trim();
         const spinUniformWeight = layout === 'spin' && weight && Number(weight) >= 0 && Number(weight) <= 1
             ? Number(weight) : undefined;
-        const phaseSeed = layout === 'spin' && letterPhase !== 'blend'
+        const shuffle = (layout === 'spin' && letterPhase !== 'blend') || (layout === 'eow' && letterModel === 'hybrid');
+        const phaseSeed = shuffle
             ? params.get('phaseSeed') ?? params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]
             : undefined;
         if (this.focus) {

@@ -36,17 +36,19 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 ### Letter clock placement
 
-Spin defaults to `letterModel=hybrid`. It loads a local list of 100,000 words with their unigram probabilities and combines them with the timing of all pending letter presses. A character trigram helps with unfamiliar spellings. Hybrid also considers where you might have started spelling the word again. After `catc`, for instance, the three-letter interpretation uses your earlier press for **a** to predict the next letter.
+Spin and EOW default to Local Hybrid (`letterModel=hybrid`). It combines a local list of 100,000 words and their probabilities with the timing of your letter presses. A character trigram helps with unfamiliar spellings.
 
-Spin defaults to `letterPhase=shuffle`. On each letter press, word selection or Undo, the letter clocks immediately take their new starting positions. The most likely letter keeps the first phase. The rest shuffle within probability ranks 2–4, 5–8, 9–16 and 17–27. The hands keep rotating when word predictions arrive.
+During ordinary spelling, both layouts immediately place the letter hands after each letter press, word selection or Undo. The most likely letter keeps the first phase. The rest shuffle within probability ranks 2–4, 5–8, 9–16 and 17–27. The hands keep rotating when word predictions arrive.
 
-To use [the previous shuffled trigram](https://quickclick.imagineville.org/?layout=spin&letterModel=trigram), set `letterModel=trigram`. It uses the last two letter presses. Other layouts default to `letterModel=bigram`, which uses the last press. Both of these options work on every layout and skip the word list. The letter model controls clock placement independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
+Spin considers where you might have started spelling the word again. After `catc`, for instance, the three-letter interpretation uses your earlier press for **a** to predict the next letter. EOW treats the whole sequence as one spelling until you select **Spell again**. During a repeat, EOW places the letters in the order suggested by your earlier presses at each position, without shuffling.
+
+To use [the previous shuffled trigram](https://quickclick.imagineville.org/?layout=spin&letterModel=trigram), set `letterModel=trigram`. It uses the last two letter presses. Layouts other than Spin and EOW default to `letterModel=bigram`, which uses the last press. Both of these options work on every layout and skip the word list. The letter model controls clock placement independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
 
 To inspect Spin’s predictions, open [Spin with letter ranks](https://quickclick.imagineville.org/?layout=spin&letterRanks=1). After each letter press, badges **1**, **2** and **3** mark the most likely next letters in probability order before shuffling. They update on the next letter press and clear on word selection or Undo. With `letterPhase=blend`, the badges wait for the new word predictions. Omit `letterRanks=1` to hide them.
 
-Set `letterPhase=blend` to combine the local scores with word continuations. You can also try [blended trigram](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend&letterModel=trigram) or [blended bigram](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend&letterModel=bigram). Blended Spin and ordinary EOW spelling wait for word predictions and rank letters using 90% word continuations and 10% local probabilities. With no usable continuation the local model supplies the whole ranking. EOW keeps its separate **Spell again** behavior.
+Spin defaults to `letterPhase=shuffle`. Set `letterPhase=blend` in Spin or choose `letterModel=bigram` or `letterModel=trigram` in EOW to wait for word predictions during ordinary spelling. These options rank letters using 90% word continuations and 10% local probabilities. With no usable continuation the local model supplies the whole ranking.
 
-Each Spin session gets a fresh shuffle seed. To reproduce the permutations, specify `phaseSeed` in the URL. If omitted, Spin uses `seed` when supplied. Experiment reports record `letter_phase` and, for shuffling, `phase_seed`.
+Each browser session that shuffles letters gets a fresh seed. To reproduce the permutations, specify `phaseSeed` in the URL. If omitted, QuickClick uses `seed` when supplied. Experiment reports record the shuffle seed in `phase_seed`.
 
 See [local letter models](js/oneclick/engine/README.md#local-letter-models) for how we handle uncertain presses and extract the tables from KenLM.
 
@@ -76,7 +78,7 @@ In two-switch mode, the **Enter** and **Space** labels appear above their respec
 
 At a word boundary, the list beside **More** previews up to four additional predictions in menu order. Select **More** to choose one of them.
 
-EOW uses the current sentence and your presses so far to spread likely next letters apart in time. For example, after one press, both **the** and **that** contribute to the score for **h**. QuickClick uses all available continuations in the main prediction response, including words outside the visible list. This requires no extra request and leaves the clock speeds unchanged.
+[EOW](https://quickclick.imagineville.org/?layout=eow) uses Local Hybrid to place the letter hands as soon as you press Space. TextSlinger still uses the sentence and your presses to predict words. To try [the previous EOW letter placement](https://quickclick.imagineville.org/?layout=eow&letterModel=bigram), add `letterModel=bigram`.
 
 To try the experimental [Bonaker letter timing at speeds 2 and 5](https://quickclick.imagineville.org/?layout=eow&switches=2&letterSpeed=2&wordSpeed=5&letterPhase=bonaker) after deployment, add `letterPhase=bonaker` to two-switch EOW at letter speed 2. This gives the most likely letter more time to reach noon. All letter hands move together, keeping their relative spacing. The first noon crossing for the highest-ranked letter is 3.98 seconds after placement at word start, 4.18 seconds during spelling and 3.54 seconds during **Spell again**. You can press on any crossing. Other letter speeds, one-switch mode and URLs without this option retain the original phases.
 

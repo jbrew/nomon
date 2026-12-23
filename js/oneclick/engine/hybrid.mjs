@@ -1,6 +1,10 @@
 import {localLetterScores} from './letter-model.mjs';
 import {alphabet} from './letter-tables.mjs';
 
+export async function loadUnigrams(model = 'hybrid') {
+    if (model === 'hybrid') return (await import('./hybrid-words.mjs')).unigrams;
+}
+
 // Build a trie in layers. Each node's mass covers every word with that
 // prefix. A word ending at the current depth has no next letter to vote for.
 export function compileUnigrams(text) {
@@ -38,9 +42,8 @@ function product(a, b) {
     return total;
 }
 
-// A local model for the NEXT Space press. Keep the probability of continuing
-// the first spelling and one alternative for every possible word length.
-// Only a Space press advances these hypotheses. Word replies never enter here.
+// Predict the next Space press locally. Spin considers implicit restarts.
+// EOW handles explicit repeats itself and sets restartRate to zero.
 export class HybridLetters {
     constructor(layers, restartRate = .05) {
         if (!layers?.length || !(restartRate >= 0 && restartRate < 1)) throw new RangeError('Invalid hybrid model');
@@ -77,13 +80,8 @@ export class HybridLetters {
         return votes.map((p, i) => weight * (p / evidence) + (1 - weight) * this.trigram[i]);
     }
 
-    advance(row) {
+    advanceCycles(press) {
         const n = this.rows.length;
-        const peak = Math.max(...row);
-        const likelihood = row.map(v => Math.exp(v - peak));
-        const scale = likelihood.reduce((a, b) => a + b);
-        const press = likelihood.map(v => v / scale);
-
         // Score each hypothesis against the new press BEFORE incorporating
         // that press into its prediction for the next trip around the word.
         const ordinaryMass = this.continuing * product(this.ordinary, press);
@@ -105,6 +103,15 @@ export class HybridLetters {
         const slots = this.rows.map(obs => obs.press);
         slots.push(press);
         this.cycles.push({slots, weight: ordinaryShare * this.restartRate});
+    }
+
+    advance(row) {
+        const n = this.rows.length;
+        const peak = Math.max(...row);
+        const likelihood = row.map(v => Math.exp(v - peak));
+        const scale = likelihood.reduce((a, b) => a + b);
+        const press = likelihood.map(v => v / scale);
+        if (this.restartRate) this.advanceCycles(press);
 
         const layer = this.layers[n];
         if (layer) {

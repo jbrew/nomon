@@ -72,20 +72,25 @@ function phaseAngle(group, id) {
     return -config.theta0 + (-Math.PI / 2 + 2 * Math.PI * group.phases[id] / group.num_divs_time);
 }
 
+export function defaultLetterModel({spin, eow}) {
+    return spin ? spinDefaults.letterModel : eow ? 'hybrid' : 'bigram';
+}
+
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({spin = false,
     rotateIndex = spin ? spinDefaults.letterSpeed : config.default_rotate_ind,
     wordRotateIndex = spin ? spinDefaults.wordSpeed : undefined,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
-    letterModel = spin ? spinDefaults.letterModel : 'bigram', unigrams, letterPhase = null, phaseSeed = 0,
+    letterModel = defaultLetterModel({spin, eow}), unigrams, letterPhase = null, phaseSeed = 0,
     spinUniformWeight = spinDefaults.uniformWeight, wordPhase = null, commands = []} = {}) {
     const replay = letterModel === 'replay';
     const uniformWeight = spin && !replay ? spinUniformWeight : 0;
     if (!Number.isFinite(uniformWeight) || uniformWeight < 0 || uniformWeight > 1) {
         throw new RangeError('Invalid spinUniformWeight');
     }
-    const hybrid = spin && letterModel === 'hybrid' ? new HybridLetters(unigrams) : null;
+    const localEow = eow && letterModel === 'hybrid';
+    const hybrid = (spin || eow) && letterModel === 'hybrid' ? new HybridLetters(unigrams, eow ? 0 : undefined) : null;
     if (!replay && !hybrid && letterModel !== 'bigram' && letterModel !== 'trigram') throw new RangeError('Invalid letterModel');
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
     if ([top5, top6, likelyCount !== null].filter(Boolean).length > 1) {
@@ -100,7 +105,6 @@ export function createOneClickEngine({spin = false,
     if (spin) {
         letterPhase = replay ? 'blend' : letterPhase ?? spinDefaults.letterPhase;
         if (!['shuffle', 'blend'].includes(letterPhase)) throw new RangeError('Invalid Spin letterPhase');
-        phaseSeed = String(phaseSeed);
     }
     const cycle = spin ? new Spin(spinCompletions, spinComplete, spinSearch) : null;
     const end = eow ? new EndOfWord() : null;
@@ -126,8 +130,9 @@ export function createOneClickEngine({spin = false,
             label: c.label, name: String(c.name ?? 'idle')};
         return {word: c.word.toLowerCase(), label: c.label, name: c.word.toLowerCase()};
     });
-    const shuffle = spin && letterPhase === 'shuffle';
-    const localOnly = !replay && !end && (!cycle || shuffle);
+    const shuffle = localEow || (spin && letterPhase === 'shuffle');
+    if (shuffle) phaseSeed = String(phaseSeed);
+    const localOnly = !replay && (shuffle || (!end && !cycle));
     const matrix = replay ? [] : null;
     let initialized = false, ready = false, responseGate = !replay, wordComplete = false;
     let letters = null, words = null, delay = null;
@@ -305,13 +310,14 @@ export function createOneClickEngine({spin = false,
             phasedSeq = pressSeq;
         }
         // Always mix with a fresh prior, never with previously blended scores.
-        if (((cycle && !shuffle) || (end && !end.previous)) && (prior || !last)) {
+        if (!localOnly && (cycle || (end && !end.previous)) && (prior || !last)) {
             scores = nextLetterScores(cycle?.continuations ?? end.mixed, observations.length, prior);
         }
         // Sort from natural order on every call; ties do not inherit the previous ranking.
         const weights = saved ?? scores;
         const sorted = alphabet.map((_, i) => i).sort((a,b) => weights[b] - weights[a]);
-        if (shuffle) shuffleSpinRanks(sorted, phaseSeed, cycle.revision);
+        // Preserve the exact rank order of the saved evidence on Spell again.
+        if (shuffle && !end?.previous) shuffleSpinRanks(sorted, phaseSeed, (cycle ?? end).revision);
         const spaced = new SpacedArray(letters.num_divs_time).arr;
         const shift = end?.letterShift(observations.length, rotateIndex, letterPhase) ?? 0;
         sorted.forEach((id, rank) => {
