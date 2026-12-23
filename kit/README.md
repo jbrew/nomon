@@ -36,6 +36,21 @@ A long press for words, which is Owen McGirr's idea, is as fast in simulation as
 
 We also simulated a design with no long press, in which the likely words reach noon first in each turn, 0.45 seconds apart, and then the letters, 0.16 seconds apart. It was slower and got more words wrong in every condition, so we didn't build it. With guesses from the context, 0.5 seconds to find a clock and a spread of 0.12 seconds, it had 11.1 words a minute and 5.9% wrong, and the long press had 14.9 and 0.6%. A letter pressed a little early or late writes a word, and thirty clocks take longer to go around.
 
+## Likely letters in a row
+
+When the next few letters are very likely, their clocks could reach noon one after another, so that someone can press for all of them in a rhythm. We simulated that with one switch: up to four letters of the likeliest word, 0.3 to 0.6 seconds apart, which stay on their way for as long as each press is the expected one.
+
+It doesn't help a keyboard that offers words. If the likeliest word is the right one, it is already on offer, and one press for it is quicker than spelling the rest. A press for the next clock in a row happened for 1% of letters or fewer, and typing was up to 1.6 words a minute slower, because the row makes the other letters wait.
+
+It can help if every letter has to be spelled and the guesses are good. With TextSlinger's guesses, about three letters in ten came from a row:
+
+| Time to find a clock | No row | 0.45 s apart, none missed | 0.45 s apart, one in ten missed |
+| ---: | ---: | ---: | ---: |
+| 0.5 s | 7.8 words a minute | 8.3 | 7.7 |
+| 0.9 s | 5.8 words a minute | 6.6 | 6.1 |
+
+A missed clock costs a full turn. So a row suits people who take longer to find a clock and rarely miss one that they expect. The Runs game measures the gap that a person can follow.
+
 ## Guesses from the context
 
 With `?guesses=textslinger`, the keyboard asks the server once a word, at the start of the word. It sends the last 200 characters of the text and nothing about the presses. The browser still does the guessing: 90% of the chance goes to the words the server expects, and the whole word list shares the rest. If the server doesn't answer, the page says so and typing goes on with the word list.
