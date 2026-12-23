@@ -97,6 +97,8 @@ The optional `spinSearch` controls which shorter lengths are requested. The defa
 
 The engine waits for one reply per requested length and ignores stale revisions and duplicate replies. Space supersedes the batch. Enter is ignored until the current batch finishes. At a word boundary clocks 0–3 show next words. During spelling `spinCompletions` clocks starting at 0 show completions, followed by `spinComplete` clocks for complete words. Both counts accept 1–4. The default split places completions at clocks 0–3 and a complete word at clock 4. Missing candidates leave empty slots. Undo clears the pending presses or removes the last committed word. Neither the literal nor the command clock is active.
 
+After a word-start Undo removes a word, the next completed row exposes `spin.restore_id`. It is the matching clock ID (including 0) if that word is already visible, or 3 otherwise. The host displays **Restore “word”** and the engine keeps the plain word as the clock label. Selecting it commits the original spelling through the usual word selection path. The offer lasts for one revision and uses the normal word-start request. It does not affect the model's continuation scores. Clearing pending spelling never creates a Restore option.
+
 ## Events and results
 
 `dispatch(event)` returns `{snapshot, effects}` synchronously. `getSnapshot()` returns the current snapshot without changing state. Returned objects and response data are detached from internal state. Dispatch `initialize` once; create another instance to restart. Time values are finite seconds from a consistent host time base. The engine never reads the time itself.

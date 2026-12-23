@@ -193,6 +193,75 @@ test('A sparse row keeps complete words in their own slots and commits them once
     assert.equal(effects[0].distribs.length,0);
 });
 
+test('Spin can restore the deleted word without adding a clock, changing context or asking for extra predictions', () => {
+    const {reply, state, enter, labels} = session({letterPhase:'blend'});
+    reply(enter(0).effects[0], {prefix:list('saw','like','the','cat')});
+    reply(enter(3).effects[0]);
+    const before = state();
+    const removed = enter(CLOCK_IDS.undo);
+    assert.equal(removed.effects.length,1);
+    assert.equal(removed.effects[0].left,'i ');
+    assert.deepEqual(removed.effects[0].distribs,[]);
+    reply(removed.effects[0]);
+    assert.deepEqual(labels(),['i','the','a','cat','Undo']);
+    const undo = state();
+    assert.equal(undo.undo_hint.text,'i');
+    assert.equal(undo.spin.restore_id,3);
+    assert.deepEqual(undo.words.phases,before.words.phases);
+    assert.deepEqual(undo.letters.phases,before.letters.phases);
+    assert.deepEqual(enterClockSnapshot(undo,0).enter_clocks.map(c => c.kind),
+        ['next_word','next_word','next_word','restore','undo']);
+    const restored = enter(3);
+    assert.equal(restored.effects.length,1);
+    assert.equal(restored.effects[0].left,'i cat ');
+    assert.deepEqual(state().typed_versions,before.typed_versions);
+    assert.equal(state().delay_model.n_samples,before.delay_model.n_samples);
+    reply(restored.effects[0]);
+    assert.equal(state().spin.restore_id,undefined);
+    assert.deepEqual(labels(),['i','the','a','you','Undo']);
+    assert.equal(state().undo_hint.text,'cat');
+});
+
+test('Spin preserves a matching prediction in place and remembers only the latest word deleted', () => {
+    const {reply, state, enter, labels} = session();
+    reply(enter(0).effects[0]);
+    reply(enter(1).effects[0]);
+    reply(enter(CLOCK_IDS.undo).effects[0], {prefix:list('i','The','a','you')});
+    assert.equal(state().spin.restore_id,1);
+    assert.deepEqual(labels(),['i','the','a','you','Undo']);
+    reply(enter(CLOCK_IDS.undo).effects[0]);
+    assert.equal(state().spin.restore_id,0);
+    assert.deepEqual(labels(),['i','the','a','you']);
+    reply(enter(2).effects[0]);
+    assert.equal(state().typed,'a ');
+    assert.equal(state().spin.restore_id,undefined);
+});
+
+test('Spin discards Restore on the next letter, including when a reply arrives late', () => {
+    const {send, reply, state, enter, labels} = session();
+    reply(enter(1).effects[0]);
+    const [removed] = enter(CLOCK_IDS.undo).effects;
+    const [letter] = send('space').effects;
+    reply(removed);
+    assert.equal(state().word_response_complete,false);
+    reply(letter,{best:list('a')});
+    assert.equal(state().spin.restore_id,undefined);
+    assert.deepEqual(labels(),['a','Undo']);
+    reply(enter(CLOCK_IDS.undo).effects[0]);
+    assert.equal(state().spin.restore_id,undefined);
+    assert.deepEqual(labels(),['i','the','a','you']);
+    reply(enter(1).effects[0]);
+    reply(enter(CLOCK_IDS.undo).effects[0],{});
+    assert.deepEqual(state().valid_word_indices,[3]);
+    assert.equal(state().spin.restore_id,3);
+    assert.equal(state().top_word,'');
+    assert.equal(state().words.clocks[3].label,'the');
+    const [next] = send('space').effects;
+    assert.equal(state().spin.restore_id,undefined);
+    reply(next,{prefix:list('there')});
+    assert.deepEqual(labels(),['there','Undo']);
+});
+
 test('Spin uses one wide mixed request and undoes endpoint priors for fair comparison with folds', () => {
     const {send,reply,state} = session();
     const [job] = send('space').effects;

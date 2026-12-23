@@ -50,9 +50,11 @@ See [local letter models](js/oneclick/engine/README.md#local-letter-models) for 
 
 After deployment, open [QuickClick Spin](https://quickclick.imagineville.org/?layout=spin). The default letter speed is 2 and the default word speed is 3. Press Space at noon for each letter and Enter at noon to choose a word. If you finish spelling without seeing your word, start spelling from the first letter again. Choose your word as soon as it appears.
 
-At a word boundary, Spin offers four next words. During spelling, it shows up to four completions and one complete word. Use `spinCompletions` and `spinComplete` to change those counts independently from 1 to 4. Word-start predictions stay fixed. Spin ignores `words`.
+At a word boundary, Spin has four word slots. During spelling, it shows up to four completions and one complete word. Use `spinCompletions` and `spinComplete` to change those counts independently from 1 to 4. The word-start row always has four slots. Spin ignores `words`.
 
 Each pass adds evidence to the preceding ones. For example, after `catca`, **cat** can appear as a completion. After `catcat` or `catcatcat`, it can appear as a complete word. Repeated spellings compete at full weight. **Undo** clears all pending passes or removes the last committed word at a word boundary. It only appears when there is something to undo. Spin has no literal or Settings clock.
+
+If you accidentally delete a word, select **Restore “word”** to put it back. If the deleted word is already among the four predictions, its clock stays in place. Otherwise Restore takes the fourth slot. Starting a spelling or choosing any word clears the offer. Another deletion offers the most recently deleted word. **Undo spelling** never offers Restore.
 
 The default `spinSearch=top2-half` sends at most five parallel requests per letter press. One mixed search uses the original spelling, equal autocomplete and complete-input priors, beam 8, up to 320 active hypotheses and an n-best limit of 1,000. For N presses, Spin also searches the two shorter word lengths that best fit the press timings, plus N/2 and N/3 when integral. Each distinct shorter length gets one complete-input search that combines all presses. Use `spinSearch=all` to search every length or `spinSearch=three` for all lengths consistent with up to three passes. See the [engine guide](js/oneclick/engine/README.md#spin) for the other options.
 
@@ -167,7 +169,7 @@ Keystroke savings is `100 × (1 − presses / baseline_presses)`. Every task Spa
 
 ### Enter clocks in trial reports
 
-Version 2 reports record the actual active menu immediately before every task Space and Enter. Each action includes `pending_letters_before`, `enter_clock_count` and `enter_clocks` in engine order. Each clock has its ID, label, kind and current hand phase in ticks. The kinds are `next_word`, `completion`, `whole_word`, `literal`, `undo` and `command` (Settings). Two clocks with the same label still count separately. The action also records `enter_period_s`, `enter_ticks_per_turn` and `enter_frame_age_s` for timing analysis. Check `had_current_predictions` when analyzing human presses during an outstanding request.
+Version 2 reports record the actual active menu immediately before every task Space and Enter. Each action includes `pending_letters_before`, `enter_clock_count` and `enter_clocks` in engine order. Each clock has its ID, label, kind and current hand phase in ticks. The kinds are `next_word`, `completion`, `whole_word`, `literal`, `undo`, `restore` (Spin) and `command` (Settings). A Restore clock records the plain deleted word as its label. Two clocks with the same label still count separately. The action also records `enter_period_s`, `enter_ticks_per_turn` and `enter_frame_age_s` for timing analysis. Check `had_current_predictions` when analyzing human presses during an outstanding request.
 
 Simulated actions also record the zero-based `word_index`, `attempt`, intended clock ID (`intended_id`), `jitter_ms` and `clock_seconds` since the previous press or simulation start. The driver captures the same pre-press state itself when the deployed page still uses version 1. The browser's human reports have no simulated durations and leave the time-weighted mean null.
 

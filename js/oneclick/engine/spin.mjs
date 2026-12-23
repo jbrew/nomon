@@ -10,6 +10,7 @@ function fold(rows, length) {
     return slots;
 }
 
+const wordStartSlots = 4;
 export const spinDefaults = Object.freeze({
     letterSpeed: 2, wordSpeed: 3, completions: 4, complete: 1, search: 'top2-half',
     letterModel: 'trigram', letterPhase: 'shuffle',
@@ -85,6 +86,7 @@ function ranked(list) {
 export class Spin {
     revision = 0;
     continuations = [];
+    restoreId = null;
 
     constructor(completions = spinDefaults.completions, complete = spinDefaults.complete, search = spinDefaults.search) {
         if (!spinSearches.includes(search)) throw new RangeError('Invalid spinSearch');
@@ -96,9 +98,11 @@ export class Spin {
         this.search = search;
     }
 
-    begin(rows) {
+    begin(rows, restoreWord = null) {
         const revision = ++this.revision;
         this.count = rows.length;
+        this.restoreWord = this.count ? null : restoreWord;
+        this.restoreId = null;
         this.replies = new Map();
         this.continuations = [];
         // The mixed list covers both length N and longer words.
@@ -143,9 +147,22 @@ export class Spin {
             }
         }
         this.continuations = ranked(partial);
-        return [
-            ...this.continuations.slice(0, this.count ? this.completions : 4).map((w, clock_id) => ({...w, clock_id})),
+        const choices = [
+            ...this.continuations.slice(0, this.count ? this.completions : wordStartSlots).map((w, clock_id) => ({...w, clock_id})),
             ...ranked(complete).slice(0, this.complete).map((w, index) => ({...w, clock_id: index + this.completions})),
         ];
+        // Only change the displayed row. Blended letter phases still use the model's continuations.
+        if (this.restoreWord) {
+            const key = this.restoreWord.toLowerCase();
+            const existing = choices.find(w => w.text.toLowerCase() === key);
+            if (existing) {
+                existing.text = this.restoreWord;
+                this.restoreId = existing.clock_id;
+            } else {
+                this.restoreId = wordStartSlots - 1;
+                choices.splice(this.restoreId, 1, {type: 'restore', text: this.restoreWord, clock_id: this.restoreId});
+            }
+        }
+        return choices;
     }
 }

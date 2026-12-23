@@ -78,9 +78,18 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await ready();
     await press(CLOCK_IDS.undo);
     assert.equal((await state()).typed,'cat ');
+    assert.deepEqual(await active(), ['the','a','i','is','Undo “cat”']);
     await press(CLOCK_IDS.undo);
     assert.equal((await state()).typed,'');
+    assert.deepEqual(await active(), ['the','a','i','Restore “cat”']);
+    if (process.env.QC_SPIN_RESTORE_SCREENSHOT) await page.screenshot({path:process.env.QC_SPIN_RESTORE_SCREENSHOT});
+    await press(3);
+    assert.equal((await state()).typed,'cat ');
+    assert.deepEqual(await active(), ['the','a','i','is','Undo “cat”']);
     const report = await page.evaluate(() => quickClickExperiment.report());
+    assert.equal(report.actions.at(-1).choice,'cat');
+    assert.equal(report.actions.at(-1).enter_clocks[3].kind,'restore');
+    await press(CLOCK_IDS.undo);
     assert.equal('spin_penalty' in report,false);
     assert.equal(report.initial_word_speed_index,5);
     assert.equal(report.layout,'spin');
@@ -134,6 +143,10 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     mock.release();
     await ready();
     assert.deepEqual((await state()).letters, committed.letters);
+    await press(CLOCK_IDS.undo);
+    assert.deepEqual(await active(),['the','Restore “a”','i','is']);
+    await press(1);
+    assert.equal((await state()).typed,'a ');
 
     await open('&switches=1&letterPhase=shuffle&phaseSeed=17');
     assert.deepEqual((await state()).letters.phases, initial);
