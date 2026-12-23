@@ -618,7 +618,9 @@ export class ClockGrid{
         words_by_letter = words_by_letter || {};
         for (var letter_idx = 0; letter_idx < this.key_chars.length; letter_idx++) {
             var letter = this.key_chars[letter_idx];
-            this.layout_cell_word_clocks(letter_idx, words_by_letter[letter] || [], this.n_pred);
+            const words = (words_by_letter[letter] || []).map(word =>
+                word.type === 'restore' ? {...word, text: '↶ ' + word.text} : word);
+            this.layout_cell_word_clocks(letter_idx, words, this.n_pred);
         }
     }
 

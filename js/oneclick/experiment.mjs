@@ -11,7 +11,7 @@ export function enterClockSnapshot(before, time) {
         if (id === CLOCK_IDS.undo) kind = 'undo';
         else if (id === CLOCK_IDS.command) kind = 'command';
         else if (id === CLOCK_IDS.literal) kind = 'literal';
-        else if (id === before.spin?.restore_id) kind = 'restore';
+        else if (id === (before.restore_id ?? before.spin?.restore_id)) kind = 'restore';
         else if (!letters) kind = 'next_word';
         else if (before.spin) kind = before.best_words.some(word => word.clock_id === id) ? 'whole_word' : 'completion';
         else kind = label.length === letters ? 'whole_word' : 'completion';

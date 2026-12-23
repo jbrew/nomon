@@ -3,6 +3,13 @@ import {key_chars, n_pred} from './kconfig.js';
 import {theme, rankedLayout} from './theme.js';
 import {Clock, draw_card, getFontFamily} from './widgets.js';
 
+// The clock label in the engine remains the exact text to commit.
+export function predictionLabel(state, item) {
+    if (item.id === state.restore_id) return 'Restore “' + item.label + '”';
+    if (item.id === CLOCK_IDS.literal) return '“' + item.label + '”';
+    return item.label;
+}
+
 function predictionRows(state, maxRows) {
     const literal = state.literal_word ? [{title: 'As typed', ids: [CLOCK_IDS.literal]}] : [];
     if (rankedLayout) {
@@ -19,7 +26,8 @@ function predictionRows(state, maxRows) {
     }
     // Recover the service ranking after grouping completions by next letter.
     const prefix = state.valid_word_indices.filter(id => id < CLOCK_IDS.best);
-    const score = id => state.words_by_letter[key_chars[Math.floor(id / n_pred)]][id % n_pred].logprob;
+    // A locally inserted Restore has no model score and goes last.
+    const score = id => state.words_by_letter[key_chars[Math.floor(id / n_pred)]][id % n_pred].logprob ?? -Infinity;
     prefix.sort((a, b) => score(b) - score(a));
     const groups = [
         {title: 'Completions', ids: prefix},
@@ -106,7 +114,7 @@ export class TopClockGrid {
             const h = height - header - gap;
             draw_card(ctx, x, y, w, h);
             const item = state.words.clocks[id];
-            const label = id === CLOCK_IDS.literal ? `“${item.label}”` : item.label;
+            const label = predictionLabel(state, item);
             const clock = new Clock(clockface_canvas, clockhand_canvas,
                 x + w / 2, y + h / 2 - radius * 0.46, radius, label, true);
             clock.label_pos = 'below';

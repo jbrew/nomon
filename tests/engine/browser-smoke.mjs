@@ -378,6 +378,14 @@ async function checkSimulatedRetries(browser) {
   presses.filter(p => p.selected !== 'Undo').map(p => p.selected));
  const replay = await run('an cats an', {enterNoiseMs: 1000, seed: '7'});
  assert.deepEqual(replay.simulation.enter_presses, presses);
+ // The second Enter accidentally deletes the first "cats". Restore costs
+ // a separate timed press before the driver attempts the second word again.
+ const restored = await run('cats cats', {enterNoiseMs:750,seed:'156'});
+ assert.deepEqual(restored.actions.map(a=>a.choice),['cats','Undo','cats','cats']);
+ assert.equal(restored.actions[2].enter_clocks.find(c=>c.id===restored.actions[2].clock_id).kind,'restore');
+ assert.deepEqual(restored.actions.map(a=>a.word_index),[0,1,1,1]);
+ assert.equal(restored.output,'cats cats');
+ assert.equal(restored.summary.presses,4);
  // Simulate a rest before the trial. With cats, Undo and Settings active, the first Enter lands on Settings.
  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&layout=top&reference=cats`);
  await page.waitForFunction(() => window.quickClickExperiment?.state().ready);
@@ -465,7 +473,7 @@ async function checkTopLayout(browser, layoutName) {
  });
  await page.waitForFunction(() => testKeyboard.full_init);
  await page.keyboard.press('Space');
- async function checkClocks(expected, settings = false) {
+ async function checkClocks(expected, settings = false, restore = null) {
   const layout = await page.evaluate(() => {
    const {clockgrid, keygrid, engine_snapshot: state, clockface_canvas, clockface_canvas_word} = testKeyboard;
    return {
@@ -491,7 +499,9 @@ async function checkTopLayout(browser, layoutName) {
   if (ranked) {
    const cards = layout.words.slice(0,-actions.length);
    const count = expected === atStart ? atStart - 1 : midWord - 2;
-   assert.deepEqual(cards.slice(0,count).map(c => c[0]), predictions.slice(0,count));
+   const labels=predictions.slice(0,count);
+   if (restore) labels[labels.includes(restore) ? labels.indexOf(restore) : count-1]='Restore “'+restore+'”';
+   assert.deepEqual(cards.slice(0,count).map(c => c[0]), labels);
    const rows = new Set(cards.map(c => c[4]));
    assert.equal(rows.size, page.viewportSize().width < 1050 && cards.length > (likely ? 4 : 3) ? 2 : 1);
    for (let i=1; i<cards.length; i++) {
@@ -553,10 +563,18 @@ async function checkTopLayout(browser, layoutName) {
  await page.keyboard.press('Enter');
  await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
  assert.equal(await page.evaluate(() => testKeyboard.typed),'');
+ await checkClocks(atStart,false,literal);
+ const restore = await page.evaluate(() => testKeyboard.engine_snapshot.restore_id);
+ assert.equal(await page.evaluate(id=>testKeyboard.clockgrid.get_clock_for_word_logical_index(id).text,restore),
+  'Restore “'+literal+'”');
+ await aimAt(page,restore);
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
+ assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' ');
  await checkClocks(atStart);
  await aimAt(page,ranked ? 2 : 58);
  await page.keyboard.press('Enter');
- assert.equal(await page.evaluate(() => testKeyboard.typed),'thanks ');
+ assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' thanks ');
  if (ranked) {
   await page.goto(url + '&experiment=1&reference=z&words=' + (likely ? 4 : 1));
   const report = await simulatePhrase(page, {retries:0});

@@ -216,12 +216,21 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
         // The new word menu is immediately selectable after a literal commit.
         await select(85);
         assert.equal(await page.evaluate(() => testKeyboard.typed),'');
+        const restore = await page.evaluate(() => {
+            const {engine_snapshot:s,clockgrid} = testKeyboard;
+            const clock = clockgrid.get_clock_for_word_logical_index(s.restore_id);
+            return {id:s.restore_id, text:clock.text};
+        });
+        assert.equal(restore.text,layout.startsWith('inline') ? '↶ '+literal : 'Restore “'+literal+'”');
         await frames(windowFrames);
-        const word = await page.evaluate(() => testKeyboard.engine_snapshot.valid_word_indices[0]);
-        await select(word);
-        assert.equal(await page.evaluate(() => testKeyboard.typed),'can ');
+        await select(restore.id);
+        assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' ');
+        assert.equal(await page.evaluate(() => testKeyboard.engine_snapshot.restore_id),undefined);
         if (trial) {
             const report = await page.evaluate(() => quickClickExperiment.report());
+            const action = report.actions.at(-1);
+            assert.equal(action.choice,literal);
+            assert.equal(action.enter_clocks.find(c=>c.id===action.clock_id).kind,'restore');
             assert.equal(report.switches,1);
             assert.equal(report.uniform_weight,0.01);
             assert.equal(report.rotations,1.5);
@@ -229,6 +238,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
             assert.ok(report.actions.every(a=>a.physical_key==='space'));
         }
         if (!['inline','likely'].includes(layout)) continue;
+        const word = await page.evaluate(() => testKeyboard.engine_snapshot.valid_word_indices[0]);
         // Commit again without waiting for a letter window. While the menu is
         // in flight, neither group has an active target or accepts Space.
         socket.holdNext = true;
@@ -238,7 +248,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
         assert.match(await status.innerText(),/Waiting for predictions/);
         assert.ok((await noonColours()).every(value=>value<10));
         await space();
-        assert.equal(await page.evaluate(()=>testKeyboard.typed),'can can ');
+        assert.equal(await page.evaluate(()=>testKeyboard.typed),literal+' can ');
         assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.observations.length),0);
         assert.equal(await page.evaluate(()=>testKeyboard.focus.frames),0);
         assert.ok(socket.release);

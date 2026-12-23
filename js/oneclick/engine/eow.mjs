@@ -48,6 +48,7 @@ export class EndOfWord {
     previous = null;
     repeatLength = 0;
     mixed = [];
+    display = [];
     complete = null;
 
     begin(letters) {
@@ -55,6 +56,7 @@ export class EndOfWord {
         this.complete = letters ? null : [];
         this.source = letters ? 'pending' : 'next-words';
         this.mixed = [];
+        this.display = [];
         this.view = 'typing';
     }
 
@@ -100,7 +102,7 @@ export class EndOfWord {
     // The mixed list contains both predictions and completions. Only use
     // its exact-length entries to fill vacancies after a complete search.
     alternatives(literal) {
-        if (!literal) return this.mixed.slice(3, 7);
+        if (!literal) return this.display.slice(3, 7);
         const used = new Set([literal.text, ...this.mixed.slice(0, 3).map(w => w.text.toLowerCase())]);
         const result = [];
         for (const word of [...this.complete, ...this.mixed]) {

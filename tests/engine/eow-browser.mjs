@@ -259,6 +259,18 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(report.actions.at(-1).space_clocks[0].label, 'Undo “tha”');
     assert.equal(report.actions.at(-1).letter_log_likelihoods, undefined);
     assert.equal(mock.connections, 1);
+    assert.deepEqual(await active(),['the','a','Restore “tha”','More']);
+    await checkHeadings(false,['i','is','you','that']);
+    await word(86);
+    assert.deepEqual(await active(),['i','is','you','that']);
+    await space(1);
+    assert.deepEqual(await active(),['the','a','Restore “tha”','More']);
+    await word(2);
+    await ready();
+    assert.equal((await state()).typed,'tha ');
+    await word(86);
+    await space(0);
+    await ready();
 
     // Keep a committed word, a pending spelling and a different top prediction.
     // Inspect the text on both sides of the cursor, including the grey preview.
@@ -311,7 +323,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await ready();
     assert.equal((await state()).typed, 'a ');
     assert.equal((await message()).committed, 'a');
-    assert.equal((await active())[0], 'the');
+    assert.equal((await active())[0], 'Restore “the”');
 
     await open(1);
     assert.deepEqual(await dotColours(), [blue,grey]);

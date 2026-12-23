@@ -43,6 +43,26 @@ function normalizeWords(options, type) {
     }
     return result.sort((a, b) => b.logprob - a.logprob);
 }
+
+// Work on display choices only. Preserve the model's ranking for the text
+// preview and letter placement. EOW uses the overflow for its More menu.
+function offerRestore(choices, text, limit, perLetter = null) {
+    if (!text) return choices;
+    const key = text.toLowerCase();
+    const match = choices.findIndex(w => w.text.toLowerCase() === key);
+    const row = choices.slice();
+    if (match >= 0 && match < limit) {
+        row[match] = {...row[match], text, type: 'restore'};
+        return row;
+    }
+    if (match >= 0) row.splice(match, 1);
+    if (perLetter !== null) {
+        const same = row.filter(w => w.text[0].toLowerCase() === key[0]);
+        if (same.length === perLetter) row.splice(row.indexOf(same.at(-1)), 1);
+    }
+    row.splice(limit - 1, 0, {type: 'restore', text});
+    return row;
+}
 // Rank across both pools before applying the display limit. Clock IDs are ranks,
 // so any number of the displayed completions can share a next letter.
 export function rankWords(data, length, limit) {
@@ -139,15 +159,31 @@ export function createOneClickEngine({spin = false,
     let initialized = false, ready = false, responseGate = !replay, wordComplete = false;
     let letters = null, words = null, delay = null;
     let typed = '', history = [], observations = [], prefix = [], best = [], rankedWords = [];
+    let restoreWord = null, restoreId = null;
     let wordsByLetter = {}, bestWords = [], literal = null, topWord = '', valid = [], undoHint = null, command = null;
     let idleOffered = false;
     let scores = [], pressSeq = 0, phasedSeq = -1, lastSelection = null;
     let effects = [], layoutRevision = 0, spellingRevision = 0;
     const formattedObservations = (rows = observations) => rows.map(row => ({distrib: row.map((logProb, i) => ({text: alphabet[i], logProb}))}));
-    function requestWords(restoreWord = null) {
+    function undoWord() {
+        const previous = history.pop();
+        const removed = typed.slice(previous.length, -1);
+        typed = previous;
+        delay.rollback();
+        return replay ? null : removed;
+    }
+    function requestWords(deleted = null) {
         // Advance once per new spelling state, even when it needs multiple searches.
         spellingRevision++;
         wordComplete = false;
+        restoreWord = deleted;
+        // A previous offer expires immediately, even if the next reply is slow.
+        if (restoreId !== null && !cycle && !end) {
+            prefix = [];
+            rankedWords = [];
+            placeWords();
+        }
+        restoreId = null;
         end?.begin(observations.length);
         const request = {type: 'predict-words', left: typed,
             numBest: Math.max(keys.num_best_fetch, fixedCount ?? 0), numPrefix: keys.num_prefix_fetch, config: 'nomon'};
@@ -161,13 +197,21 @@ export function createOneClickEngine({spin = false,
     }
     function placeGroupedWords(length) {
         wordsByLetter = {};
-        let count = 0;
+        const selected = [], counts = {};
         for (const option of prefix) {
-            if (count >= keys.num_prefix_words) break;
+            if (selected.length >= keys.num_prefix_words) break;
             if (!option.text || option.text.length <= length) continue;
             const letter = option.text.charAt(length).toLowerCase();
-            if (!wordsByLetter[letter]) wordsByLetter[letter] = [];
-            if (wordsByLetter[letter].length < wordsPerLetter) {wordsByLetter[letter].push(option); count++;}
+            if ((counts[letter] ?? 0) >= wordsPerLetter) continue;
+            counts[letter] = (counts[letter] ?? 0) + 1;
+            selected.push(option);
+        }
+        const choices = offerRestore(selected, wordComplete && restoreWord, keys.num_prefix_words, wordsPerLetter);
+        for (const option of choices.slice(0, keys.num_prefix_words)) {
+            const letter = option.text.charAt(length).toLowerCase();
+            const group = wordsByLetter[letter] ??= [];
+            if (option.type === 'restore') restoreId = alphabet.indexOf(letter) * keys.n_pred + group.length;
+            group.push(option);
         }
         bestWords = length > 0 ? best.filter(w => w.text.length === length).slice(0, keys.n_best) : [];
         topWord = bestWords[0]?.text ?? prefix.find(w => w.text.length > length)?.text ?? '';
@@ -177,9 +221,11 @@ export function createOneClickEngine({spin = false,
     }
     function placeWords() {
         layoutRevision++;
+        restoreId = null;
         const length = observations.length;
         literal = !cycle && length > 0 ? {text: observations.map(row => alphabet[argMax(row)]).join('')} : null;
         if (cycle) {
+            restoreId = cycle.restoreId;
             bestWords = rankedWords.filter(w => w.type === 'best');
             // A local Restore choice is never a prediction for the text preview.
             topWord = length ? rankedWords.reduce((top, w) => !top || w.logprob > top.logprob ? w : top, null)?.text ?? ''
@@ -193,8 +239,9 @@ export function createOneClickEngine({spin = false,
         }
         if (end) {
             const menu = end.view === 'menu';
-            const list = menu ? end.alternatives(literal) : end.mixed.slice(0, 3);
+            const list = menu ? end.alternatives(literal) : end.display.slice(0, 3);
             rankedWords = list.map((w, clock_id) => ({...w, clock_id}));
+            restoreId = rankedWords.find(w => w.type === 'restore')?.clock_id ?? null;
             bestWords = rankedWords.filter(w => w.type === 'best');
             topWord = end.mixed[0]?.text ?? literal?.text ?? '';
             valid = rankedWords.map(w => w.clock_id);
@@ -208,8 +255,8 @@ export function createOneClickEngine({spin = false,
             return;
         }
         if (ranked) {
+            restoreId = rankedWords.find(w => w.type === 'restore')?.clock_id ?? null;
             bestWords = rankedWords.filter(w => w.type === 'best');
-            topWord = rankedWords[0]?.text ?? '';
             valid = rankedWords.map(w => w.clock_id);
         } else {
             placeGroupedWords(length);
@@ -261,13 +308,11 @@ export function createOneClickEngine({spin = false,
         lastSelection = {...selection, command};
         end.view = 'typing';
         if (command === 'undo' || command === 'spell-again') {
-            if (command === 'undo' && !observations.length && !end.previous && history.length) {
-                typed = history.pop();
-                delay.rollback();
-            }
+            const deleted = command === 'undo' && !observations.length && !end.previous && history.length
+                ? undoWord() : null;
             end.restart(command === 'spell-again' ? observations : null);
             observations = [];
-            requestWords();
+            requestWords(deleted);
         }
         placeWords();
         rephaseLetters();
@@ -370,6 +415,7 @@ export function createOneClickEngine({spin = false,
         return copy({ready, ...(end && {eow: end.snapshot()}), ...(cycle && {spin: {revision: cycle.revision,
             search: cycle.search, completions: cycle.completions, complete: cycle.complete, uniform_weight: uniformWeight,
             ...(cycle.restoreId !== null && {restore_id: cycle.restoreId})}}),
+            ...(restoreId !== null && {restore_id: restoreId}),
             layout_revision: layoutRevision, typed, typed_versions: history, observations, formatted_observations: formattedObservations(),
             words_by_letter: wordsByLetter, best_words: bestWords, literal_word: literal, top_word: topWord,
             valid_word_indices: valid, undo_hint: undoHint, letters: describe(letters, true), words: describe(words, false),
@@ -405,9 +451,13 @@ export function createOneClickEngine({spin = false,
                 } else if (end) {
                     if (event.eowRevision !== end.revision || wordComplete) break;
                     end.mixed = rankWords(event.data, observations.length, Infinity);
+                    end.display = offerRestore(end.mixed, restoreWord, 3);
                 } else if (ranked) {
                     const limit = fixedCount ?? (observations.length === 0 ? 3 : 6);
                     rankedWords = rankWords(event.data, observations.length, limit);
+                    topWord = rankedWords[0]?.text ?? '';
+                    if (restoreWord) rankedWords = offerRestore(rankedWords, restoreWord, limit)
+                        .slice(0, limit).map((w, clock_id) => ({...w, clock_id}));
                 } else {
                     prefix = normalizeWords(event.data.prefix, 'prefix');
                     best = normalizeWords(event.data.best, 'best');
@@ -458,7 +508,7 @@ export function createOneClickEngine({spin = false,
                 lastSelection = closest(words, valid, event.time);
                 const {id: winner, location} = lastSelection;
                 const selectedCommand = command;
-                let restoreWord = null;
+                let deleted = null;
                 dismissIdle();
                 if (winner === CLOCK_IDS.command) {
                     lastSelection.command = selectedCommand.name;
@@ -466,9 +516,7 @@ export function createOneClickEngine({spin = false,
                     if (selectedCommand.always || selectedCommand.preserveInput) break;
                 } else if (winner === CLOCK_IDS.undo) {
                     if (!observations.length && history.length) {
-                        if (cycle) restoreWord = undoHint.text;
-                        typed = history.pop();
-                        delay.rollback();
+                        deleted = undoWord();
                     }
                 } else {
                     const committed = wordLabel(winner);
@@ -477,7 +525,7 @@ export function createOneClickEngine({spin = false,
                 }
                 observations = [];
                 end?.restart();
-                requestWords(restoreWord);
+                requestWords(deleted);
                 if (end) {placeWords(); rephaseLetters();}
                 else if (localOnly) rephaseLetters();
                 break;

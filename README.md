@@ -34,6 +34,21 @@ Including Undo, `top6` and `top` each offer up to four Enter clocks at word star
 
 In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
 
+### Restoring a deleted word
+
+When Undo removes a committed word, QuickClick offers it again in a word prediction slot. Select that clock to put the word back. For example, Original shows **↶ coffee** in the **C** box. The other layouts show **Restore “coffee”**. In two-switch mode choose the word with Enter. In single-switch mode press Space when the word clocks have focus.
+
+If the word is already in the main predictions, it keeps its position. Otherwise QuickClick uses a spare prediction slot or makes room within the layout’s limit.
+
+| Layout | Where the deleted word goes |
+| --- | --- |
+| Original and Top | If the first letter already has its maximum number of predictions, replace the lowest-ranked one for that letter. Otherwise, replace the lowest-ranked completion overall when all three slots are full. |
+| Top5, Top6 and Likely | Use the last available word-start slot. The limits are five, three and the configured count, respectively. |
+| EOW | Use one of the three main slots. The displaced prediction moves to the front of More. Its preview and menu both exclude the restored word. |
+| Spin | Use the fourth slot. |
+
+Starting a spelling or selecting another word dismisses Restore. Another deletion offers the latest word removed. Clearing unfinished spelling never offers Restore. It needs no extra recognition request.
+
 ### Letter clock placement
 
 All QuickClick layouts default to Local Hybrid (`letterModel=hybrid`). It combines a local list of 100,000 words and their probabilities with the timing of your letter presses. A character trigram helps with unfamiliar spellings.
@@ -67,8 +82,6 @@ After deployment, open [QuickClick Spin](https://quickclick.imagineville.org/?la
 At a word boundary, Spin has four word slots. During spelling, it shows up to four completions and one complete word. Use `spinCompletions` and `spinComplete` to change those counts independently from 1 to 4. The word-start row always has four slots. Spin ignores `words`.
 
 Each pass adds evidence to the preceding ones. For example, after `catca`, **cat** can appear as a completion. After `catcat` or `catcatcat`, it can appear as a complete word. Repeated spellings compete at full weight. **Undo** clears all pending passes or removes the last committed word at a word boundary. It only appears when there is something to undo. Spin has no literal or Settings clock.
-
-If you accidentally delete a word, select **Restore “word”** to put it back. If the deleted word is already among the four predictions, its clock stays in place. Otherwise Restore takes the fourth slot. Starting a spelling or choosing any word clears the offer. Another deletion offers the most recently deleted word. **Undo spelling** never offers Restore.
 
 The default `spinSearch=top2-half` sends at most five parallel requests per letter press. One mixed search uses the original spelling, equal autocomplete and complete-input priors, beam 8, up to 320 active hypotheses and an n-best limit of 1,000. For N presses, Spin also searches the two shorter word lengths that best fit the press timings, plus N/2 and N/3 when integral. Each distinct shorter length gets one complete-input search that combines all presses. Use `spinSearch=all` to search every length or `spinSearch=three` for all lengths consistent with up to three passes. See the [engine guide](js/oneclick/engine/README.md#spin) for the other options.
 
@@ -183,7 +196,7 @@ Keystroke savings is `100 × (1 − presses / baseline_presses)`. Every task Spa
 
 ### Enter clocks in trial reports
 
-Version 2 reports record the actual active menu immediately before every task Space and Enter. Each action includes `pending_letters_before`, `enter_clock_count` and `enter_clocks` in engine order. Each clock has its ID, label, kind and current hand phase in ticks. The kinds are `next_word`, `completion`, `whole_word`, `literal`, `undo`, `restore` (Spin) and `command` (Settings). A Restore clock records the plain deleted word as its label. Two clocks with the same label still count separately. The action also records `enter_period_s`, `enter_ticks_per_turn` and `enter_frame_age_s` for timing analysis. Check `had_current_predictions` when analyzing human presses during an outstanding request.
+Version 2 reports record the actual active menu immediately before every task Space and Enter. Each action includes `pending_letters_before`, `enter_clock_count` and `enter_clocks` in engine order. Each clock has its ID, label, kind and current hand phase in ticks. The kinds are `next_word`, `completion`, `whole_word`, `literal`, `undo`, `restore` and `command` (Settings). A Restore clock records the plain deleted word as its label. Two clocks with the same label still count separately. The action also records `enter_period_s`, `enter_ticks_per_turn` and `enter_frame_age_s` for timing analysis. Check `had_current_predictions` when analyzing human presses during an outstanding request.
 
 Simulated actions also record the zero-based `word_index`, `attempt`, intended clock ID (`intended_id`), `jitter_ms` and `clock_seconds` since the previous press or simulation start. The driver captures the same pre-press state itself when the deployed page still uses version 1. The browser's human reports have no simulated durations and leave the time-weighted mean null.
 
@@ -198,6 +211,8 @@ node scripts/simulate-phrase.mjs --reference "cat dog" --model subword --retries
 The driver waits for each word response and selects the reference word as soon as it appears. A matching prediction takes priority (`target-prediction`). If only **As typed** matches, the driver aims Enter at that clock immediately (`target-literal`), even when a different whole word is available or the retry budget is zero. Both selections use the usual clock timing and Enter noise.
 
 After one letter press per reference character, the driver plans an **Undo** only if neither choice matches. The default allows **one Undo per reference word** (two attempts total). Set `--retries N` to any nonnegative integer. Use `--retries 0` to skip planned retries or `--retries 2` for up to three attempts per word. A mistimed Enter can still select Undo after the planned retry limit. If neither choice matches and no retries remain, the driver selects the highest-ranked displayed whole word (`top-whole-word`) or, if none is available, the literal clock (`literal-fallback`). The next word uses the actual committed text.
+
+If the simulator accidentally selects Undo at a word boundary, it aims at Restore before resuming the interrupted target. Restore takes its own timed press with independently sampled Enter noise. This applies even when two consecutive reference words are identical.
 
 New trial reports record `simulation.selection_policy` as `prediction-then-literal`. Earlier runs, including Houston 4, could retry even when **As typed** was correct. Keep those results separate from new trials.
 

@@ -45,7 +45,7 @@ async function pressClock(page, group, id, offset) {
     return before && enterClockSnapshot(before, before.time);
 }
 
-// Requires a fresh experiment page; each Undo clears the current word's observations.
+// Requires a fresh experiment page. A word-boundary Undo can delete a previous word.
 export async function simulatePhrase(page, {
     retries = 1, noiseSdMs = 0, noiseMs = noiseSdMs, enterNoiseMs = noiseSdMs, seed = '0'
 } = {}) {
@@ -77,12 +77,16 @@ export async function simulatePhrase(page, {
     const presses = [];
     let settingsExits = 0;
     for (const [wordIndex, target] of reference.split(' ').entries()) {
-        let undos = 0, reopened = 0;
+        let undos = 0, reopened = 0, recoverDeletion = false;
         while (true) {
             const state = await page.evaluate(() => window.quickClickExperiment.state());
             const count = state.observations.length;
             // Prediction clocks precede As typed in ID order. Use either exact match before Undo.
-            const match = state.words.clocks.find(c => c.active && c.id <= CLOCK_IDS.literal && c.label === target);
+            // Recover a deleted word before resuming the current target, even
+            // when the two words have the same spelling.
+            const restoreId = recoverDeletion ? state.restore_id ?? state.spin?.restore_id : undefined;
+            const match = restoreId !== undefined ? state.words.clocks[restoreId]
+                : state.words.clocks.find(c => c.active && c.id <= CLOCK_IDS.literal && c.label === target);
             if (!match && count < target.length) {
                 const letter = state.letters.clocks.find(c => c.label === target[count]);
                 const offset = timingError(seed, wordIndex, undos, count, noiseMs);
@@ -109,7 +113,7 @@ export async function simulatePhrase(page, {
             const offset = use_click_offset && delay.n_samples >= delay.bootstrap_n ? delay.mu : 0;
             // One Enter ends each attempt. A separate seed key pairs the jitter across
             // conditions even when they need different numbers of letter presses.
-            const key = reopened ? `enter-after-settings-${reopened}` : 'enter';
+            const key = reopened ? `enter-after-settings-${reopened}` : restoreId !== undefined ? 'restore' : 'enter';
             const jitter = timingError(seed, wordIndex, undos, key, enterNoiseMs);
             const menu = await pressClock(page, 'words', id, offset + jitter);
             presses.push({...menu, word_index: wordIndex, attempt: undos, intended_id: id, jitter_ms: jitter * 1000});
@@ -133,7 +137,12 @@ export async function simulatePhrase(page, {
             }
             reopened = 0;
             if (selected === CLOCK_IDS.undo) {
+                recoverDeletion = !count && !!state.typed && selected !== id;
                 undos++;
+                continue;
+            }
+            if (restoreId !== undefined) {
+                recoverDeletion = false;
                 continue;
             }
             words.push({target, undos, outcome: selected === id ? outcome : 'mistimed-enter',

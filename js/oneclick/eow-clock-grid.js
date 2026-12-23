@@ -1,5 +1,5 @@
 import {CLOCK_IDS} from './engine/session.mjs';
-import {TopClockGrid} from './top-clock-grid.js';
+import {TopClockGrid, predictionLabel} from './top-clock-grid.js';
 import {Clock, draw_card, getFontFamily} from './widgets.js';
 import {rounded_rect, theme} from './theme.js';
 
@@ -136,9 +136,8 @@ export class SwitchClockGrid extends TopClockGrid {
                 }
                 draw_card(ctx, x, y, w, h);
                 const radius = Math.min(h * .24, w * .18);
-                let label = !row && id === CLOCK_IDS.literal ? '“' + item.label + '”' : item.label;
+                let label = row ? item.label : predictionLabel(state, item);
                 if (id === CLOCK_IDS.undo) label = midWord ? 'Undo spelling' : 'Undo “' + state.undo_hint.text + '”';
-                if (id === state.spin?.restore_id) label = 'Restore “' + item.label + '”';
                 const preview = id === CLOCK_IDS.command && state.eow.more_preview.length > 0;
                 const clock = new Clock(face, hand, x + w * (preview ? .24 : .5), y + h / 2 - radius * .47, radius, label, !row);
                 clock.card_label = true;

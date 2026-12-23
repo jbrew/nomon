@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {createOneClickEngine, CLOCK_IDS} from '../../js/oneclick/engine/index.mjs';
 import {wordRequest} from '../../js/oneclick/textslinger-transport.mjs';
+import {enterClockSnapshot} from '../../js/oneclick/experiment.mjs';
 const traces=JSON.parse(fs.readFileSync(new URL('./fixtures/baseline.json',import.meta.url)));
 function equivalent(actual,expected,path='') {
     if(typeof expected==='number') {
@@ -327,8 +328,85 @@ test('likely keeps the same ranked count at sentence start, mid-word, after comm
   start();
   assert.equal(pressWithOffset(engine,CLOCK_IDS.undo,0).typed,'');
   start();
-  assert.deepEqual(labels(reply({prefix:options.slice(0,1)})),['there','Undo']);
+  const sparse = reply({prefix:options.slice(0,1)});
+  assert.deepEqual(labels(sparse),likelyCount === 1 ? ['there','Undo'] : ['there',expected.at(-1),'Undo']);
+  assert.equal(sparse.words.clocks[sparse.restore_id].label,expected.at(-1));
  }
+});
+
+// Commit an arbitrary word, remove it and reply with the new word-start predictions.
+function deletedWord(config, predictions, text='Coffee') {
+ const engine=offsetEngine({...config,rotateIndex:2});
+ const reply=words=>engine.dispatch({type:'prediction-response',time:engine.getSnapshot().words.latest_time,
+  data:{prefix:words.map((text,i)=>({text,logprob:-i}))}}).snapshot;
+ const choose=id=>pressWithOffset(engine,id,0);
+ const initial=reply([text]);
+ assert.equal(choose(initial.valid_word_indices[0]).typed,text+' ');
+ reply(['and','then']);
+ assert.equal(choose(CLOCK_IDS.undo).typed,'');
+ const s=reply(predictions);
+ const choices=s.valid_word_indices.filter(id=>id<CLOCK_IDS.literal).map(id=>s.words.clocks[id].label);
+ assert.equal(s.words.clocks[s.restore_id].label,text);
+ assert.equal(s.delay_model.n_samples,0);
+ assert.equal(s.top_word,predictions[0]??'');
+ assert.deepEqual(enterClockSnapshot(s,0).enter_clocks.filter(c=>c.kind==='restore').map(c=>c.id),[s.restore_id]);
+ return {engine,s,choices,choose,reply};
+}
+
+test('Original and Top keep Restore in the first-letter box under both prediction limits',()=>{
+ for (const [wordsPerLetter,predictions,expected,slot] of [
+  [1,['can','the','is'],['Coffee','is','the'],0],
+  [1,['the','is','good'],['Coffee','is','the'],0],
+  [2,['cat','call','the'],['cat','Coffee','the'],1],
+  [2,['cat','COFFEE','is'],['cat','Coffee','is'],1],
+  [3,['cat','can','cup'],['cat','can','Coffee'],2],
+  [2,['cat'],['cat','Coffee'],1]
+ ]) {
+  const {engine,s,choices,choose,reply}=deletedWord({wordsPerLetter},predictions);
+  assert.deepEqual(choices,expected);
+  assert.equal(s.restore_id,2*3+slot);
+  assert.equal(s.words_by_letter.c[slot].text,'Coffee');
+  assert.equal(engine.dispatch({type:'word-clock-reflow'}).snapshot.restore_id,s.restore_id);
+  const restored=choose(s.restore_id);
+  assert.equal(restored.typed,'Coffee ');
+  assert.equal(restored.delay_model.n_samples,1);
+  assert.equal(restored.restore_id,undefined);
+  assert.equal(reply(['then']).restore_id,undefined);
+ }
+});
+
+test('ranked Restore uses the last word-start slot, keeps existing matches, and clears on spelling',()=>{
+ for (const [config,limit] of [[{top5:true},5],[{top6:true},3],[{likelyCount:1},1],[{likelyCount:4},4]]) {
+  const list=['this','is','the','same','as','before'];
+  const {engine,s,choices,choose,reply}=deletedWord(config,list);
+  assert.deepEqual(choices,[...list.slice(0,limit-1),'Coffee']);
+  assert.equal(s.restore_id,limit-1);
+  const {snapshot:pending}=engine.dispatch({type:'space',time:s.letters.latest_time});
+  assert.equal(pending.restore_id,undefined);
+  assert.equal(reply(list).restore_id,undefined);
+  choose(CLOCK_IDS.undo);
+  assert.equal(reply(list).restore_id,undefined);
+  const match=deletedWord(config,['COFFEE',...list]);
+  assert.equal(match.s.restore_id,0);
+  assert.deepEqual(match.choices,['Coffee',...list.slice(0,limit-1)]);
+  assert.equal(match.choose(0).typed,'Coffee ');
+ }
+});
+
+test('another deletion replaces Restore, while a different selection cancels it',()=>{
+ const {s,choose,reply}=deletedWord({likelyCount:3},['tea','water','juice']);
+ assert.equal(choose(s.restore_id).typed,'Coffee ');
+ reply(['milk']);
+ choose(0);
+ reply(['cream']);
+ choose(CLOCK_IDS.undo);
+ const first=reply(['tea']);
+ assert.equal(first.words.clocks[first.restore_id].label,'milk');
+ choose(CLOCK_IDS.undo);
+ const second=reply(['tea']);
+ assert.equal(second.words.clocks[second.restore_id].label,'Coffee');
+ assert.equal(choose(0).typed,'tea ');
+ assert.equal(reply(['coffee']).restore_id,undefined);
 });
 test('likely leaves distinct phases for all controls at the fastest speed and rejects unsafe counts', () => {
  const engine = offsetEngine({likelyCount:18, commands:[{idle:true,label:'Settings'}]});
