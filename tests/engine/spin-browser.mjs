@@ -15,6 +15,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     const ready = () => page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
     const active = () => page.evaluate(() => [...testKeyboard.clockgrid.wordClocks.values()].map(c => c.text));
     const state = () => page.evaluate(() => testKeyboard.engine_snapshot);
+    const drawnLetters = () => page.evaluate(() => testKeyboard.clockgrid.clocks.map(c => c.angle));
     const press = async id => {
         await aimAt(page, id);
         await page.keyboard.press('Enter');
@@ -31,8 +32,11 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
         await page.waitForFunction(() => testKeyboard.full_init);
     };
     // Old URLs must still search repeated spellings, even with a legacy zero multiplier.
-    await open('&experiment=1&reference=cat&letterModel=trigram&letterSpeed=2&wordSpeed=5&spinCompletions=2&spinComplete=2&spinSearch=all&spinPenalty=0');
+    await open('&experiment=1&reference=cat&seed=17&letterSpeed=2&wordSpeed=5&spinCompletions=2&spinComplete=2&spinSearch=all&spinPenalty=0');
     assert.equal((await state()).letter_model, 'trigram');
+    assert.equal((await state()).letter_phase, 'shuffle');
+    assert.equal((await state()).phase_seed, '17');
+    const initial = (await state()).letters.phases;
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#instructions-overlay').isVisible(),true);
     await page.keyboard.press('Space');
@@ -44,10 +48,15 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await page.waitForFunction(() => quickClickExperiment.report().requests.some(
         r => r.lane === 'spin-0' && r.clicks === 1));
     assert.equal((await state()).word_response_complete,false);
+    const pending = await state();
+    assert.notDeepEqual(pending.letters.phases, initial);
+    assert.deepEqual(await drawnLetters(), pending.letters.clocks.map(c => c.angle));
     await page.keyboard.press('Enter');
     assert.equal((await state()).typed,'');
     mock.release();
     await ready();
+    assert.deepEqual((await state()).letters, pending.letters);
+    assert.deepEqual(await drawnLetters(), pending.letters.clocks.map(c => c.angle));
     assert.deepEqual(await active(), ['catch','cats','a','i','Undo spelling']);
     mock.holdNext = true;
     await page.keyboard.press('Space');
@@ -75,6 +84,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal('spin_penalty' in report,false);
     assert.equal(report.initial_word_speed_index,5);
     assert.equal(report.layout,'spin');
+    assert.deepEqual([report.letter_model,report.letter_phase,report.phase_seed],['trigram','shuffle','17']);
     mock.failLane = 'spin-0';
     await page.keyboard.press('Space');
     await ready();
@@ -83,7 +93,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await press(CLOCK_IDS.undo);
     assert.equal(await page.locator('#prediction-status').isVisible(),false);
 
-    await open('&experiment=1&reference=cat&spinCompletions=3&spinSearch=twice');
+    await open('&experiment=1&reference=cat&phaseSeed=17&seed=other&spinCompletions=3&spinSearch=twice');
+    assert.deepEqual((await state()).letters.phases, initial);
     await page.keyboard.press('Space');
     assert.deepEqual(await active(),['the','a','i','is']);
     await page.keyboard.press('Space');
@@ -100,6 +111,9 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).spin.search,'twice');
 
     await open();
+    assert.equal((await state()).letter_model,'trigram');
+    assert.equal((await state()).letter_phase,'shuffle');
+    assert.match((await state()).phase_seed,/^\d+$/);
     await page.keyboard.press('Space');
     assert.deepEqual(await active(),['the','a','i','is']);
     await page.keyboard.press('Space');
@@ -108,8 +122,27 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual(await page.evaluate(() => [testKeyboard.rotate_index, testKeyboard.word_rotate_index]),[2,3]);
     assert.deepEqual((await state()).spin,{revision:2, completions:4, complete:1, search:'top2-half'});
     if (process.env.QC_SPIN_SCREENSHOT) await page.screenshot({path:process.env.QC_SPIN_SCREENSHOT});
-    await press(4);
-    assert.equal((await state()).typed,'a ');
+    await aimAt(page,4);
+    mock.holdNext = true;
+    await page.keyboard.press('Enter');
+    const committed = await state();
+    assert.equal(committed.typed,'a ');
+    assert.equal(committed.word_response_complete,false);
+    assert.deepEqual(await drawnLetters(), committed.letters.clocks.map(c => c.angle));
+    await page.waitForFunction(() => testKeyboard.clockgrid.stale);
+    assert.deepEqual(await drawnLetters(), committed.letters.clocks.map(c => c.angle));
+    mock.release();
+    await ready();
+    assert.deepEqual((await state()).letters, committed.letters);
+
+    await open('&switches=1&letterPhase=shuffle&phaseSeed=17');
+    assert.deepEqual((await state()).letters.phases, initial);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Space');
+    await ready();
+    assert.equal((await state()).observations.length,1);
+    assert.equal((await state()).letter_phase,'shuffle');
+    assert.equal((await state()).letter_model,'trigram');
 
     // Legacy returns both lists on the same request for the original spelling.
     const lengths = [];
@@ -118,7 +151,10 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
         lengths.push(n);
         return r.fulfill({json:{prefix:[{text:'catch',logprob:-1}],best:[{text:['','a','at'][n],logprob:-2}]}});
     });
-    await open('&api=legacy&spinSearch=bad&spinCompletions=5&spinComplete=0');
+    await open('&api=legacy&spinSearch=bad&spinCompletions=5&spinComplete=0&letterPhase=blend&letterModel=bigram');
+    assert.equal((await state()).letter_phase,'blend');
+    assert.equal((await state()).letter_model,'bigram');
+    assert.equal((await state()).phase_seed,undefined);
     assert.deepEqual((await state()).spin,{revision:1, completions:4, complete:1, search:'top2-half'});
     await page.keyboard.press('Space');
     for (let n=1; n<=2; n++) {

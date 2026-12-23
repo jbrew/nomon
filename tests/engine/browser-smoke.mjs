@@ -69,7 +69,7 @@ async function mockTextSlinger(page, model, requests, wordList) {
    }
    const clicks = request.input_events.length;
    const words = wordList ? wordList(request) : ['cats', 'dog', 'apple', 'a'.repeat(clicks)].filter(Boolean);
-   const sendWords = () => reply({words: {predictions: words.map((word, i) =>
+   const sendWords = () => reply({words: {evidence: {removed_event_log_scale: 0}, predictions: words.map((word, i) =>
     ({word, probability: {log_retained_joint_mass: -i - 0.1}}))}});
    if (state.failLane === request.lane) {
     state.failLane = null;

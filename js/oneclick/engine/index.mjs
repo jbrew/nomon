@@ -2,7 +2,7 @@ import * as config from './config.mjs';
 import * as keys from './keyboard-config.mjs';
 import {UserDelayModel, SpacedArray, logAddExp, argMax} from './math.mjs';
 import {EndOfWord, nextLetterScores} from './eow.mjs';
-import {Spin, spinDefaults} from './spin.mjs';
+import {Spin, spinDefaults, shuffleSpinRanks} from './spin.mjs';
 import {localLetterScores} from './letter-model.mjs';
 
 export const CLOCK_IDS = Object.freeze({best: keys.key_chars.length * keys.n_pred,
@@ -77,7 +77,8 @@ export function createOneClickEngine({spin = false,
     wordRotateIndex = spin ? spinDefaults.wordSpeed : undefined,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
-    letterModel = 'bigram', letterPhase = null, wordPhase = null, commands = []} = {}) {
+    letterModel = spin ? spinDefaults.letterModel : 'bigram', letterPhase = null, phaseSeed = 0,
+    wordPhase = null, commands = []} = {}) {
     const replay = letterModel === 'replay';
     if (!replay && letterModel !== 'bigram' && letterModel !== 'trigram') throw new RangeError('Invalid letterModel');
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
@@ -89,6 +90,11 @@ export function createOneClickEngine({spin = false,
     }
     if (spin && (eow || likelyCount !== null || top5 || top6 || commands.length)) {
         throw new TypeError('Spin supplies its own predictions and Undo');
+    }
+    if (spin) {
+        letterPhase = replay ? 'blend' : letterPhase ?? spinDefaults.letterPhase;
+        if (!['shuffle', 'blend'].includes(letterPhase)) throw new RangeError('Invalid Spin letterPhase');
+        phaseSeed = String(phaseSeed);
     }
     const cycle = spin ? new Spin(spinCompletions, spinComplete, spinSearch) : null;
     const end = eow ? new EndOfWord() : null;
@@ -114,7 +120,8 @@ export function createOneClickEngine({spin = false,
             label: c.label, name: String(c.name ?? 'idle')};
         return {word: c.word.toLowerCase(), label: c.label, name: c.word.toLowerCase()};
     });
-    const localOnly = !replay && !cycle && !end;
+    const shuffle = spin && letterPhase === 'shuffle';
+    const localOnly = !replay && !end && (!cycle || shuffle);
     const matrix = replay ? [] : null;
     let initialized = false, ready = false, responseGate = !replay, wordComplete = false;
     let letters = null, words = null, delay = null;
@@ -290,12 +297,13 @@ export function createOneClickEngine({spin = false,
             phasedSeq = pressSeq;
         }
         // Always mix with a fresh prior, never with previously blended scores.
-        if ((cycle || (end && !end.previous)) && (prior || !last)) {
+        if (((cycle && !shuffle) || (end && !end.previous)) && (prior || !last)) {
             scores = nextLetterScores(cycle?.continuations ?? end.mixed, observations.length, prior);
         }
         // Sort from natural order on every call; ties do not inherit the previous ranking.
         const weights = saved ?? scores;
         const sorted = alphabet.map((_, i) => i).sort((a,b) => weights[b] - weights[a]);
+        if (shuffle) shuffleSpinRanks(sorted, phaseSeed, cycle.revision);
         const spaced = new SpacedArray(letters.num_divs_time).arr;
         const shift = end?.letterShift(observations.length, rotateIndex, letterPhase) ?? 0;
         sorted.forEach((id, rank) => {
@@ -348,6 +356,7 @@ export function createOneClickEngine({spin = false,
             valid_word_indices: valid, undo_hint: undoHint, letters: describe(letters, true), words: describe(words, false),
             delay_model: delay && {...delay}, cscores: repeatScores() ?? scores, press_seq: pressSeq, phased_seq: phasedSeq,
             ...(replay ? {transition_matrix: Array.from(matrix, row => row ?? null)} : {letter_model: letterModel}),
+            ...(cycle && {letter_phase: letterPhase}), ...(shuffle && {phase_seed: phaseSeed}),
             word_response_complete: wordComplete, last_selection: lastSelection, rotate_index: rotateIndex});
     }
     function dispatch(event) {
@@ -412,8 +421,9 @@ export function createOneClickEngine({spin = false,
                     phase * letters.period / letters.num_divs_time + (event.time - letters.latest_time) - letters.period * config.frac_period));
                 if (end) observations = end.append(observations, row);
                 else observations.push(row);
+                requestWords();
                 if (localOnly || end?.previous) rephaseLetters();
-                requestWords(); break;
+                break;
             }
             case 'enter': {
                 if (!ready || !valid.length || ((end || cycle) && !wordComplete)) break;

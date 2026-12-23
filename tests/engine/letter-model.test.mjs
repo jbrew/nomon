@@ -58,9 +58,9 @@ test('local-only layouts initialize from one word reply and keep moving through 
     }
 });
 
-test('Spin and EOW give the selected local model 10% and use it alone without continuations', () => {
+test('Blended Spin and EOW give the selected local model 10% and use it alone without continuations', () => {
     for (const layout of ['spin','eow']) for (const letterModel of ['bigram','trigram']) {
-        const engine = createOneClickEngine({[layout]:true, letterModel});
+        const engine = createOneClickEngine({[layout]:true, letterModel, letterPhase:layout === 'spin' ? 'blend' : null});
         const send = (type, fields = {}) => engine.dispatch({type, time:0, ...fields});
         for (let n = 0; n <= 3; n++) {
             const pending = send(n ? 'space' : 'initialize');

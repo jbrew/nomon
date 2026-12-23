@@ -37,7 +37,11 @@ export function wordResponse(data, clicks, spinMixed = false) {
         if (word.length > clicks) prefix.push({text: word, logprob, rank});
         else if (clicks > 0 && word.length === clicks) best.push({text: word, logprob, rank});
     }
-    return [{type: 'prediction-response', data: {prefix, best}}];
+    // Spin must compare requests that group the same presses differently.
+    // Preserve the common factor removed by TextSlinger for this request.
+    const removedEventLogScale = data.words.evidence?.removed_event_log_scale;
+    return [{type: 'prediction-response', data: {prefix, best,
+        ...(removedEventLogScale !== undefined && {removedEventLogScale})}}];
 }
 
 export function wordRequest(effect, completeOnly = false) {
@@ -189,7 +193,12 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
                 const {eowRevision, distribs} = effect;
                 const decode = data => wordResponse(data, distribs.length, effect.spin?.length === 0 && distribs.length > 0);
                 if (effect.spin) {
-                    queue(wordRequest(effect), decode, event => {
+                    queue(wordRequest(effect), data => {
+                        if (distribs.length && !Number.isFinite(data.words.evidence?.removed_event_log_scale)) {
+                            throw new Error('Missing TextSlinger event scale for Spin');
+                        }
+                        return decode(data);
+                    }, event => {
                         // The user waits for the entire row, not the average lane.
                         if (--remaining === 0) recordLatency(performance.now() - started);
                         respond({...event, spin: effect.spin});

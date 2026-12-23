@@ -35,7 +35,7 @@ Set `wordRotateIndex` (integer 0–20) to give the word group its own speed. If 
 
 ## Local letter models
 
-Set `letterModel` to `'bigram'` (default) or `'trigram'`. The browser and Node worker share [the generated tables](letter-tables.mjs). Initialization requests only word predictions. The first word response makes the keyboard ready.
+Set `letterModel` to `'trigram'` (default in Spin) or `'bigram'` (default elsewhere). The browser and Node worker share [the generated tables](letter-tables.mjs). Initialization requests only word predictions. The first word response makes the keyboard ready.
 
 At each word boundary both models use the distribution following a space. After one press the bigram uses that press alone and the trigram uses a space followed by that press. After two or more presses the trigram uses the two latest positions. Spin uses consecutive raw presses across possible spelling passes. Each timing row is normalized independently over the 27 characters. The bigram weights rows by the last distribution and the trigram weights each pair by the product of the two distributions. These weights affect letter placement only. Recognition still receives the original timing evidence.
 
@@ -60,7 +60,7 @@ Each `predict-words` effect carries an `eowRevision`. Include that value on both
 
 For ordinary spelling, EOW estimates the next letter from the entire mixed response (up to 200 words). After `n` presses, it groups distinct continuing words by the letter at zero-based position `n`, sums their retained joint mass and normalizes across letters. Exact-length words contribute no next letter. The estimate includes the committed context and the timing evidence for the whole prefix. For reproducible simulations, cache the full mixed list with its scores, including candidates beyond the visible clocks.
 
-EOW and Spin use 90% of the continuation estimate and 10% of the selected local letter model. The fallback at a word boundary uses the local word-start distribution. With no usable continuations the fallback supplies the full ranking. These scores only determine which letters receive the most widely spaced phases. The click likelihoods, word rankings and menu search stay independent of the blend.
+EOW and optional blended Spin use 90% of the continuation estimate and 10% of the selected local letter model. The fallback at a word boundary uses the local word-start distribution. With no usable continuations the fallback supplies the full ranking. These scores only determine which letters receive the most widely spaced phases. The click likelihoods, word rankings and menu search stay independent of the blend.
 
 In two-switch EOW the browser passes `letterPhase: 'bonaker'` when the URL contains `letterPhase=bonaker`. At `rotateIndex: 2` the engine advances every letter phase by 85 ticks at word start, 80 during spelling or 96 while repeating a spelling, modulo 123 ticks per rotation. Each tick is 40 ms. Switching away from speed 2 restores the standard spacing schedule. Switching back reapplies the offset for the current spelling. The browser experiment report records the requested policy in `letter_phase` and the speed on each action. Menu and prediction phases are unchanged.
 
@@ -78,12 +78,16 @@ For each position being repeated, the engine ranks all 27 letter clocks by the s
 
 ## Spin
 
+Spin defaults to `letterModel: 'trigram'` and `letterPhase: 'shuffle'`. On initialization and each spelling revision, rank letters by their local probabilities. Keep rank 1 fixed and independently shuffle ranks 2–4, 5–8, 9–16 and 17–27 before assigning the usual spaced phases. After initialization the letter clocks reset at each Space, commit or Undo. Replies only change word clocks. The `cscores` field retains the original local scores.
+
+The permutation depends on `phaseSeed` and `spin.revision`, so frame timing, speed changes and response order cannot change the draw. Direct engine calls default to seed 0. The browser uses the URL's `phaseSeed`, then `seed`, then a random session seed. Snapshots and trial reports expose `letter_phase` and, when shuffling, `phase_seed` as strings. Set `letterPhase: 'blend'` to wait for predictions and use word continuations. Pair it with `letterModel: 'bigram'` for the previous behavior.
+
 Pass `{spin: true}` without other layouts or custom commands. Spin defaults to `rotateIndex: 2`, `wordRotateIndex: 3`, `spinSearch: 'top2-half'`, `spinCompletions: 4` and `spinComplete: 1`. The engine keeps one raw likelihood vector for each Space press. It sends a batch of `predict-words` effects with a shared `spin.revision`. Return the effect's `spin` object on each `prediction-response`. Each effect has its own `spin.length`.
 
 - Length zero uses the original N observations. For nonempty input, request a mixture with `complete_prior: 0.5`, `beam_best: 8`, `max_active_hypotheses: 320` and `nbest: 1000`. Return longer words in `prefix` and N-letter words in `best`. For longer words take the autocomplete component, and for exact words take the complete-input component. Add log(2) to the component log mass to remove the 0.5 prior before comparing against shorter lengths. At word start only, request autocomplete with `complete_prior: 0` and `nbest: 200`.
-- Each requested shorter length i from 1 through N−1 uses i observations. Fold press j (zero based) into position `j % i` by adding its log likelihoods to that position. Use `complete_prior: 1` with no insertions or deletions and return exact-length words in `best`. When i divides N, these words are complete. Otherwise they compete with the longer completions. The letter ranking uses position `N % i` for a partial repeat.
+- Each requested shorter length i from 1 through N−1 uses i observations. Fold press j (zero based) into position `j % i` by adding its log likelihoods to that position. Use `complete_prior: 1` with no insertions or deletions and return exact-length words in `best`. When i divides N, these words are complete. Otherwise they compete with the longer completions. Blended letter ranking uses position `N % i` for a partial repeat.
 
-Compare TextSlinger's `log_retained_joint_mass` across searches without normalizing each list or folded observation separately. Use the resulting scores directly, with full weight for each repeat.
+TextSlinger removes a common factor from each event. The product of those factors can differ between the original and folded searches. Pass `data.words.evidence.removed_event_log_scale` as `removedEventLogScale` on each response's data alongside `prefix` and `best`. Spin adds it once to each retained joint log mass before comparing candidates across lengths. Keep the mixed endpoint adjustment described above. Direct engine callers that already supply absolute joint log scores should omit the scale. Each repeat has full weight.
 
 The optional `spinSearch` controls which shorter lengths are requested. The default is `top2-half`. Select `all` to keep every length. For `twice` and `three`, retain lengths that need at most two or three passes, including a partial last pass. Timing-based variants score each proposed length by summing the log mean likelihood over its folded slots and subtracting the same sum for independent presses. They use a uniform letter prior. Rank all shorter lengths first, breaking ties in favor of longer words.
 
@@ -147,7 +151,7 @@ Snapshots describe logical phase angles. Existing canvas widgets may retain thei
 
 - With default placement, word clocks are ordered by alphabet slot, then BEST, literal, and Undo. Word candidates are deduplicated case-insensitively with the first occurrence kept before sorting.
 - Midword Undo discards the click attempt; between-word Undo removes the last text commit. Every non-Undo commit trains the delay model, with no simulator correctness oracle. Rollback stores only one prior model update, so repeated text Undo does not repeatedly undo learning.
-- Outside Spin and EOW the letter clocks update immediately at each press. A later word response updates only the word clocks. Spin and EOW wait for their main predictions before placing the letters during normal spelling.
+- During ordinary spelling, only EOW and blended Spin wait for the main word predictions before placing letters. Other layouts, including default Spin, update letter clocks at each press.
 - Browser audio, focus/intro handling, fonts, widgets, and timers remain outside the engine. Old inference/LM files remain for legacy/reference purposes but are no longer imported by the active OneClick page. Unrelated tutorial code and the Python simulator are unchanged.
 
 ## Verification and provenance

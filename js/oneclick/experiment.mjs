@@ -149,12 +149,14 @@ export class Experiment {
         const charErrors = editDistance(this.reference, output);
         const wordErrors = editDistance(targetWords, output ? output.split(' ') : []);
         const timing = this.initialTiming;
+        const letterPhase = state.letter_phase ?? this.letterPhase;
         return structuredClone({schema_version: 2, started_at: this.startedAt, duration_ms: this.elapsed(),
             model: this.model, letter_model: state.letter_model, theme: this.theme, initial_speed_index: this.initialSpeed,
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
             ...(this.layout === 'spin' && {spin_search: this.spinSearch,
                 spin_completions: this.spinCompletions, spin_complete: this.spinComplete}),
-            ...(this.letterPhase && {letter_phase: this.letterPhase}),
+            ...(state.phase_seed !== undefined && {phase_seed: state.phase_seed}),
+            ...(letterPhase && {letter_phase: letterPhase}),
             ...(this.wordPhase && {word_phase: this.wordPhase}),
             ...(timing ? {switches: timing.letterRotations === undefined ? 2 : 1, initial_word_speed_index: timing.wordSpeed} : {}),
             ...(timing?.letterRotations !== undefined ? {

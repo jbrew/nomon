@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CLOCK_IDS, createOneClickEngine} from '../../js/oneclick/engine/index.mjs';
 import {Spin} from '../../js/oneclick/engine/spin.mjs';
+import {localLetterScores} from '../../js/oneclick/engine/letter-model.mjs';
+import {SpacedArray} from '../../js/oneclick/engine/math.mjs';
 import {enterClockSnapshot} from '../../js/oneclick/experiment.mjs';
 import {wordRequest, wordResponse} from '../../js/oneclick/textslinger-transport.mjs';
 
@@ -37,6 +39,56 @@ test('Spin defaults to independent speeds, four completions, one complete word a
     const jobs = new Spin().begin(Array.from({length:12}, () => [0]));
     assert.deepEqual(jobs.map(job => job.spin.length), [0,4,6,10,11]);
     assert.equal(session({rotateIndex:7}).state().words.period,4.48);
+});
+
+test('Spin uses local trigram scores immediately and shuffles only within the tested rank bands', () => {
+    const {send, reply, state} = session({phaseSeed:7});
+    const initial = state();
+    assert.equal(initial.letter_model,'trigram');
+    assert.equal(initial.letter_phase,'shuffle');
+    assert.equal(initial.phase_seed,'7');
+    assert.throws(() => session({letterPhase:'bad'}), /letterPhase/);
+    for (let n = 0; n <= 4; n++) {
+        const {snapshot:s, effects} = n ? send('space') : {snapshot:initial, effects:[]};
+        const scores = localLetterScores(s.observations, 'trigram');
+        assert.deepEqual(s.cscores, scores);
+        assert.equal(s.phased_seq, s.press_seq);
+        const ranked = scores.map((_,i) => i).sort((a,b) => scores[b] - scores[a]);
+        const assigned = ranked.map(id => s.letters.phases[id]);
+        const spaced = new SpacedArray(s.letters.num_divs_time).arr;
+        assert.equal(assigned[0], spaced[0]);
+        for (const [lo,hi] of [[1,4],[4,8],[8,16],[16,27]]) {
+            assert.deepEqual(new Set(assigned.slice(lo,hi)), new Set(spaced.slice(lo,hi)));
+        }
+        assert.notDeepEqual(assigned, spaced.slice(0,27));
+        const moving = send('frame', {group:'letters',ticks:7}).snapshot;
+        for (const effect of effects.reverse()) {
+            reply(effect, {prefix:list('zzzzzz')});
+            assert.deepEqual(state().letters, moving.letters);
+        }
+        assert.equal(state().word_response_complete,true);
+    }
+});
+
+test('Spin shuffles on commit and Undo, and reuses each permutation through speed changes and replies', () => {
+    const {send, reply, state, enter} = session({phaseSeed:'7'});
+    const initial = state().letters.phases;
+    assert.deepEqual(initial, session({phaseSeed:7}).state().letters.phases);
+    assert.notDeepEqual(initial, session({phaseSeed:8}).state().letters.phases);
+    const commit = enter(1);
+    const next = commit.snapshot.letters.phases;
+    assert.notDeepEqual(next, initial);
+    assert.deepEqual(commit.snapshot.cscores, localLetterScores([], 'trigram'));
+    send('speed-change', {index:5});
+    send('speed-change', {index:2});
+    send('word-clock-reflow');
+    assert.deepEqual(state().letters.phases, next);
+    reply(commit.effects[0]);
+    assert.deepEqual(state().letters.phases, next);
+    const undo = enter(CLOCK_IDS.undo);
+    assert.notDeepEqual(undo.snapshot.letters.phases, next);
+    reply(undo.effects[0]);
+    assert.deepEqual(state().letters, undo.snapshot.letters);
 });
 
 test('Spin folds each individual log likelihood once per possible length, including partial passes', () => {
@@ -107,8 +159,8 @@ test('Spin waits for the full current batch, ignores duplicates and rejects stal
     assert.deepEqual(labels(), ['tree','there','we','a','Undo']);
 });
 
-test('Partial passes use the next letter in the current lap. Undo clears all passes before removing words', () => {
-    const {send, reply, state, labels, enter} = session({spinSearch:'all'});
+test('Blended Spin uses the next letter in the current lap. Undo clears all passes before removing words', () => {
+    const {send, reply, state, labels, enter} = session({spinSearch:'all', letterPhase:'blend'});
     const commit = enter(1);
     assert.equal(commit.effects[0].left,'the ');
     reply(commit.effects[0]);
@@ -158,6 +210,31 @@ test('Spin uses one wide mixed request and undoes endpoint priors for fair compa
     assert.equal(decoded.data.prefix[0].logprob,-1.5);
     reply(job,decoded.data);
     assert.equal(state().top_word,'any');
+});
+
+test('Spin restores each event scale once across mixed, full repeat and partial repeat searches', () => {
+    const cycle = new Spin(2, 2, 'all');
+    const jobs = cycle.begin([[0], [0], [0]]);
+    const mass = log_retained_joint_mass => ({log_retained_joint_mass});
+    const decode = (length, scale, predictions) => wordResponse({words: {
+        evidence: {removed_event_log_scale: scale}, predictions,
+    }}, length || 3, length === 0)[0].data;
+    const mixed = decode(0, 4, [
+        {word: 'cat', probability: mass(-9), complete_input_probability: mass(-6 - Math.LN2)},
+        {word: 'cats', probability: mass(-8), autocomplete_probability: mass(-7 - Math.LN2)},
+    ]);
+    const full = decode(1, 1, [{word: 'a', probability: mass(-4)}]);
+    const partial = decode(2, 6, [{word: 'at', probability: mass(-8)}]);
+    assert.equal(cycle.receive(jobs[2].spin, partial), null);
+    assert.equal(cycle.receive(jobs[0].spin, mixed), null);
+    const result = cycle.receive(jobs[1].spin, full);
+    assert.deepEqual(result.map(w => [w.text, w.logprob]), [
+        ['at', -2], ['cats', -3], ['cat', -2], ['a', -3],
+    ]);
+    assert.deepEqual(cycle.continuations.map(w => w.nextIndex), [1, 3]);
+    assert.equal(partial.best[0].logprob, -8, 'reusing a cached response must not apply the scale twice');
+    assert.equal(mixed.best[0].logprob, -6);
+    assert.equal(cycle.receive(jobs[1].spin, full), null);
 });
 
 test('Spin varies the two limits independently and always offers four word starts', () => {

@@ -71,9 +71,13 @@ export class Keyboard{
         const timing = switchTiming(params, prev_data?.rotate_index);
         this.focus = params.get('switches') === '1' ? new SwitchFocus(timing.letterRotations, timing.wordRotations) : null;
         const phasePolicy = key => layout === 'eow' && !this.focus && params.get(key) === 'bonaker' ? 'bonaker' : null;
-        const letterPhase = phasePolicy('letterPhase');
+        const letterPhase = layout === 'spin' && params.get('letterPhase') === 'blend' ? 'blend' : phasePolicy('letterPhase');
         const wordPhase = phasePolicy('wordPhase');
-        const letterModel = params.get('letterModel') === 'trigram' ? 'trigram' : 'bigram';
+        const model = params.get('letterModel');
+        const letterModel = ['bigram', 'trigram'].includes(model) ? model : undefined;
+        const phaseSeed = layout === 'spin' && letterPhase !== 'blend'
+            ? params.get('phaseSeed') ?? params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]
+            : undefined;
         if (this.focus) {
             this.focus_label = document.getElementById('switch-focus');
             this.focus_label.hidden = false;
@@ -153,7 +157,7 @@ export class Keyboard{
         const hasSettings = layout !== 'spin' && (topLayout || theme.finish_card);
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            eow: layout === 'eow', spin: layout === 'spin', spinSearch, spinCompletions, spinComplete, letterModel, letterPhase, wordPhase,
+            eow: layout === 'eow', spin: layout === 'spin', spinSearch, spinCompletions, spinComplete, letterModel, letterPhase, phaseSeed, wordPhase,
             commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;
@@ -241,7 +245,8 @@ export class Keyboard{
             }
             if (event.type === "frame") this.render_clock_hands(event.group);
             // Local-only rankings and Spell again update before the server replies.
-            if (event.type === 'space' && snapshot.phased_seq !== previous.phased_seq) {
+            if ((event.type === 'space' && snapshot.phased_seq !== previous.phased_seq) ||
+                (event.type === 'enter' && snapshot.letter_phase === 'shuffle' && snapshot.spin.revision !== previous.spin.revision)) {
                 this.render_clock_hands('letters');
             }
         }

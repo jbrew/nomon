@@ -36,9 +36,13 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 ### Letter clock placement
 
-QuickClick loads its letter probabilities locally. The default `letterModel=bigram` uses the last letter press. [Try Spin with the trigram model](http://127.0.0.1:8000/html/oneclick.html?layout=spin&letterModel=trigram) to use the last two presses. The same option works on every QuickClick layout, independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
+QuickClick loads its letter probabilities locally. Spin defaults to `letterModel=trigram`, which uses the last two letter presses. Other layouts default to `letterModel=bigram`, which uses the last press. Either option works on every QuickClick layout, independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
 
-Spin and EOW normally wait for the word predictions and rank letters using 90% from possible word continuations and 10% from the local model. With no usable continuation the local model supplies the whole ranking. EOW keeps its separate **Spell again** behavior. Other layouts reposition the letters immediately on a press and keep them moving when word predictions arrive.
+Spin defaults to `letterPhase=shuffle`. On each letter press, word selection or Undo, the letter clocks immediately take their new starting positions. The most likely letter keeps the first phase. The rest shuffle within probability ranks 2–4, 5–8, 9–16 and 17–27. The hands keep rotating when word predictions arrive.
+
+To compare with [blended trigram](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend), set `letterPhase=blend`. Add `letterModel=bigram` for [the previous Spin default](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend&letterModel=bigram). Blended Spin and ordinary EOW spelling wait for word predictions and rank letters using 90% word continuations and 10% local probabilities. With no usable continuation the local model supplies the whole ranking. EOW keeps its separate **Spell again** behavior.
+
+Each Spin session gets a fresh shuffle seed. To reproduce the permutations, specify `phaseSeed` in the URL. If omitted, Spin uses `seed` when supplied. Experiment reports record `letter_phase` and, for shuffling, `phase_seed`.
 
 See [local letter models](js/oneclick/engine/README.md#local-letter-models) for how we handle uncertain presses and extract the tables from KenLM.
 
@@ -149,7 +153,7 @@ The scanner sends the typed text as fixed context for autocomplete, including an
 
 Open [experiment setup](https://quickclick.imagineville.org/?experiment=1), select a predictor and enter a reference phrase. Press Space to dismiss the usual introduction. Transcribe the reference with the keyboard, commit the final word, then choose **Finish and download** for a JSON record. Each trial starts on a fresh page with empty text and a fresh timing calibration. Reloading discards the in-memory trial.
 
-For automation, launch `html/oneclick.html?experiment=1&reference=cat+dog&phrase_id=p01&seed=7`. Append `&model=ngram` or `&api=legacy` for the other conditions. The reference is lowercased, surrounding whitespace is trimmed and runs of whitespace become one space. Letters and apostrophes are supported. The optional phrase ID and seed are labels for pairing runs; the driver generates the timing noise. Reference text appears in the launch URL. Reports stay in the browser until exported.
+For automation, launch `html/oneclick.html?experiment=1&reference=cat+dog&phrase_id=p01&seed=7`. Append `&model=ngram` or `&api=legacy` for the other conditions. The reference is lowercased, surrounding whitespace is trimmed and runs of whitespace become one space. Letters and apostrophes are supported. The optional phrase ID and seed pair runs. Spin also uses the seed for shuffling unless you supply `phaseSeed`. The driver generates the timing noise. Reference text appears in the launch URL. Reports stay in the browser until exported.
 
 The page exposes these methods on `window.quickClickExperiment` in a trial:
 
