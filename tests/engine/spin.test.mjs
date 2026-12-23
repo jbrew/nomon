@@ -30,7 +30,7 @@ function session(options = {}) {
 test('Spin defaults to independent speeds, four completions, one complete word and a reduced search', () => {
     const {send, reply, state, labels} = session();
     assert.equal(state().letter_model,'hybrid');
-    assert.deepEqual(state().spin, {revision:1, completions:4, complete:1, search:'top2-half'});
+    assert.deepEqual(state().spin, {revision:1, completions:4, complete:1, search:'top2-half', uniform_weight:0.01});
     assert.equal(state().letters.period,4.92);
     assert.equal(state().words.period,4.48);
     assert.deepEqual(labels(), ['i','the','a','you']);
@@ -40,6 +40,55 @@ test('Spin defaults to independent speeds, four completions, one complete word a
     const jobs = new Spin().begin(Array.from({length:12}, () => [0]));
     assert.deepEqual(jobs.map(job => job.spin.length), [0,4,6,10,11]);
     assert.equal(session({rotateIndex:7}).state().words.period,4.48);
+});
+
+test('Spin mixes 1% uniform density into each letter before folding, using the period of that press', () => {
+    const {send, state} = session();
+    const expected = [];
+    for (const speed of [2, 7]) {
+        if (speed !== 2) send('speed-change', {index:speed});
+        const {letters:g, delay_model:{mu,sigma2}} = state();
+        const time = g.latest_time + 0.012;
+        expected.push(g.phases.map(p => {
+            const offset = (p/g.num_divs_time - 0.5)*g.period + 0.012;
+            const gaussian = Math.exp(-((offset-mu)**2)/(2*sigma2))/Math.sqrt(2*Math.PI*sigma2);
+            return Math.log(0.99*gaussian + 0.01/g.period);
+        }));
+        const {snapshot, effects} = send('space', {time});
+        const request = wordRequest(effects[0]);
+        assert.equal(request.input_channel.uniform_mixture_probability,0);
+        for (const [j,row] of expected.entries()) {
+            for (const [i,score] of row.entries()) {
+                assert.ok(Math.abs(snapshot.observations[j][i]-score)<1e-12);
+                assert.equal(request.input_events[j].alternatives[i].log_likelihood,snapshot.observations[j][i]);
+            }
+        }
+        if (expected.length === 2) {
+            const repeat = wordRequest(effects.find(e => e.spin.length === 1));
+            assert.equal(repeat.input_channel.uniform_mixture_probability,0);
+            for (const [i,a] of repeat.input_events[0].alternatives.entries()) {
+                assert.ok(Math.abs(a.log_likelihood-(expected[0][i]+expected[1][i]))<1e-12);
+            }
+        }
+    }
+});
+
+test('Spin can retain Gaussian scoring and leaves Enter and other layouts unchanged', () => {
+    for (const spinUniformWeight of [-0.1,1.01,NaN,Infinity]) {
+        assert.throws(() => session({spinUniformWeight}), /spinUniformWeight/);
+    }
+    const gaussian = session({spinUniformWeight:0});
+    const regular = session();
+    assert.deepEqual(gaussian.enter(1).snapshot.delay_model, regular.enter(1).snapshot.delay_model);
+    const scores = session({spinUniformWeight:0}).send('space').snapshot.observations[0];
+    assert.ok(Math.min(...scores)<-100);
+    for (const layout of [{}, {eow:true}, {likelyCount:3}]) {
+        const engine = createOneClickEngine({...layout, spinUniformWeight:0.01});
+        engine.dispatch({type:'initialize',time:0});
+        engine.dispatch({type:'prediction-response',time:0,eowRevision:1,data:start});
+        const row = engine.dispatch({type:'space',time:0}).snapshot.observations[0];
+        assert.ok(Math.min(...row)<-50);
+    }
 });
 
 test('Spin uses local trigram scores immediately and shuffles only within the tested rank bands', () => {

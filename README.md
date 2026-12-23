@@ -54,6 +54,8 @@ See [local letter models](js/oneclick/engine/README.md#local-letter-models) for 
 
 After deployment, open [QuickClick Spin](https://quickclick.imagineville.org/?layout=spin). The default letter speed is 2 and the default word speed is 3. Press Space at noon for each letter and Enter at noon to choose a word. If you finish spelling without seeing your word, start spelling from the first letter again. Choose your word as soon as it appears.
 
+Spin scores each letter press with **1% uniform weight** and 99% of the learned Gaussian timing model. This limits the effect of a very early or late press on later spellings. Enter selection is unchanged. For comparisons, `spinUniformWeight` accepts a fraction from 0 to 1. Use [Spin with Gaussian scoring](https://quickclick.imagineville.org/?layout=spin&spinUniformWeight=0) to reproduce the previous setting. Missing or invalid values default to `0.01`. Experiment reports record `spin_uniform_weight`.
+
 At a word boundary, Spin has four word slots. During spelling, it shows up to four completions and one complete word. Use `spinCompletions` and `spinComplete` to change those counts independently from 1 to 4. The word-start row always has four slots. Spin ignores `words`.
 
 Each pass adds evidence to the preceding ones. For example, after `catca`, **cat** can appear as a completion. After `catcat` or `catcatcat`, it can appear as a complete word. Repeated spellings compete at full weight. **Undo** clears all pending passes or removes the last committed word at a word boundary. It only appears when there is something to undo. Spin has no literal or Settings clock.

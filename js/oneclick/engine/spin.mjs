@@ -13,7 +13,7 @@ function fold(rows, length) {
 const wordStartSlots = 4;
 export const spinDefaults = Object.freeze({
     letterSpeed: 2, wordSpeed: 3, completions: 4, complete: 1, search: 'top2-half',
-    letterModel: 'hybrid', letterPhase: 'shuffle',
+    letterModel: 'hybrid', letterPhase: 'shuffle', uniformWeight: 0.01,
 });
 export async function loadSpinUnigrams(model = spinDefaults.letterModel) {
     if (model === 'hybrid') return (await import('./hybrid-words.mjs')).unigrams;

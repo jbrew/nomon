@@ -126,6 +126,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(report.actions.at(-1).enter_clocks[3].kind,'restore');
     await press(CLOCK_IDS.undo);
     assert.equal('spin_penalty' in report,false);
+    assert.equal(report.spin_uniform_weight,0.01);
     assert.equal(report.initial_word_speed_index,5);
     assert.equal(report.layout,'spin');
     assert.deepEqual([report.letter_model,report.letter_phase,report.phase_seed],['hybrid','shuffle','17']);
@@ -137,7 +138,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await press(CLOCK_IDS.undo);
     assert.equal(await page.locator('#prediction-status').isVisible(),false);
 
-    await open('&experiment=1&reference=cat&phaseSeed=17&seed=other&spinCompletions=3&spinSearch=twice');
+    await open('&experiment=1&reference=cat&phaseSeed=17&seed=other&spinCompletions=3&spinSearch=twice&spinUniformWeight=0');
     assert.deepEqual((await state()).letters.phases, initial);
     await page.keyboard.press('Space');
     assert.deepEqual(await active(),['the','a','i','is']);
@@ -145,6 +146,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await ready();
     assert.deepEqual(await active(),['catch','cats','car','a','Undo spelling']);
     const custom = await page.evaluate(() => quickClickExperiment.report());
+    assert.equal(custom.spin_uniform_weight,0);
     assert.deepEqual([custom.spin_completions, custom.spin_complete, custom.spin_search],[3,1,'twice']);
     assert.deepEqual([custom.initial_speed_index, custom.initial_word_speed_index],[2,3]);
     for (let n=2; n<=3; n++) {
@@ -166,7 +168,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual(await active(),['catch','cats','car','coffee','a','Undo spelling']);
     await checkRanks();
     assert.deepEqual(await page.evaluate(() => [testKeyboard.rotate_index, testKeyboard.word_rotate_index]),[2,3]);
-    assert.deepEqual((await state()).spin,{revision:2, completions:4, complete:1, search:'top2-half'});
+    assert.deepEqual((await state()).spin,{revision:2, completions:4, complete:1, search:'top2-half', uniform_weight:0.01});
     if (process.env.QC_SPIN_SCREENSHOT) await page.screenshot({path:process.env.QC_SPIN_SCREENSHOT});
     await aimAt(page,4);
     mock.holdNext = true;
@@ -226,7 +228,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(await dictionaryLoads(),0);
     assert.equal((await state()).letter_phase,'shuffle');
 
-    await open('&letterModel=bad&phaseSeed=17');
+    await open('&letterModel=bad&phaseSeed=17&spinUniformWeight=2');
+    assert.equal((await state()).spin.uniform_weight,0.01);
     assert.equal((await state()).letter_model,'hybrid');
     assert.deepEqual((await state()).letters.phases,initial);
 
@@ -242,7 +245,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).letter_model,'bigram');
     assert.equal(await dictionaryLoads(),0);
     assert.equal((await state()).phase_seed,undefined);
-    assert.deepEqual((await state()).spin,{revision:1, completions:4, complete:1, search:'top2-half'});
+    assert.deepEqual((await state()).spin,{revision:1, completions:4, complete:1, search:'top2-half', uniform_weight:0.01});
     await page.keyboard.press('Space');
     for (let n=1; n<=2; n++) {
         await page.keyboard.press('Space');

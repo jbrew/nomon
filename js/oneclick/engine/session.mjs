@@ -79,8 +79,12 @@ export function createOneClickEngine({spin = false,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
     letterModel = spin ? spinDefaults.letterModel : 'bigram', unigrams, letterPhase = null, phaseSeed = 0,
-    wordPhase = null, commands = []} = {}) {
+    spinUniformWeight = spinDefaults.uniformWeight, wordPhase = null, commands = []} = {}) {
     const replay = letterModel === 'replay';
+    const uniformWeight = spin && !replay ? spinUniformWeight : 0;
+    if (!Number.isFinite(uniformWeight) || uniformWeight < 0 || uniformWeight > 1) {
+        throw new RangeError('Invalid spinUniformWeight');
+    }
     const hybrid = spin && letterModel === 'hybrid' ? new HybridLetters(unigrams) : null;
     if (!replay && !hybrid && letterModel !== 'bigram' && letterModel !== 'trigram') throw new RangeError('Invalid letterModel');
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
@@ -354,7 +358,7 @@ export function createOneClickEngine({spin = false,
                 phase, angle: phaseAngle(group, id)}))};
         };
         return copy({ready, ...(end && {eow: end.snapshot()}), ...(cycle && {spin: {revision: cycle.revision,
-            search: cycle.search, completions: cycle.completions, complete: cycle.complete,
+            search: cycle.search, completions: cycle.completions, complete: cycle.complete, uniform_weight: uniformWeight,
             ...(cycle.restoreId !== null && {restore_id: cycle.restoreId})}}),
             layout_revision: layoutRevision, typed, typed_versions: history, observations, formatted_observations: formattedObservations(),
             words_by_letter: wordsByLetter, best_words: bestWords, literal_word: literal, top_word: topWord,
@@ -424,6 +428,14 @@ export function createOneClickEngine({spin = false,
                 pressSeq++;
                 const row = letters.phases.map(phase => delay.log_likelihood(
                     phase * letters.period / letters.num_divs_time + (event.time - letters.latest_time) - letters.period * config.frac_period));
+                // Mix once per physical press, before local ranking and folding repeated spellings.
+                // The uniform component is a density over the current letter rotation.
+                if (uniformWeight) {
+                    const floor = uniformWeight / letters.period;
+                    for (let i = 0; i < row.length; i++) {
+                        row[i] = Math.log((1 - uniformWeight) * Math.exp(row[i]) + floor);
+                    }
+                }
                 if (end) observations = end.append(observations, row);
                 else observations.push(row);
                 requestWords();
