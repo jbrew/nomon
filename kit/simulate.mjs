@@ -26,14 +26,16 @@ function drawWord(random) {
     return (pool.find(([, p]) => (r -= p) <= 0) ?? pool[0])[0];
 }
 
-export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, look = 0.7, words = 400, seed = 7}) {
-    const random = randomFrom(seed), list = Array.from({length: words}, () => drawWord(random));
+export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, look = 0.7, words = 400, seed = 7, text = null}) {
+    // text: [{word, next}], with next what the prediction server expected there
+    const random = randomFrom(seed), list = text ?? Array.from({length: words}, () => ({word: drawWord(random), next: []}));
     const timing = new Timing({mean: 0.05, sd}), lead = new Lead();
     // Time to find a clock varies from press to press, and is never under half the usual
     const looking = () => Math.max(look / 2, look * Math.exp(0.3 * random.normal()));
     let time = 0, chars = 0, wrong = 0, presses = 0, letterTime = 0, letters = 0, turn = 0;
-    for (const word of list) {
+    for (const {word, next} of list) {
         guesser.reset();
+        guesser.expect(next);
         chars += word.length + 1;
         for (;;) {
             turn++;
@@ -61,7 +63,7 @@ export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, lo
             guesser.press(noon.map(x => timing.fit(lateness(pressed, x, period), period)));
         }
     }
-    return {wpm: chars / 5 / (time / 60), wrong: wrong / words, letter: letterTime / letters, presses: presses / words, lead: lead.seconds};
+    return {wpm: chars / 5 / (time / 60), wrong: wrong / list.length, letter: letterTime / letters, presses: presses / list.length, lead: lead.seconds};
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

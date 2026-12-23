@@ -2,7 +2,8 @@
 
 | File | What it does |
 | --- | --- |
-| `words.mjs` | Guesses words from press timings in the browser, from the engine's list of 100,000 words. A guess takes a few milliseconds and needs no server. It knows how common each word is but not what came before it. |
+| `words.mjs` | Guesses words from press timings in the browser, from the engine's list of 100,000 words. A guess takes a few milliseconds and needs no server. It knows how common each word is but not what came before it, unless `expect()` tells it which words are likely next. |
+| `context.mjs` | Asks the lab's TextSlinger server which words are likely next. The server answers only pages at addresses on its list, so this works on the published site and not on `localhost`. |
 | `timing.mjs` | When each clock reaches noon, how late a person usually presses, and what a press says about which clock was meant. |
 | `typer.mjs` | A typing session: letter clocks, word clocks, undo, and learning from the words that were chosen. It draws nothing. |
 | `clock.mjs`, `kit.css` | Drawing. Blue is for letters, green for words and orange for noon, as in QuickClick. |
@@ -27,6 +28,23 @@ That short time, the lead, is different for each person. A clock that comes too 
 | 0.5 s | 0.20 s | 6.4 words a minute, 12.8% wrong | 7.5 words a minute, 12.8% wrong |
 
 The simulated typists never lose their place when the clocks change order, and they don't correct wrong words. Whether people gain as much is an open question.
+
+## Guesses from the context
+
+With `?guesses=textslinger`, the keyboard asks the server once a word, at the start of the word. It sends the last 200 characters of the text and nothing about the presses. The browser still does the guessing: 90% of the chance goes to the words the server expects, and the whole word list shares the rest. If the server doesn't answer, the page says so and typing goes on with the word list.
+
+An answer took 0.19 seconds in the median and 0.25 seconds at the 95th percentile, from New York. The clocks of a new word move to their places for the context only if the answer comes within half a second, because after that someone may be reading them.
+
+We asked the server about each of the 179 words in 24 everyday sentences written for this test, and had the simulated typists type them. The clocks turned in 4.92 seconds and the presses had a spread of 0.12 seconds.
+
+| Time to find a clock | Placement | Word list | TextSlinger |
+| ---: | --- | ---: | ---: |
+| 0.5 s | As in QuickClick | 7.0 words a minute, 1.7% wrong | 9.3 words a minute, 0.5% wrong |
+| 0.5 s | Likely letters first | 8.2 words a minute, 3.4% wrong | 12.7 words a minute, 0.6% wrong |
+| 0.9 s | As in QuickClick | 6.1 words a minute, 1.7% wrong | 8.1 words a minute, 0.5% wrong |
+| 0.9 s | Likely letters first | 6.8 words a minute, 3.4% wrong | 9.9 words a minute, 0.6% wrong |
+
+A word took 2.3 presses with the server and 3.0 without. These sentences are short and ordinary, which suits a language model, and no person has been timed.
 
 ## The recording format
 

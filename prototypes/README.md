@@ -33,7 +33,7 @@ A push to `main` publishes the site.
 
 ## What is here
 
-`keyboard/` works with one switch or two. With two, Space is for letters and Enter is for words. With one, a short press is a letter. A long press starts the word clocks, and letting go at noon picks a word, which is Owen McGirr's idea. The word clocks stand still until then, so you can see where each hand will start. In both, the clocks of the likeliest next letters reach noon first. `?order=spread` places them as QuickClick does, to compare.
+`keyboard/` works with one switch or two. With two, Space is for letters and Enter is for words. With one, a short press is a letter. A long press starts the word clocks, and letting go at noon picks a word, which is Owen McGirr's idea. The word clocks stand still until then, so you can see where each hand will start. In both, the clocks of the likeliest next letters reach noon first. `?order=spread` places them as QuickClick does, to compare. `?guesses=textslinger` guesses from the words before, with the lab's server, which receives the text. It is off until someone chooses it.
 
 `noon/` is one clock at a time. In half the rounds you press at noon and in half you let go at noon, at the same speeds, so it shows whether letting go is as accurate as pressing. The long press depends on that.
 
@@ -43,4 +43,4 @@ A push to `main` publishes the site.
 
 ## Recordings
 
-Each page keeps a record of presses in the visitor's browser, and "Presses ↓" downloads it. Nothing is sent anywhere. The format is in [`kit/README.md`](../kit/README.md).
+Each page keeps a record of presses in the visitor's browser, and "Presses ↓" downloads it. The recordings aren't sent anywhere. The format is in [`kit/README.md`](../kit/README.md).

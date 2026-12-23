@@ -35,6 +35,32 @@ test('the chances of the next letter sum to 1 and leave room for every letter', 
     assert.equal(alphabet[next.indexOf(Math.max(...next))], 'u');
 });
 
+test('words expected from the context come first, and an empty list goes back to the usual', () => {
+    const g = new WordGuesser(unigrams), usual = g.guess({any: 5}), letters = g.nextLetters();
+    g.expect([['coffee', 0.3], ['tea', 0.15], ['notaword', 0.2]]);
+    assert.deepEqual(g.guess({any: 2}).any.map(w => w.text), ['coffee', 'tea']);
+    assert.ok(Math.abs(g.nextLetters().reduce((a, b) => a + b) - 1) < 1e-9);
+    assert.ok(g.nextLetters()[alphabet.indexOf('c')] > 2 * letters[alphabet.indexOf('c')]);
+    assert.ok(g.guess({any: 50}).any.some(w => w.text === usual.any[0].text));
+    g.expect([]);
+    assert.deepEqual(g.guess({any: 5}), usual);
+    assert.deepEqual(g.nextLetters(), letters);
+});
+
+test('expected words move the clocks at the start of a word, and leave them alone once someone could be reading them', () => {
+    const asked = [], typer = new Typer(new WordGuesser(unigrams), {seed: 1, onWord: text => asked.push(text)});
+    typer.start(10);
+    assert.deepEqual(asked, ['']);
+    typer.expect([['zebra', 0.9]], 10.2);
+    assert.equal(typer.choices[0].text, 'zebra');
+    typer.start(20);
+    const noon = [...typer.noon];
+    typer.expect([['zebra', 0.9]], 20.8);
+    assert.deepEqual(typer.noon, noon);
+    typer.write('zebra', 30);
+    assert.equal(asked.at(-1), 'zebra ');
+});
+
 test('lateness is counted from the nearest noon', () => {
     assert.ok(Math.abs(lateness(10.1, 5, 5) - 0.1) < 1e-9);
     assert.ok(Math.abs(lateness(9.9, 5, 5) + 0.1) < 1e-9);

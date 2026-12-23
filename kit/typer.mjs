@@ -7,10 +7,10 @@ export const UNDO = 'undo';
 
 export class Typer {
     // letters: which of the alphabet are on screen. words: how many guesses are offered. parked: the word clocks
-    // stand still until startWords.
+    // stand still until startWords. onWord: called with the text at the start of each word.
     constructor(guesser, {order = 'soonest', period = 4.92, wordPeriod = 3.64, words = 4, parked = false,
-        letters = alphabet, seed = Math.floor(Math.random() * 1e6)} = {}) {
-        Object.assign(this, {guesser, order, period, wordPeriod, count: words, parked, seed});
+        letters = alphabet, seed = Math.floor(Math.random() * 1e6), onWord = null} = {}) {
+        Object.assign(this, {guesser, order, period, wordPeriod, count: words, parked, seed, onWord});
         this.shown = [...alphabet].map(letter => letters.includes(letter));
         this.timing = new Timing();
         this.wordTiming = new Timing({mean: 0.03});
@@ -21,8 +21,16 @@ export class Typer {
 
     start(time) {
         this.guesser.reset();
+        this.guesser.expect([]);
         this.presses = [];
         this.place(time);
+        this.onWord?.(this.text);
+    }
+
+    // What is likely to come next, for the guesses from here on. The clocks move only if nobody can have read them yet.
+    expect(words, time) {
+        this.guesser.expect(words);
+        if (!this.presses.length && time - this.placedAt < 0.5) this.place(time);
     }
 
     get text() { return this.written.map(word => word + ' ').join(''); }

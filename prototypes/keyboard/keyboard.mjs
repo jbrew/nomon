@@ -7,19 +7,36 @@ import {Clock} from '../../kit/clock.mjs';
 import {listen, now} from '../../kit/switches.mjs';
 import {Recorder, ms} from '../../kit/record.mjs';
 import {RestMenu} from '../../kit/menu.mjs';
+import {NextWords} from '../../kit/context.mjs';
 
 const LONG = 0.35;
 
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search);
 const choose = (name, options) => options.includes(params.get(name)) ? params.get(name) : options[0];
 const switches = Number(choose('switches', ['1', '2'])), order = choose('order', ['soonest', 'spread']);
+const guesses = choose('guesses', ['list', 'textslinger']);
 let speed = /^([1-9]|1\d|20)$/.test(params.get('speed')) ? Number(params.get('speed')) : 2;
 
 const {unigrams} = await import('../../js/oneclick/engine/hybrid-words.mjs');
-const typer = new Typer(new WordGuesser(unigrams), {order, period: period_li[speed], parked: switches === 1});
-const recorder = new Recorder('keyboard', {switches, order, long_press_s: switches === 1 ? LONG : null});
+const typer = new Typer(new WordGuesser(unigrams), {order, period: period_li[speed], parked: switches === 1,
+    onWord: guesses === 'textslinger' ? lookAhead : null});
+const recorder = new Recorder('keyboard', {switches, order, guesses, long_press_s: switches === 1 ? LONG : null});
 const letters = [...alphabet].map(label => new Clock($('letters'), {label}));
 let words = [], pressed = null;
+const server = new NextWords();
+
+async function lookAhead(text) {
+    try {
+        const next = await server.after(text);
+        $('trouble').textContent = '';
+        if (!next || typer.text !== text) return;
+        typer.expect(next, now());
+        showWords();
+    } catch (error) {
+        $('trouble').textContent = 'No answer from TextSlinger';
+        console.error(error);
+    }
+}
 
 function showWords() {
     $('words').replaceChildren();
@@ -83,8 +100,8 @@ function setSpeed(value) {
     showWords();
 }
 
-for (const id of ['switches', 'order']) {
-    $(id).value = {switches, order}[id];
+for (const id of ['switches', 'order', 'guesses']) {
+    $(id).value = {switches, order, guesses}[id];
     $(id).onchange = () => {
         params.set(id, $(id).value);
         location.search = params;

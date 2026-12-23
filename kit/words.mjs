@@ -1,7 +1,10 @@
 // Guesses words from press timings, in the browser, with the engine's list of 100,000 words and how common each is.
+// expect() adds what another model says is likely to come next.
 import {alphabet} from '../js/oneclick/engine/letter-tables.mjs';
 
 export {alphabet};
+
+const TRUST = 0.9; // how much of the next word to leave to a model that knows the context
 
 // A max-heap of [score, item]
 class Heap {
@@ -47,13 +50,42 @@ export class WordGuesser {
             for (let i = 0; i < n; i++) kids[i + 1] += kids[i];
             // What is left after subtracting longer words is rounding error unless a word ends here
             for (let i = 0; i < n; i++) if (end[i] < layer.mass[i] * 1e-9) end[i] = 0;
-            return {...layer, kids, end};
+            return {...layer, kids, usual: {mass: layer.mass, end}, mass: Float64Array.from(layer.mass), end: Float64Array.from(end)};
         });
         this.reset();
     }
 
     reset() {
         this.supports = [[1]];
+    }
+
+    // What is likely to come next, as [[word, chance], ...], from a model that knows what was written before. The rest of
+    // the list shares what is left as usual. An empty list goes back to how common each word is.
+    expect(words) {
+        const known = words.map(([word, chance]) => [this.path(word), chance]).filter(([path]) => path);
+        const rest = 1 - TRUST * known.reduce((sum, [, chance]) => sum + chance, 0);
+        for (const {mass, end, usual} of this.layers) for (let i = 0; i < mass.length; i++) {
+            mass[i] = rest * usual.mass[i];
+            end[i] = rest * usual.end[i];
+        }
+        for (const [path, chance] of known) {
+            path.forEach((i, depth) => {this.layers[depth].mass[i] += TRUST * chance;});
+            this.layers[path.length - 1].end[path.at(-1)] += TRUST * chance;
+        }
+    }
+
+    // Where a word is in each layer, or null if it isn't in the list
+    path(word) {
+        const path = [];
+        for (let depth = 0; depth < word.length; depth++) {
+            const {letter} = this.layers[depth] ?? {}, id = alphabet.indexOf(word[depth]);
+            if (!letter || id < 0) return null;
+            let [i, last] = depth ? [this.layers[depth - 1].kids[path.at(-1)], this.layers[depth - 1].kids[path.at(-1) + 1]] : [0, letter.length];
+            while (i < last && letter[i] !== id) i++;
+            if (i === last) return null;
+            path.push(i);
+        }
+        return word && this.layers[word.length - 1].usual.end[path.at(-1)] ? path : null;
     }
 
     get length() { return this.supports.length - 1; }
