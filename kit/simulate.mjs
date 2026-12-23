@@ -1,4 +1,4 @@
-// Compares ways of placing the letter clocks, with simulated typists. Run: node kit/simulate.mjs
+// Compares ways of placing the letter clocks, and one switch with two, with simulated typists. Run: node kit/simulate.mjs
 //
 // A typist presses once per letter and chooses the word as soon as it is one of four on offer. After each press they
 // need a moment to find the next clock, then press at its next noon, a little early or late. No word is retried.
@@ -26,7 +26,7 @@ function drawWord(random) {
     return (pool.find(([, p]) => (r -= p) <= 0) ?? pool[0])[0];
 }
 
-export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, look = 0.7, words = 400, seed = 7, text = null}) {
+export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, look = 0.7, words = 400, seed = 7, text = null, switches = 2}) {
     // text: [{word, next}], with next what the prediction server expected there
     const random = randomFrom(seed), list = text ?? Array.from({length: words}, () => ({word: drawWord(random), next: []}));
     const timing = new Timing({mean: 0.05, sd}), lead = new Lead();
@@ -40,10 +40,12 @@ export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, lo
         for (;;) {
             turn++;
             const n = guesser.length, menu = guesser.guess({any: 4}).any.map(w => w.text), at = menu.indexOf(word);
-            if ((at >= 0 && n) || n === word.length) {
+            if (at >= 0 || n === word.length) {
                 if (at < 0) wrong++;
-                const slots = menu.length + 1, ready = looking();
-                let noon = order === 'soonest' ? lead.seconds + Math.max(at, 0) / slots * wordPeriod : random.uniform() * wordPeriod;
+                const slots = menu.length + 1, ready = looking(), place = Math.max(at, 0) / slots * wordPeriod;
+                // With one switch the word clocks start when the long press does
+                let noon = switches === 1 ? ready + Math.max(0.7, lead.seconds) + place
+                    : order === 'soonest' ? lead.seconds + place : random.uniform() * wordPeriod;
                 while (noon < ready) noon += wordPeriod;
                 if (at >= 0 && Math.abs(sd * random.normal()) > wordPeriod / slots / 2) wrong++;
                 time += noon;
@@ -67,10 +69,10 @@ export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, lo
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-    console.log('order    turn   sd     look   words/min  wrong  s/letter  presses/word');
-    for (const period of [4.92, 3.0]) for (const sd of [0.06, 0.12, 0.2]) for (const look of [0.5, 0.9]) for (const order of ['spread', 'soonest']) {
-        const r = simulate({order, period, sd, look});
-        console.log(`${order.padEnd(8)} ${period.toFixed(2)}s  ${sd.toFixed(2)}s  ${look}s   ${r.wpm.toFixed(1).padStart(5)}     ${(100 * r.wrong).toFixed(1).padStart(4)}%   ${r.letter.toFixed(2)}      ${r.presses.toFixed(2)}` +
+    console.log('switches  order    turn   sd     look   words/min  wrong  s/letter  presses/word');
+    for (const period of [4.92, 3.0]) for (const sd of [0.06, 0.12, 0.2]) for (const look of [0.5, 0.9]) for (const [switches, order] of [[2, 'spread'], [2, 'soonest'], [1, 'soonest']]) {
+        const r = simulate({switches, order, period, sd, look});
+        console.log(`${switches}         ${order.padEnd(8)} ${period.toFixed(2)}s  ${sd.toFixed(2)}s  ${look}s   ${r.wpm.toFixed(1).padStart(5)}     ${(100 * r.wrong).toFixed(1).padStart(4)}%   ${r.letter.toFixed(2)}      ${r.presses.toFixed(2)}` +
             (order === 'soonest' ? `   lead settled at ${r.lead.toFixed(2)}s` : ''));
     }
 }
