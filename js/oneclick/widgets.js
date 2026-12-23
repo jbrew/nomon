@@ -172,6 +172,7 @@ export class KeyGrid {
     constructor(keygrid_canvas, target_layout) {
         this.keygrid_canvas = keygrid_canvas;
         this.target_layout = target_layout;
+        this.ranked_letters = [];
 
         this.in_pause = false;
         this.generate_layout();
@@ -224,9 +225,33 @@ export class KeyGrid {
         }
     }
 
-    /**
-     * Draws the bounding rectangles for the currently calculated keygrid layout.
-     */
+    // Use the next-letter probabilities before Spin shuffles clock positions.
+    // Keep badges on the tile layer so hand and prediction redraws leave them alone.
+    set_letter_ranks(scores) {
+        this.ranked_letters = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a])
+            .slice(0, 3).map(i => kconfig.key_chars[i]);
+        this.draw_layout();
+    }
+
+    draw_rank(rank, left, right, top, bottom) {
+        const ctx = this.keygrid_canvas.ctx;
+        const width = right - left, height = bottom - top;
+        // Square tiles leave the least clearance for the moving dot.
+        const size = Math.min(54, width * .36, height * .28, Math.max(width, height) * .18);
+        const x = right - size * 1.15, y = bottom - size * 1.15;
+        ctx.save();
+        ctx.beginPath();
+        rounded_rect(ctx, x, y, size, size, size * .3);
+        ctx.fillStyle = theme.text;
+        ctx.fill();
+        ctx.fillStyle = theme.cell;
+        ctx.font = 'bold ' + size * .8 + 'px ' + getFontFamily();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(rank), x + size / 2, y + size / 2);
+        ctx.restore();
+    }
+
     draw_layout() {
         this.keygrid_canvas.ctx.beginPath();
         if (this.in_pause) {
@@ -254,6 +279,8 @@ export class KeyGrid {
                     this.keygrid_canvas.ctx.fillStyle = theme.cell;
                 }
                 this.draw_cell(x_start, y_start, x_end, y_end);
+                const rank = this.ranked_letters.indexOf(this.target_layout[row][col]) + 1;
+                if (rank) this.draw_rank(rank, x_start, x_end, y_start, y_end);
             }
         }
 

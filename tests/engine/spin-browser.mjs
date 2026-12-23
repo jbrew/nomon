@@ -16,6 +16,16 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     const active = () => page.evaluate(() => [...testKeyboard.clockgrid.wordClocks.values()].map(c => c.text));
     const state = () => page.evaluate(() => testKeyboard.engine_snapshot);
     const drawnLetters = () => page.evaluate(() => testKeyboard.clockgrid.clocks.map(c => c.angle));
+    const checkRanks = async (visible = false) => {
+        const {drawn, expected} = await page.evaluate(() => {
+            const {keygrid, engine_snapshot: {cscores}} = testKeyboard;
+            const letters = keygrid.target_layout.flat();
+            const expected = letters.slice().sort((a, b) =>
+                cscores[letters.indexOf(b)] - cscores[letters.indexOf(a)]).slice(0, 3);
+            return {drawn: window.drawnRanks, expected};
+        });
+        assert.deepEqual(drawn, visible ? expected : []);
+    };
     const press = async id => {
         await aimAt(page, id);
         await page.keyboard.press('Enter');
@@ -28,11 +38,27 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
             clearInterval(mod.animationTimer);
             window.testKeyboard = mod.keyboard;
             testKeyboard.audio_checkbox.checked = false;
+            // Record the actual numbers and their tiles on each grid repaint.
+            const grid = testKeyboard.keygrid;
+            const ctx = grid.keygrid_canvas.ctx;
+            const draw = grid.draw_layout.bind(grid);
+            const fill = ctx.fillText.bind(ctx);
+            window.drawnRanks = [];
+            grid.draw_layout = () => {
+                window.drawnRanks = [];
+                draw();
+            };
+            ctx.fillText = (text, x, y, ...args) => {
+                const row = grid.y_positions.findIndex(([t,b]) => t < y && y < b);
+                const col = grid.x_positions[row].findIndex(([l,r]) => l < x && x < r);
+                window.drawnRanks[Number(text) - 1] = grid.target_layout[row][col];
+                fill(text, x, y, ...args);
+            };
         });
         await page.waitForFunction(() => testKeyboard.full_init);
     };
     // Old URLs must still search repeated spellings, even with a legacy zero multiplier.
-    await open('&experiment=1&reference=cat&seed=17&letterSpeed=2&wordSpeed=5&spinCompletions=2&spinComplete=2&spinSearch=all&spinPenalty=0');
+    await open('&experiment=1&reference=cat&seed=17&letterSpeed=2&wordSpeed=5&spinCompletions=2&spinComplete=2&spinSearch=all&spinPenalty=0&letterRanks=1');
     assert.equal((await state()).letter_model, 'trigram');
     assert.equal((await state()).letter_phase, 'shuffle');
     assert.equal((await state()).phase_seed, '17');
@@ -43,12 +69,14 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).spin.search,'all');
     assert.deepEqual(await active(), ['the','a','i','is']);
     assert.equal(await page.evaluate(() => testKeyboard.settings),null);
+    await checkRanks();
     mock.holdNext = true;
     await page.keyboard.press('Space');
     await page.waitForFunction(() => quickClickExperiment.report().requests.some(
         r => r.lane === 'spin-0' && r.clicks === 1));
     assert.equal((await state()).word_response_complete,false);
     const pending = await state();
+    await checkRanks(true);
     assert.notDeepEqual(pending.letters.phases, initial);
     assert.deepEqual(await drawnLetters(), pending.letters.clocks.map(c => c.angle));
     await page.keyboard.press('Enter');
@@ -58,6 +86,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual((await state()).letters, pending.letters);
     assert.deepEqual(await drawnLetters(), pending.letters.clocks.map(c => c.angle));
     assert.deepEqual(await active(), ['catch','cats','a','i','Undo spelling']);
+    await checkRanks(true);
+    if (process.env.QC_SPIN_RANKS_SCREENSHOT) await page.screenshot({path:process.env.QC_SPIN_RANKS_SCREENSHOT});
     mock.holdNext = true;
     await page.keyboard.press('Space');
     await page.waitForFunction(() => quickClickExperiment.report().requests.some(
@@ -69,14 +99,17 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual(requests.slice(-3).map(r => r.lane),['spin-0','spin-1','spin-2']);
     // A two-letter word is now one press into a second pass.
     assert.deepEqual(await active(), ['at','catch','a','cat','Undo spelling']);
+    await checkRanks(true);
     assert.equal((await state()).literal_word,null);
     if (process.env.QC_SPIN_SCREENSHOT) await page.screenshot({path:process.env.QC_SPIN_SCREENSHOT});
     await press(3);
+    await checkRanks();
     assert.equal((await state()).typed,'cat ');
     assert.deepEqual(await active(), ['the','a','i','is','Undo “cat”']);
     await page.keyboard.press('Space');
     await ready();
     await press(CLOCK_IDS.undo);
+    await checkRanks();
     assert.equal((await state()).typed,'cat ');
     assert.deepEqual(await active(), ['the','a','i','is','Undo “cat”']);
     await press(CLOCK_IDS.undo);
@@ -128,6 +161,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await page.keyboard.press('Space');
     await ready();
     assert.deepEqual(await active(),['catch','cats','car','coffee','a','Undo spelling']);
+    await checkRanks();
     assert.deepEqual(await page.evaluate(() => [testKeyboard.rotate_index, testKeyboard.word_rotate_index]),[2,3]);
     assert.deepEqual((await state()).spin,{revision:2, completions:4, complete:1, search:'top2-half'});
     if (process.env.QC_SPIN_SCREENSHOT) await page.screenshot({path:process.env.QC_SPIN_SCREENSHOT});
@@ -148,12 +182,17 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await press(1);
     assert.equal((await state()).typed,'a ');
 
-    await open('&switches=1&letterPhase=shuffle&phaseSeed=17');
+    await open('&switches=1&letterPhase=shuffle&phaseSeed=17&letterRanks=1');
     assert.deepEqual((await state()).letters.phases, initial);
     await page.keyboard.press('Space');
     await page.keyboard.press('Space');
     await ready();
     assert.equal((await state()).observations.length,1);
+    await checkRanks(true);
+    await page.setViewportSize({width:600,height:820});
+    await page.evaluate(() => testKeyboard.displayWindowSize());
+    await checkRanks(true);
+    await page.setViewportSize({width:1280,height:820});
     assert.equal((await state()).letter_phase,'shuffle');
     assert.equal((await state()).letter_model,'trigram');
 
@@ -164,7 +203,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
         lengths.push(n);
         return r.fulfill({json:{prefix:[{text:'catch',logprob:-1}],best:[{text:['','a','at'][n],logprob:-2}]}});
     });
-    await open('&api=legacy&spinSearch=bad&spinCompletions=5&spinComplete=0&letterPhase=blend&letterModel=bigram');
+    await open('&api=legacy&spinSearch=bad&spinCompletions=5&spinComplete=0&letterPhase=blend&letterModel=bigram&letterRanks=1');
     assert.equal((await state()).letter_phase,'blend');
     assert.equal((await state()).letter_model,'bigram');
     assert.equal((await state()).phase_seed,undefined);
@@ -175,6 +214,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
         await ready();
     }
     assert.deepEqual(lengths.sort(),[0,1,1,2]);
+    await checkRanks(true);
     assert.deepEqual(await active(),['catch','a','Undo spelling']);
     assert.deepEqual(errors,[]);
     await page.close();

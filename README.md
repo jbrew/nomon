@@ -40,6 +40,8 @@ QuickClick loads its letter probabilities locally. Spin defaults to `letterModel
 
 Spin defaults to `letterPhase=shuffle`. On each letter press, word selection or Undo, the letter clocks immediately take their new starting positions. The most likely letter keeps the first phase. The rest shuffle within probability ranks 2–4, 5–8, 9–16 and 17–27. The hands keep rotating when word predictions arrive.
 
+To inspect Spin’s predictions, open [Spin with letter ranks](https://quickclick.imagineville.org/?layout=spin&letterRanks=1). After each letter press, badges **1**, **2** and **3** mark the most likely next letters in probability order before shuffling. They update on the next letter press and clear on word selection or Undo. With `letterPhase=blend`, the badges wait for the new word predictions. Omit `letterRanks=1` to hide them.
+
 To compare with [blended trigram](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend), set `letterPhase=blend`. Add `letterModel=bigram` for [the previous Spin default](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend&letterModel=bigram). Blended Spin and ordinary EOW spelling wait for word predictions and rank letters using 90% word continuations and 10% local probabilities. With no usable continuation the local model supplies the whole ranking. EOW keeps its separate **Spell again** behavior.
 
 Each Spin session gets a fresh shuffle seed. To reproduce the permutations, specify `phaseSeed` in the URL. If omitted, Spin uses `seed` when supplied. Experiment reports record `letter_phase` and, for shuffling, `phase_seed`.

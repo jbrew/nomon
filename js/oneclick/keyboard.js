@@ -70,6 +70,7 @@ export class Keyboard{
         const params = new URLSearchParams(location.search);
         const timing = switchTiming(params, prev_data?.rotate_index);
         this.focus = params.get('switches') === '1' ? new SwitchFocus(timing.letterRotations, timing.wordRotations) : null;
+        this.show_letter_ranks = layout === 'spin' && params.get('letterRanks') === '1';
         const phasePolicy = key => layout === 'eow' && !this.focus && params.get(key) === 'bonaker' ? 'bonaker' : null;
         const letterPhase = layout === 'spin' && params.get('letterPhase') === 'blend' ? 'blend' : phasePolicy('letterPhase');
         const wordPhase = phasePolicy('wordPhase');
@@ -198,6 +199,12 @@ export class Keyboard{
         this.top_word = snapshot.top_word;
         if (snapshot.ready) {
             if (!previous.ready) this.render_focus(true);
+            if (this.show_letter_ranks && (snapshot.spin.revision !== previous.spin.revision ||
+                snapshot.phased_seq !== previous.phased_seq)) {
+                // Spin's local scores are ready on Space. Blended scores arrive with the words.
+                const current = snapshot.observations.length && snapshot.phased_seq === snapshot.press_seq;
+                this.keygrid.set_letter_ranks(current ? snapshot.cscores : []);
+            }
             const openingMenu = snapshot.eow?.view === 'menu' && previous.eow.view !== 'menu';
             if (event.type === 'enter' || openingMenu) {
                 // A fresh menu with word choices gets a full word window.
