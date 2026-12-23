@@ -1,6 +1,6 @@
 # Shared QuickClick engine
 
-`index.mjs` is the algorithm used by the real `html/oneclick.html` interface. It also runs directly in Node. It imports only local `.mjs` files and has no DOM, canvas, HTTP, timer, or wall-clock dependency. No build step or runtime npm dependencies are required.
+`index.mjs` provides the standalone browser and Node entry point for the [shared engine](session.mjs) used by `html/oneclick.html`. It imports only local `.mjs` files and has no DOM, canvas, HTTP, timer, or wall-clock dependency. No build step or runtime npm dependencies are required.
 
 The host owns event delivery and prediction transport. The engine owns observations, phases, prediction interpretation and placement, selections, committed text, Undo, and the Gaussian click-delay model. Each call to `createOneClickEngine` creates an independent session.
 
@@ -35,15 +35,41 @@ Set `wordRotateIndex` (integer 0–20) to give the word group its own speed. If 
 
 ## Local letter models
 
-Set `letterModel` to `'trigram'` (default in Spin) or `'bigram'` (default elsewhere). The browser and Node worker share [the generated tables](letter-tables.mjs). Initialization requests only word predictions. The first word response makes the keyboard ready.
+Spin defaults to `letterModel: 'hybrid'`. Other layouts default to `'bigram'`. All layouts accept `'bigram'` and `'trigram'`. The browser and Node worker share [the generated tables](letter-tables.mjs). Initialization requests only word predictions. The first word response makes the keyboard ready.
 
-At each word boundary both models use the distribution following a space. After one press the bigram uses that press alone and the trigram uses a space followed by that press. After two or more presses the trigram uses the two latest positions. Spin uses consecutive raw presses across possible spelling passes. Each timing row is normalized independently over the 27 characters. The bigram weights rows by the last distribution and the trigram weights each pair by the product of the two distributions. These weights affect letter placement only. Recognition still receives the original timing evidence.
+At each word boundary the bigram and trigram use the distribution following a space. After one press the bigram uses that press alone and the trigram uses a space followed by that press. After two or more presses the trigram uses the two latest positions. Spin uses consecutive raw presses across possible spelling passes. Each timing row is normalized independently over the 27 characters. The bigram weights rows by the last distribution and the trigram weights each pair by the product of the two distributions. These weights affect letter placement only. Recognition still receives the original timing evidence.
 
 The extractor starts KenLM with an empty context (`NullContextWrite`), consumes the specified one or two characters and normalizes over the 26 letters and apostrophe. A word boundary uses KenLM's `<sp>` token. This avoids imposing a sentence start on every context. The generated module records the source model and its SHA-256 digest. To regenerate it from the repository root with KenLM installed for 12-gram models, run
 
 ```sh
 conda activate textslinger
 python scripts/extract-letter-models.py ../textslinger-server/assets/lm_dec19_char_large_12gram.kenlm
+npm run version:modules
+npm test
+```
+
+### Hybrid predictor for Spin
+
+The QuickClick browser and worker load [the word table](hybrid-words.mjs) only for Hybrid. The standalone entry point imports it up front so `createOneClickEngine({spin: true})` works synchronously. Multiple sessions share the table and keep separate timing evidence.
+
+```js
+import {createOneClickEngine} from './index.mjs';
+const engine = createOneClickEngine({spin: true});
+```
+
+The [predictor](hybrid.mjs) normalizes each timing row over the 27 characters. It forecasts the letter for the next Space press in three steps.
+
+1. **Ordinary spelling.** For a prefix of length N, each dictionary word longer than N contributes its frequency times the product of the N letter likelihoods. Sum by the next letter using a prefix tree. The word model starts at 9 to 1 odds against the local trigram. Adjust those odds by the relative support for the clicks under each model. The word calculation conditions on a word longer than N. The character calculation uses the product of successive trigram predictions of the observed clicks. When no dictionary support remains, the trigram supplies the ordinary forecast.
+2. **Possible repetitions.** After each click, allocate 5% of the remaining ordinary spelling weight to a new hypothesis that the next press will start another pass. A length L predicts position N modulo L. Its prediction is the normalized product of every previous timing row at that position. The first repeated letter can therefore use the very first press, even for an unknown word. Once a hypothesis starts repeating, it keeps that length across all subsequent passes.
+3. **Combining hypotheses.** At each new press, multiply each hypothesis weight by the likelihood of that press under its previous forecast and normalize across hypotheses. Only then update the folded evidence. The weighted average of the new forecasts supplies the local letter scores. With shuffled phases these are the scores in `snapshot.cscores`. With blended phases they supply the local part of the ordinary word-continuation blend.
+
+The 5% restart prior is an experimental choice for letter ranking. It has no effect on word search scores, the click-delay distribution, or which requests the engine sends for a given set of observations. A commit or Undo clears all pending spelling evidence. Word replies, frames and speed changes add no observations.
+
+To regenerate the frequency table from the TextSlinger lowercase unigram ARPA and top 100,000 word list, run the following from the project root.
+
+```sh
+conda activate textslinger
+python scripts/extract-spin-unigrams.py ../textslinger/assets
 npm run version:modules
 npm test
 ```
@@ -78,7 +104,7 @@ For each position being repeated, the engine ranks all 27 letter clocks by the s
 
 ## Spin
 
-Spin defaults to `letterModel: 'trigram'` and `letterPhase: 'shuffle'`. On initialization and each spelling revision, rank letters by their local probabilities. Keep rank 1 fixed and independently shuffle ranks 2–4, 5–8, 9–16 and 17–27 before assigning the usual spaced phases. After initialization the letter clocks reset at each Space, commit or Undo. Replies only change word clocks. The `cscores` field retains the original local scores.
+Spin defaults to `letterModel: 'hybrid'` and `letterPhase: 'shuffle'`. On initialization and each spelling revision, rank letters by their local probabilities. Keep rank 1 fixed and independently shuffle ranks 2–4, 5–8, 9–16 and 17–27 before assigning the usual spaced phases. After initialization the letter clocks reset at each Space, commit or Undo. Replies only change word clocks. The `cscores` field retains the original local scores.
 
 The permutation depends on `phaseSeed` and `spin.revision`, so frame timing, speed changes and response order cannot change the draw. Direct engine calls default to seed 0. The browser uses the URL's `phaseSeed`, then `seed`, then a random session seed. Snapshots and trial reports expose `letter_phase` and, when shuffling, `phase_seed` as strings. Set `letterPhase: 'blend'` to wait for predictions and use word continuations. Pair it with `letterModel: 'bigram'` for the previous behavior.
 
@@ -172,7 +198,7 @@ Node tests require no npm installation. Browser tests use Playwright and fixed i
 
 The test reference folder freezes the original source, with SHA-256 hashes in `tests/engine/fixtures/source-manifest.json`. The checkout was a downloaded archive; the upstream commit is unknown. Baselines use fixed synthetic service responses and controlled timestamps, not recordings claimed to originate from the live service. The reference harness invokes original methods with drawing/network stubs and never imports the extracted engine. Reproduce fixtures with `npm run baseline:capture`; do not update them from new engine output to hide a parity failure.
 
-For historical traces only, the engine option `letterModel: 'replay'` restores the recorded character requests, `character-response` events, `transition_matrix` snapshot and original readiness rules. Replay requires a host supplying recorded responses. The browser only accepts the two local models. Local runs ignore any character responses from old simulation scripts. Original parity checks also set `useClickOffset: false` because the traces predate Enter compensation. It requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. Separate tests verify default-enabled compensation for late and early presses, the three-commit threshold, Undo, rollback, and uncompensated learning samples. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
+For historical traces only, the engine option `letterModel: 'replay'` restores the recorded character requests, `character-response` events, `transition_matrix` snapshot and original readiness rules. Replay requires a host supplying recorded responses. The browser accepts bigram and trigram on every layout and hybrid on Spin. Local runs ignore any character responses from old simulation scripts. Original parity checks also set `useClickOffset: false` because the traces predate Enter compensation. It requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. Separate tests verify default-enabled compensation for late and early presses, the three-commit threshold, Undo, rollback, and uncompensated learning samples. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
 
 Live-service availability and response quality are outside these deterministic tests. The Python/Node bridge is available as a standalone component. Simulator migration, new predictors, and behavior fixes remain separate follow-up work.
 

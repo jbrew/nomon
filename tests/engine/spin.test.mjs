@@ -29,6 +29,7 @@ function session(options = {}) {
 
 test('Spin defaults to independent speeds, four completions, one complete word and a reduced search', () => {
     const {send, reply, state, labels} = session();
+    assert.equal(state().letter_model,'hybrid');
     assert.deepEqual(state().spin, {revision:1, completions:4, complete:1, search:'top2-half'});
     assert.equal(state().letters.period,4.92);
     assert.equal(state().words.period,4.48);
@@ -42,7 +43,7 @@ test('Spin defaults to independent speeds, four completions, one complete word a
 });
 
 test('Spin uses local trigram scores immediately and shuffles only within the tested rank bands', () => {
-    const {send, reply, state} = session({phaseSeed:7});
+    const {send, reply, state} = session({phaseSeed:7, letterModel:'trigram'});
     const initial = state();
     assert.equal(initial.letter_model,'trigram');
     assert.equal(initial.letter_phase,'shuffle');
@@ -73,12 +74,13 @@ test('Spin uses local trigram scores immediately and shuffles only within the te
 test('Spin shuffles on commit and Undo, and reuses each permutation through speed changes and replies', () => {
     const {send, reply, state, enter} = session({phaseSeed:'7'});
     const initial = state().letters.phases;
+    const initialScores = state().cscores;
     assert.deepEqual(initial, session({phaseSeed:7}).state().letters.phases);
     assert.notDeepEqual(initial, session({phaseSeed:8}).state().letters.phases);
     const commit = enter(1);
     const next = commit.snapshot.letters.phases;
     assert.notDeepEqual(next, initial);
-    assert.deepEqual(commit.snapshot.cscores, localLetterScores([], 'trigram'));
+    assert.deepEqual(commit.snapshot.cscores, initialScores);
     send('speed-change', {index:5});
     send('speed-change', {index:2});
     send('word-clock-reflow');

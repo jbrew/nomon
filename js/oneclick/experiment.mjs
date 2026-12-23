@@ -1,4 +1,4 @@
-import {CLOCK_IDS} from './engine/index.mjs';
+import {CLOCK_IDS} from './engine/session.mjs';
 
 // Use the engine's active order, including controls and duplicate labels with
 // distinct IDs. An Enter can clear the observations or dismiss Settings.

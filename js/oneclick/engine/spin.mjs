@@ -13,8 +13,12 @@ function fold(rows, length) {
 const wordStartSlots = 4;
 export const spinDefaults = Object.freeze({
     letterSpeed: 2, wordSpeed: 3, completions: 4, complete: 1, search: 'top2-half',
-    letterModel: 'trigram', letterPhase: 'shuffle',
+    letterModel: 'hybrid', letterPhase: 'shuffle',
 });
+export async function loadSpinUnigrams(model = spinDefaults.letterModel) {
+    if (model === 'hybrid') return (await import('./hybrid-words.mjs')).unigrams;
+}
+
 export const spinSearches = Object.freeze(['all', 'twice', 'three', 'timing20', 'top2-half', 'top2-16', 'top2-10']);
 
 // Use the spelling revision so changing speed or redrawing never rolls a new

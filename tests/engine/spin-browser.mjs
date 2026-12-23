@@ -15,6 +15,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     const ready = () => page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
     const active = () => page.evaluate(() => [...testKeyboard.clockgrid.wordClocks.values()].map(c => c.text));
     const state = () => page.evaluate(() => testKeyboard.engine_snapshot);
+    const dictionaryLoads = () => page.evaluate(() => performance.getEntriesByType('resource')
+        .filter(r => r.name.includes('/hybrid-words.mjs')).length);
     const drawnLetters = () => page.evaluate(() => testKeyboard.clockgrid.clocks.map(c => c.angle));
     const checkRanks = async (visible = false) => {
         const {drawn, expected} = await page.evaluate(() => {
@@ -59,7 +61,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     };
     // Old URLs must still search repeated spellings, even with a legacy zero multiplier.
     await open('&experiment=1&reference=cat&seed=17&letterSpeed=2&wordSpeed=5&spinCompletions=2&spinComplete=2&spinSearch=all&spinPenalty=0&letterRanks=1');
-    assert.equal((await state()).letter_model, 'trigram');
+    assert.equal((await state()).letter_model, 'hybrid');
     assert.equal((await state()).letter_phase, 'shuffle');
     assert.equal((await state()).phase_seed, '17');
     const initial = (await state()).letters.phases;
@@ -126,7 +128,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal('spin_penalty' in report,false);
     assert.equal(report.initial_word_speed_index,5);
     assert.equal(report.layout,'spin');
-    assert.deepEqual([report.letter_model,report.letter_phase,report.phase_seed],['trigram','shuffle','17']);
+    assert.deepEqual([report.letter_model,report.letter_phase,report.phase_seed],['hybrid','shuffle','17']);
     mock.failLane = 'spin-0';
     await page.keyboard.press('Space');
     await ready();
@@ -153,7 +155,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).spin.search,'twice');
 
     await open();
-    assert.equal((await state()).letter_model,'trigram');
+    assert.equal(await dictionaryLoads(),1);
+    assert.equal((await state()).letter_model,'hybrid');
     assert.equal((await state()).letter_phase,'shuffle');
     assert.match((await state()).phase_seed,/^\d+$/);
     await page.keyboard.press('Space');
@@ -182,6 +185,28 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await press(1);
     assert.equal((await state()).typed,'a ');
 
+    await open('&experiment=1&reference=cat&letterModel=hybrid&phaseSeed=17&letterRanks=1');
+    assert.equal(await dictionaryLoads(),1);
+    assert.equal((await state()).letter_model,'hybrid');
+    assert.deepEqual((await state()).letters.phases, initial);
+    assert.equal((await state()).letter_phase,'shuffle');
+    await page.keyboard.press('Space');
+    const baseline = (await state()).cscores;
+    mock.holdNext = true;
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => quickClickExperiment.report().requests.some(r => r.clicks === 1));
+    const hybridPress = await state();
+    assert.equal(hybridPress.word_response_complete,false);
+    assert.notDeepEqual(hybridPress.cscores,baseline);
+    await checkRanks(true);
+    mock.release();
+    await ready();
+    assert.deepEqual((await state()).letters,hybridPress.letters);
+    await press(CLOCK_IDS.undo);
+    assert.deepEqual((await state()).cscores,baseline);
+    await checkRanks();
+    assert.equal(await page.evaluate(() => quickClickExperiment.report().letter_model),'hybrid');
+
     await open('&switches=1&letterPhase=shuffle&phaseSeed=17&letterRanks=1');
     assert.deepEqual((await state()).letters.phases, initial);
     await page.keyboard.press('Space');
@@ -194,7 +219,16 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await checkRanks(true);
     await page.setViewportSize({width:1280,height:820});
     assert.equal((await state()).letter_phase,'shuffle');
+    assert.equal((await state()).letter_model,'hybrid');
+
+    await open('&letterModel=trigram&phaseSeed=17');
     assert.equal((await state()).letter_model,'trigram');
+    assert.equal(await dictionaryLoads(),0);
+    assert.equal((await state()).letter_phase,'shuffle');
+
+    await open('&letterModel=bad&phaseSeed=17');
+    assert.equal((await state()).letter_model,'hybrid');
+    assert.deepEqual((await state()).letters.phases,initial);
 
     // Legacy returns both lists on the same request for the original spelling.
     const lengths = [];
@@ -206,6 +240,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await open('&api=legacy&spinSearch=bad&spinCompletions=5&spinComplete=0&letterPhase=blend&letterModel=bigram&letterRanks=1');
     assert.equal((await state()).letter_phase,'blend');
     assert.equal((await state()).letter_model,'bigram');
+    assert.equal(await dictionaryLoads(),0);
     assert.equal((await state()).phase_seed,undefined);
     assert.deepEqual((await state()).spin,{revision:1, completions:4, complete:1, search:'top2-half'});
     await page.keyboard.press('Space');

@@ -1,4 +1,4 @@
-import {CLOCK_IDS} from './engine/index.mjs';
+import {CLOCK_IDS} from './engine/session.mjs';
 import {TopClockGrid} from './top-clock-grid.js';
 import {Clock, draw_card, getFontFamily} from './widgets.js';
 import {rounded_rect, theme} from './theme.js';

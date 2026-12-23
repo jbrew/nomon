@@ -2,8 +2,8 @@ import * as widgets from './widgets.js';
 import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
-import {createOneClickEngine, CLOCK_IDS} from './engine/index.mjs';
-import {theme, wordsPerLetter, layout, topLayout, rankedLayout, likelyCount, switchHeadings, spinSearch, spinCompletions, spinComplete} from './theme.js';
+import {createOneClickEngine, CLOCK_IDS} from './engine/session.mjs';
+import {theme, wordsPerLetter, layout, letterModel, topLayout, rankedLayout, likelyCount, switchHeadings, spinSearch, spinCompletions, spinComplete} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
 import {SwitchClockGrid} from './eow-clock-grid.js';
 import {Settings} from './settings.js';
@@ -53,7 +53,7 @@ class PressSign {
  * @param {Array|null} prev_data - Prior calibration and preferences data for the user. If no backend, then null.
  */
 export class Keyboard{
-    constructor(user_id, first_load, prev_data, {transport, trial, now = () => Date.now() / 1000} = {}){
+    constructor(user_id, first_load, prev_data, {transport, trial, unigrams, now = () => Date.now() / 1000} = {}){
         console.log(prev_data);
         this.user_id = user_id;
         this.prev_data = prev_data;
@@ -74,8 +74,6 @@ export class Keyboard{
         const phasePolicy = key => layout === 'eow' && !this.focus && params.get(key) === 'bonaker' ? 'bonaker' : null;
         const letterPhase = layout === 'spin' && params.get('letterPhase') === 'blend' ? 'blend' : phasePolicy('letterPhase');
         const wordPhase = phasePolicy('wordPhase');
-        const model = params.get('letterModel');
-        const letterModel = ['bigram', 'trigram'].includes(model) ? model : undefined;
         const phaseSeed = layout === 'spin' && letterPhase !== 'blend'
             ? params.get('phaseSeed') ?? params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]
             : undefined;
@@ -158,7 +156,8 @@ export class Keyboard{
         const hasSettings = layout !== 'spin' && (topLayout || theme.finish_card);
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
-            eow: layout === 'eow', spin: layout === 'spin', spinSearch, spinCompletions, spinComplete, letterModel, letterPhase, phaseSeed, wordPhase,
+            eow: layout === 'eow', spin: layout === 'spin', spinSearch, spinCompletions, spinComplete,
+            letterModel, unigrams, letterPhase, phaseSeed, wordPhase,
             commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;

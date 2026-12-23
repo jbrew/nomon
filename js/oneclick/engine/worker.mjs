@@ -3,7 +3,8 @@ import {createInterface} from 'node:readline';
 import {readdir, readFile, realpath} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {createOneClickEngine} from './index.mjs';
+import {createOneClickEngine} from './session.mjs';
+import {loadSpinUnigrams} from './spin.mjs';
 
 const PROTOCOL_VERSION = 1;
 const engineDirectory = new URL('./', import.meta.url);
@@ -52,7 +53,9 @@ async function handle(request) {
         if (engine) throw new ProtocolError('Session already open');
         if (request.protocolVersion !== PROTOCOL_VERSION) throw new ProtocolError('Expected protocolVersion 1');
         if (request.config !== undefined && !object(request.config)) throw new ProtocolError('config must be an object');
-        engine = createOneClickEngine(request.config ?? {});
+        const config = request.config ?? {};
+        if (config.spin) config.unigrams = await loadSpinUnigrams(config.letterModel);
+        engine = createOneClickEngine(config);
         return {metadata: await metadata()};
     }
     if (!engine) throw new ProtocolError('Open a session first');

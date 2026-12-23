@@ -36,13 +36,15 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 ### Letter clock placement
 
-QuickClick loads its letter probabilities locally. Spin defaults to `letterModel=trigram`, which uses the last two letter presses. Other layouts default to `letterModel=bigram`, which uses the last press. Either option works on every QuickClick layout, independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
+Spin defaults to `letterModel=hybrid`. It loads a local list of 100,000 words with their unigram probabilities and combines them with the timing of all pending letter presses. A character trigram helps with unfamiliar spellings. Hybrid also considers where you might have started spelling the word again. After `catc`, for instance, the three-letter interpretation uses your earlier press for **a** to predict the next letter.
 
 Spin defaults to `letterPhase=shuffle`. On each letter press, word selection or Undo, the letter clocks immediately take their new starting positions. The most likely letter keeps the first phase. The rest shuffle within probability ranks 2–4, 5–8, 9–16 and 17–27. The hands keep rotating when word predictions arrive.
 
+To use [the previous shuffled trigram](https://quickclick.imagineville.org/?layout=spin&letterModel=trigram), set `letterModel=trigram`. It uses the last two letter presses. Other layouts default to `letterModel=bigram`, which uses the last press. Both of these options work on every layout and skip the word list. The letter model controls clock placement independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
+
 To inspect Spin’s predictions, open [Spin with letter ranks](https://quickclick.imagineville.org/?layout=spin&letterRanks=1). After each letter press, badges **1**, **2** and **3** mark the most likely next letters in probability order before shuffling. They update on the next letter press and clear on word selection or Undo. With `letterPhase=blend`, the badges wait for the new word predictions. Omit `letterRanks=1` to hide them.
 
-To compare with [blended trigram](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend), set `letterPhase=blend`. Add `letterModel=bigram` for [the previous Spin default](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend&letterModel=bigram). Blended Spin and ordinary EOW spelling wait for word predictions and rank letters using 90% word continuations and 10% local probabilities. With no usable continuation the local model supplies the whole ranking. EOW keeps its separate **Spell again** behavior.
+Set `letterPhase=blend` to combine the local scores with word continuations. You can also try [blended trigram](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend&letterModel=trigram) or [blended bigram](https://quickclick.imagineville.org/?layout=spin&letterPhase=blend&letterModel=bigram). Blended Spin and ordinary EOW spelling wait for word predictions and rank letters using 90% word continuations and 10% local probabilities. With no usable continuation the local model supplies the whole ranking. EOW keeps its separate **Spell again** behavior.
 
 Each Spin session gets a fresh shuffle seed. To reproduce the permutations, specify `phaseSeed` in the URL. If omitted, Spin uses `seed` when supplied. Experiment reports record `letter_phase` and, for shuffling, `phase_seed`.
 

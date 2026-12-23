@@ -1,4 +1,4 @@
-import {CLOCK_IDS} from './engine/index.mjs';
+import {CLOCK_IDS} from './engine/session.mjs';
 import {key_chars, n_pred} from './kconfig.js';
 import {theme, rankedLayout} from './theme.js';
 import {Clock, draw_card, getFontFamily} from './widgets.js';

@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "version:modules": "node scripts/version-browser-modules.mjs",
-    "test": "node scripts/version-browser-modules.mjs --check && node --test tests/engine/engine.test.mjs tests/engine/letter-model.test.mjs tests/engine/eow.test.mjs tests/engine/spin.test.mjs tests/engine/worker.test.mjs tests/engine/single-switch.test.mjs",
+    "test": "node scripts/version-browser-modules.mjs --check && node --test tests/engine/engine.test.mjs tests/engine/letter-model.test.mjs tests/engine/eow.test.mjs tests/engine/spin.test.mjs tests/engine/hybrid.test.mjs tests/engine/worker.test.mjs tests/engine/single-switch.test.mjs",
     "test:browser": "node tests/engine/browser-smoke.mjs",
     "baseline:capture": "node tests/engine/capture-baseline.mjs",
     "example:engine": "node examples/engine-replay.mjs"

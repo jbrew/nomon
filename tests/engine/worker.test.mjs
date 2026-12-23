@@ -26,6 +26,14 @@ test('open metadata identifies sources and does not initialize the engine; EOF e
     assert.equal(metadata.sourceSha256, run([open()]).messages[0].result.metadata.sourceSha256);
 });
 
+test('Spin worker defaults to hybrid and respects explicit letter models', () => {
+    for (const letterModel of [undefined, 'hybrid', 'trigram']) {
+        const result = run([open({spin:true,letterModel}), {id:2,op:'snapshot'}]);
+        assert.equal(result.status,0,result.stderr);
+        assert.equal(result.messages[1].result.letter_model,letterModel ?? 'hybrid');
+    }
+});
+
 test('dispatch and snapshots match direct execution; close terminates without reading more requests', () => {
     const config = {rotateIndex: 20, useClickOffset: true, letterModel:'trigram'};
     const events = [{type: 'initialize', time: 0}];
