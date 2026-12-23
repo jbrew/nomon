@@ -41,6 +41,8 @@ A push to `main` publishes the site.
 
 `hop/` is a frog that hops to the pad whose clock is at noon. It is for people who don't read yet, and it shows that Nomon can choose anything on a screen.
 
+`runs/` has the letters of a word reach noon one after another. The gap between letters starts at 0.7 seconds. It shrinks by a fifth when someone presses for all five letters and grows by a quarter when they miss one, up to 0.8 seconds, so after twelve words it is near the shortest gap that they can follow about half the time. The question behind it is how close together a keyboard could put the clocks of a likely sequence. If they are too close, a person who misses one waits a full turn. In simulation, a person whose presses spread by 0.08 seconds around noon ends at a gap of 0.23 seconds, and one whose presses spread by 0.18 seconds ends at 0.51. Every word has five different letters among twelve on the screen, so that results can be compared.
+
 ## Recordings
 
 Each page keeps a record of presses in the visitor's browser, and "Presses ↓" downloads it. The recordings aren't sent anywhere. The format is in [`kit/README.md`](../kit/README.md).

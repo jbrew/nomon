@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {unigrams} from '../../js/oneclick/engine/hybrid-words.mjs';
 import {WordGuesser, alphabet} from '../../kit/words.mjs';
-import {Timing, Lead, orders, lateness} from '../../kit/timing.mjs';
+import {Timing, Lead, orders, inARow, lateness} from '../../kit/timing.mjs';
 import {Typer, UNDO} from '../../kit/typer.mjs';
 import {simulate} from '../../kit/simulate.mjs';
 
@@ -80,6 +80,17 @@ test('soonest brings the likeliest clock to noon first, at the lead', () => {
     assert.equal(noon[1], 0.8);
 });
 
+test('clocks in a row are a gap apart, and the others at least a gap away from them', () => {
+    for (const gap of [0.1, 0.36, 0.7, 0.8]) {
+        const wait = inARow(5, 7, {gap, period: 5}), row = wait.slice(0, 5);
+        assert.equal(wait.length, 12);
+        for (const [i, a] of row.entries()) for (const [k, b] of wait.entries()) {
+            if (i !== k) assert.ok(Math.abs(lateness(a, b, 5)) > gap - 1e-9, `${gap}: ${a} and ${b}`);
+        }
+    }
+    assert.throws(() => inARow(5, 7, {gap: 0.9, period: 5}));
+});
+
 test('timing learns how late a person presses', () => {
     const timing = new Timing();
     for (let i = 0; i < 80; i++) timing.learn(0.1 + (i % 2 ? 0.02 : -0.02));
@@ -130,6 +141,12 @@ test('every opening line can be typed: all its words are in the list', () => {
     for (const {text} of JSON.parse(readFileSync(new URL('../../prototypes/lines/lines.json', import.meta.url)))) {
         assert.deepEqual(text.split(' ').filter(word => !known.has(word)), []);
     }
+});
+
+test('every word in Runs has five different letters, so that no clock is needed twice', () => {
+    const words = JSON.parse(readFileSync(new URL('../../prototypes/runs/words.json', import.meta.url)));
+    for (const word of words) assert.ok(/^[a-z]{5}$/.test(word) && new Set(word).size === 5, word);
+    assert.equal(new Set(words).size, words.length);
 });
 
 test('simulated typists are faster with likely letters first, and not much less accurate', () => {

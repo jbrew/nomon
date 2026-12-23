@@ -58,5 +58,6 @@ One JSON object a line. Times are in seconds. `late_s` is how far a clock was fr
 | `word`, `clear`, `result` | lines | A finished word, a cleared one, and a finished line, with the number of presses |
 | `noon` | noon | `at`, `action` (`press` or `release`), `period_s`, `late_s` |
 | `hop` | hop | `at`, `period_s`, `late_s` for each pad, `chosen`, and which pads had `flies` |
+| `run`, `result` | runs | A word, with `gap_s` between its letters, `presses_s` from the first letter's noon, and `kept`, whether every letter was pressed for. The result lists the gaps. |
 
-In `lines` and `noon` we know which clock the person meant, so those recordings show how people's presses fall around noon. That is what every Nomon needs to know to guess well.
+In `lines`, `noon` and `runs` we know which clock the person meant, so those recordings show how people's presses fall around noon. That is what every Nomon needs to know to guess well.

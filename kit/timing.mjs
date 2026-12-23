@@ -58,6 +58,18 @@ export const orders = {
     },
 };
 
+// Clocks that reach noon one after another, `gap` apart, for presses in a rhythm. The others take their turns afterwards,
+// at least a gap away from both ends, so that they never win a press that was close. Returns seconds after the first
+// one's noon, in the order given: first those in the row, then the others.
+export function inARow(count, others, {gap, period}) {
+    const last = (count - 1) * gap, room = period - last - 2 * gap;
+    if (room < 0) throw new Error(`${count} clocks ${gap} s apart don't fit in a turn of ${period} s`);
+    return [
+        ...Array.from({length: count}, (_, i) => i * gap),
+        ...Array.from({length: others}, (_, i) => last + gap + room * (i + 0.5) / others),
+    ];
+}
+
 // How soon after a press the first clock may reach noon for this person. A clock they had to let pass once, because
 // it came too soon, raises it; one they caught lowers it a little. It settles where about one in ten is missed.
 export class Lead {

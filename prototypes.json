@@ -125,5 +125,14 @@
         "open": {"1": "prototypes/hop/"},
         "source": "https://github.com/jbrew/nomon/tree/main/prototypes/hop",
         "picture": "hop"
+    },
+    {
+        "name": "Runs",
+        "by": "Jamie Brew",
+        "kind": "game",
+        "idea": "The letters of a word reach noon one after another, closer each time",
+        "open": {"1": "prototypes/runs/"},
+        "source": "https://github.com/jbrew/nomon/tree/main/prototypes/runs",
+        "picture": "runs"
     }
 ]
