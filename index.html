@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Nomon prototypes</title>
+    <link rel="icon" href="icon.png">
+    <link rel="stylesheet" href="kit/kit.css">
+    <style>
+        .bar span { display: inline-flex; }
+        .bar span button + button { border-left: 0; }
+        #zoo { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 24px 20px; padding: 20px; margin: 0; list-style: none; max-width: 1500px; }
+        #zoo li[hidden] { display: none; }
+        #zoo img { display: block; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; object-position: top; border: 1px solid var(--line); background: #fff; }
+        #zoo h2 { font-size: 18px; margin: 8px 0 0; }
+        #zoo h2 a { text-decoration: none; }
+        #zoo li:hover h2 a { text-decoration: underline; }
+        #zoo p { margin: 2px 0; }
+        #zoo .by { color: var(--faint); font-size: 14px; }
+        #zoo .open { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+        #zoo .open a:last-child { margin-left: auto; font-size: 14px; color: var(--faint); }
+    </style>
+</head>
+<body>
+    <header class="bar">
+        <h1>Nomon prototypes</h1>
+        <span role="group" aria-label="Kind" id="kind"></span>
+        <span role="group" aria-label="Switches" id="switches"></span>
+    </header>
+    <ul id="zoo"></ul>
+    <script type="module">
+        const prototypes = await (await fetch('prototypes.json')).json();
+        const chosen = {kind: '', switches: ''};
+        const make = (parent, name, properties) => parent.appendChild(Object.assign(document.createElement(name), properties));
+
+        const cards = prototypes.map(({name, by, idea, open, source, picture}) => {
+            const card = make(document.getElementById('zoo'), 'li', {}), first = Object.values(open)[0];
+            make(make(card, 'a', {href: first, tabIndex: -1, ariaHidden: true}), 'img', {src: `pictures/${picture}.webp`, alt: '', loading: 'lazy'});
+            make(make(card, 'h2', {}), 'a', {href: first, textContent: name});
+            make(card, 'p', {textContent: idea});
+            make(card, 'p', {className: 'by', textContent: by});
+            const links = make(card, 'div', {className: 'open'});
+            for (const [count, href] of Object.entries(open)) {
+                make(links, 'a', {className: 'button', href, textContent: count === '1' ? '1 switch' : '2 switches', ariaLabel: `${name}, ${count === '1' ? 'one switch' : 'two switches'}`});
+            }
+            make(links, 'a', {href: source, textContent: 'Source', ariaLabel: `Source of ${name}`});
+            return card;
+        });
+
+        function filter(id, options) {
+            const group = document.getElementById(id);
+            for (const [value, textContent] of options) make(group, 'button', {textContent, value, onclick: () => {chosen[id] = value; show();}});
+        }
+        function show() {
+            for (const id in chosen) for (const button of document.getElementById(id).children) button.setAttribute('aria-pressed', button.value === chosen[id]);
+            prototypes.forEach((p, i) => {cards[i].hidden = (chosen.kind && p.kind !== chosen.kind) || (chosen.switches && !p.open[chosen.switches]);});
+        }
+        filter('kind', [['', 'All'], ['keyboard', 'Keyboards'], ['game', 'Games']]);
+        filter('switches', [['', 'Any'], ['1', '1 switch'], ['2', '2 switches']]);
+        show();
+    </script>
+</body>
+</html>

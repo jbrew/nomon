@@ -1,0 +1,46 @@
+# Nomon prototypes
+
+[jamiebrew.com/nomon](https://jamiebrew.com/nomon/) lists Nomon keyboards and games that you can try in a browser, whoever made them and wherever they are hosted. The list is [`prototypes.json`](../prototypes.json).
+
+This repo is a fork of [Nomon-Quick-Click](https://github.com/nbonaker/Nomon-Quick-Click). Its `main` branch is Keith Vertanen's `keith/textslinger-websocket` branch with four additions: `index.html`, `prototypes/`, `kit/` and `tests/zoo/`. We don't edit the other files here, so that new work on that branch can be merged without conflicts.
+
+## Add a prototype
+
+Add an entry to `prototypes.json`. There are three ways to say where the prototype is.
+
+1. If it is already on a website, give the address in `open`.
+2. If it is a branch of Nomon-Quick-Click that nobody hosts, give the branch's commit in `branch`, with a folder name. The site includes a copy of that commit at `branches/<folder>/`. The copy changes only when someone changes the commit, so people who test it know which version they used.
+3. If it is a small page, put it in `prototypes/<name>/`. It can use anything in `kit/` and in `js/oneclick/engine/`. There is no build step.
+
+| Field | What it is |
+| --- | --- |
+| `name`, `by` | The prototype's name and the people who made it |
+| `idea` | What is different about it, in one line |
+| `kind` | `keyboard` or `game` |
+| `open` | The address for one switch (`"1"`), for two (`"2"`), or both |
+| `source` | Where the code is |
+| `picture` | The name of its picture in `pictures/` |
+
+Then take the picture and run the checks. The picture script needs Playwright and `cwebp`.
+
+```sh
+node scripts/build-site.mjs
+node scripts/pictures.mjs <picture>
+node --test tests/zoo/*.test.mjs
+```
+
+A push to `main` publishes the site.
+
+## What is here
+
+`keyboard/` works with one switch or two. With two, Space is for letters and Enter is for words. With one, a short press is a letter. A long press starts the word clocks, and letting go at noon picks a word, which is Owen McGirr's idea. The word clocks stand still until then, so you can see where each hand will start. In both, the clocks of the likeliest next letters reach noon first. `?order=spread` places them as QuickClick does, to compare.
+
+`noon/` is one clock at a time. In half the rounds you press at noon and in half you let go at noon, at the same speeds, so it shows whether letting go is as accurate as pressing. The long press depends on that.
+
+`lines/` has you type the first line of a novel with one switch. A word is done when it is the likeliest guess, so close presses are good enough. More letters appear with each word.
+
+`hop/` is a frog that hops to the pad whose clock is at noon. It is for people who don't read yet, and it shows that Nomon can choose anything on a screen.
+
+## Recordings
+
+Each page keeps a record of presses in the visitor's browser, and "Presses ↓" downloads it. Nothing is sent anywhere. The format is in [`kit/README.md`](../kit/README.md).

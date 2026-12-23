@@ -1,0 +1,113 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {unigrams} from '../../js/oneclick/engine/hybrid-words.mjs';
+import {WordGuesser, alphabet} from '../../kit/words.mjs';
+import {Timing, Lead, orders, lateness} from '../../kit/timing.mjs';
+import {Typer, UNDO} from '../../kit/typer.mjs';
+import {simulate} from '../../kit/simulate.mjs';
+
+const guesser = new WordGuesser(unigrams);
+const sure = letter => [...alphabet].map(a => a === letter ? 1 : 1e-6);
+
+test('the guesser finds a word from its letters, and longer words that start with them', () => {
+    guesser.reset();
+    for (const letter of 'leg') guesser.press(sure(letter));
+    const {whole, longer} = guesser.guess({whole: 3, longer: 3});
+    assert.equal(whole[0].text, 'leg');
+    assert.ok(longer.every(w => w.text.startsWith('leg') && w.text.length > 3));
+});
+
+test('guesses come likeliest first, and the best few do not depend on how many are asked for', () => {
+    guesser.reset();
+    guesser.press(sure('t'));
+    const few = guesser.guess({any: 4}).any, many = guesser.guess({any: 40}).any;
+    assert.deepEqual(few, many.slice(0, 4));
+    assert.ok(many.every((w, i) => !i || w.score <= many[i - 1].score));
+});
+
+test('the chances of the next letter sum to 1 and leave room for every letter', () => {
+    guesser.reset();
+    guesser.press(sure('q'));
+    const next = guesser.nextLetters();
+    assert.ok(Math.abs(next.reduce((a, b) => a + b) - 1) < 1e-9);
+    assert.ok(next.every(p => p > 0));
+    assert.equal(alphabet[next.indexOf(Math.max(...next))], 'u');
+});
+
+test('lateness is counted from the nearest noon', () => {
+    assert.ok(Math.abs(lateness(10.1, 5, 5) - 0.1) < 1e-9);
+    assert.ok(Math.abs(lateness(9.9, 5, 5) + 0.1) < 1e-9);
+});
+
+for (const name of ['spread', 'soonest']) test(`${name} gives every clock a different noon within a turn`, () => {
+    guesser.reset();
+    const noon = orders[name](guesser.nextLetters(), {period: 4.92, lead: 0.8});
+    const turns = noon.map(x => ((x / 4.92) % 1 + 1) % 1).sort((a, b) => a - b);
+    assert.equal(noon.length, 27);
+    assert.ok(turns.every((x, i) => !i || x - turns[i - 1] > 0.005));
+});
+
+test('soonest brings the likeliest clock to noon first, at the lead', () => {
+    const noon = orders.soonest([0.1, 0.7, 0.2], {period: 3, lead: 0.8});
+    assert.equal(noon.indexOf(Math.min(...noon)), 1);
+    assert.equal(noon[1], 0.8);
+});
+
+test('timing learns how late a person presses', () => {
+    const timing = new Timing();
+    for (let i = 0; i < 80; i++) timing.learn(0.1 + (i % 2 ? 0.02 : -0.02));
+    assert.ok(Math.abs(timing.mean - 0.1) < 0.01 && timing.sd < 0.05);
+});
+
+test('the lead rises when clocks come too soon, and falls when they are caught', () => {
+    const lead = new Lead(0.8);
+    lead.learn(5.7, 0.8, 4.92);
+    assert.ok(lead.seconds > 0.85);
+    for (let i = 0; i < 20; i++) lead.learn(0.8, 0.8, 4.92);
+    assert.ok(lead.seconds < 0.75);
+});
+
+for (const parked of [false, true]) test(`types a word, takes it back, and clears a spelling (word clocks ${parked ? 'parked' : 'moving'})`, () => {
+    const typer = new Typer(guesser, {parked});
+    let time = 100;
+    typer.start(time);
+    const spell = text => {for (const letter of text) typer.pressLetter(time = typer.noon[alphabet.indexOf(letter)]);};
+    const pick = test => {
+        if (parked) typer.startWords(time);
+        const choice = typer.choices.find(test);
+        assert.ok(choice);
+        return typer.pressWord(time = choice.noon).choice;
+    };
+    spell('hel');
+    assert.equal(typer.literal, 'hel');
+    pick(c => c.text === 'hello');
+    assert.equal(typer.text, 'hello ');
+    spell('w');
+    pick(c => c.kind === UNDO);
+    assert.equal(typer.presses.length, 0);
+    assert.equal(typer.text, 'hello ');
+    pick(c => c.kind === UNDO);
+    assert.equal(typer.text, '');
+});
+
+test('letters that are not on screen have no clock and are never spelled', () => {
+    const typer = new Typer(guesser, {letters: 'catx'});
+    typer.start(0);
+    assert.equal(typer.noon.filter(x => x !== null).length, 4);
+    typer.pressLetter(typer.noon[0]);
+    assert.ok('catx'.includes(typer.literal));
+});
+
+test('every opening line can be typed: all its words are in the list', () => {
+    const known = new Set(guesser.layers.flatMap((layer, depth) => [...layer.end.entries()].filter(([, p]) => p).map(([i]) => guesser.spell(depth, i))));
+    for (const {text} of JSON.parse(readFileSync(new URL('../../prototypes/lines/lines.json', import.meta.url)))) {
+        assert.deepEqual(text.split(' ').filter(word => !known.has(word)), []);
+    }
+});
+
+test('simulated typists are faster with likely letters first, and not much less accurate', () => {
+    const [spread, soonest] = ['spread', 'soonest'].map(order => simulate({order, words: 150}));
+    assert.ok(soonest.wpm > spread.wpm * 1.05);
+    assert.ok(soonest.wrong < spread.wrong + 0.03);
+});

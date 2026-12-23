@@ -19,3 +19,4 @@ __pycache__/
 /tests/test_houston_*.py
 /tests/engine/cheetah-replay.mjs
 /tests/engine/undo.test.mjs
+_site/

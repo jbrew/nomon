@@ -1,0 +1,43 @@
+# Parts for Nomon prototypes
+
+| File | What it does |
+| --- | --- |
+| `words.mjs` | Guesses words from press timings in the browser, from the engine's list of 100,000 words. A guess takes a few milliseconds and needs no server. It knows how common each word is but not what came before it. |
+| `timing.mjs` | When each clock reaches noon, how late a person usually presses, and what a press says about which clock was meant. |
+| `typer.mjs` | A typing session: letter clocks, word clocks, undo, and learning from the words that were chosen. It draws nothing. |
+| `clock.mjs`, `kit.css` | Drawing. Blue is for letters, green for words and orange for noon, as in QuickClick. |
+| `switches.mjs` | One or two switches: Space and Enter, or touches on parts of the page. It uses the time the browser gives each press, which drawing doesn't delay. |
+| `record.mjs` | The recording of presses. |
+| `chance.mjs` | Random choices that are the same for everyone on the same day. |
+| `simulate.mjs` | Simulated typists, to compare ways of placing the clocks. |
+
+## Where the clocks start
+
+QuickClick places likely letters as far apart as it can. The likeliest letter starts half a turn from noon, however sure the guess is. `orders.soonest` brings the likeliest letters to noon first, starting a short time after the press, with an unlikely letter between each two likely ones.
+
+That short time, the lead, is different for each person. A clock that comes too soon costs a full turn, so the lead rises by 0.09 seconds when someone has to let the wanted clock pass once, and falls by 0.01 seconds when they catch it. It settles where about one clock in ten is missed.
+
+`node kit/simulate.mjs` compares the two placements with simulated typists who press a little early or late and need some time to find each clock. In December 2026, at QuickClick's default letter speed for Spin (4.92 seconds a turn):
+
+| Time to find a clock | Spread of the presses | As in QuickClick | Likely letters first |
+| ---: | ---: | ---: | ---: |
+| 0.5 s | 0.12 s | 7.1 words a minute, 3.5% wrong | 8.4 words a minute, 3.3% wrong |
+| 0.9 s | 0.12 s | 6.3 words a minute, 3.5% wrong | 7.0 words a minute, 3.3% wrong |
+| 0.5 s | 0.20 s | 6.4 words a minute, 12.8% wrong | 7.5 words a minute, 12.8% wrong |
+
+The simulated typists never lose their place when the clocks change order, and they don't correct wrong words. Whether people gain as much is an open question.
+
+## The recording format
+
+One JSON object a line. Times are in seconds. `late_s` is how far a clock was from noon when the press came: negative before noon, positive after. For letters it is a list in the order of the alphabet, with the apostrophe last and `null` for letters that weren't on screen.
+
+| `type` | Written by | Fields |
+| --- | --- | --- |
+| `session` | all | `prototype`, `began`, and the settings |
+| `letter` | keyboard, lines | `at`, `period_s`, `late_s`, `chances` (how likely each letter was before the press), `lead_s`. In lines also `word` and `wanted`, the letter the person was asked for. |
+| `word` | keyboard | `at`, `period_s`, `offered`, `late_s` for each, `chosen`, and `pressed_s`, how long the switch was down |
+| `word`, `clear`, `result` | lines | A finished word, a cleared one, and a finished line, with the number of presses |
+| `noon` | noon | `at`, `action` (`press` or `release`), `period_s`, `late_s` |
+| `hop` | hop | `at`, `period_s`, `late_s` for each pad, `chosen`, and which pads had `flies` |
+
+In `lines` and `noon` we know which clock the person meant, so those recordings show how people's presses fall around noon. That is what every Nomon needs to know to guess well.

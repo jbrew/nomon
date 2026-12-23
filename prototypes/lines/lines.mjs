@@ -1,0 +1,121 @@
+// Type the first line of a novel with one switch. A word is done as soon as it is the likeliest guess, or, once every
+// letter is pressed, one of the guesses. Close presses are good enough. Later words have more letters on screen.
+import {period_li} from '../../js/oneclick/engine/config.mjs';
+import {WordGuesser, alphabet} from '../../kit/words.mjs';
+import {Typer} from '../../kit/typer.mjs';
+import {Clock} from '../../kit/clock.mjs';
+import {listen, now} from '../../kit/switches.mjs';
+import {Recorder, ms} from '../../kit/record.mjs';
+import {today, randomFrom, shuffled} from '../../kit/chance.mjs';
+
+const PERIOD = period_li[4], EXTRA = [1, 2, 4, 7, 11, 16, 27];
+
+const $ = id => document.getElementById(id), date = today();
+const lines = await (await fetch('lines.json')).json();
+const {unigrams} = await import('../../js/oneclick/engine/hybrid-words.mjs');
+const guesser = new WordGuesser(unigrams), recorder = new Recorder('lines', {date});
+const clocks = [...alphabet].map(label => new Clock($('letters'), {label}));
+// Everyone starts with the same line on the same day
+const deck = shuffled(lines, randomFrom(date));
+let number = -1, typer, words, done, presses, began, finished;
+
+function nextLine() {
+    number++;
+    words = deck[number % deck.length].text.split(' ');
+    done = 0;
+    presses = 0;
+    began = null;
+    finished = false;
+    typer = null;
+    $('main').classList.remove('over');
+    nextWord(now());
+}
+
+function nextWord(time) {
+    const word = words[done];
+    if (word === undefined) return finish();
+    const step = number * words.length + done, random = randomFrom(date + word + done);
+    const others = shuffled([...alphabet].filter(letter => !word.includes(letter)), random).slice(0, EXTRA[Math.min(step, EXTRA.length - 1)]);
+    const before = typer;
+    typer = new Typer(guesser, {period: PERIOD, letters: word + others.join('')});
+    // What is known about this person's timing stays from word to word
+    if (before) Object.assign(typer, {timing: before.timing, lead: before.lead});
+    typer.start(time);
+    const shown = typer.shown.filter(Boolean).length;
+    $('letters').style.setProperty('--columns', Math.max(3, Math.ceil(Math.sqrt(shown * $('letters').clientWidth / Math.max(1, $('letters').clientHeight)))));
+    clocks.forEach((clock, i) => {clock.el.style.display = typer.shown[i] ? '' : 'none';});
+    write();
+}
+
+function write() {
+    $('line').replaceChildren(...words.flatMap((word, i) => {
+        const el = document.createElement('span');
+        if (i < done) el.className = 'done';
+        if (i !== done) {
+            el.textContent = word;
+            return [el, ' '];
+        }
+        el.className = 'now';
+        const n = Math.min(typer.presses.length, word.length), typed = document.createElement('b'), next = document.createElement('u'), guess = document.createElement('i');
+        typed.textContent = word.slice(0, n);
+        next.textContent = word.slice(n, n + 1);
+        guess.textContent = n ? typer.choices[0]?.text ?? '' : '';
+        el.append(typed, next, word.slice(n + 1), guess);
+        return [el, ' '];
+    }));
+}
+
+function press(time) {
+    if (finished) return;
+    began ??= time;
+    presses++;
+    const word = words[done], n = typer.presses.length, wanted = alphabet.indexOf(word[n]);
+    const chances = typer.chances.map(p => Math.round(p * 1e4) / 1e4), {late, fit} = typer.pressLetter(time);
+    recorder.add('letter', {at: ms(time), period_s: PERIOD, word, wanted: wanted < 0 ? null : word[n], late_s: late.map(ms), chances, lead_s: ms(typer.lead.seconds)});
+    fit.forEach((x, i) => clocks[i].flash(x));
+    const spelled = typer.presses.length === word.length;
+    if (typer.choices[0]?.text === word || (spelled && guesser.guess({whole: 4}).whole.some(w => w.text === word))) {
+        recorder.add('word', {at: ms(time), word, presses: typer.presses.length});
+        typer.write(word, time);
+        done++;
+        nextWord(time);
+    } else write();
+    // Past the end of the word there is nothing left to press for
+    if (!finished && typer.presses.length >= words[done].length) setTimeout(clear, 600);
+}
+
+function clear() {
+    if (finished || !typer.presses.length) return;
+    recorder.add('clear', {at: ms(now()), word: words[done], presses: typer.presses.length});
+    typer.start(now());
+    write();
+}
+
+function finish() {
+    finished = true;
+    const {text, from} = deck[number % deck.length], seconds = now() - began, letters = text.replaceAll(' ', '').length;
+    write();
+    $('from').textContent = from;
+    $('presses').textContent = `${letters} letters, ${presses} presses`;
+    $('speed').textContent = `${(text.length / 5 / (seconds / 60)).toFixed(1)} words a minute`;
+    recorder.add('result', {line: text, presses, letters, seconds: ms(seconds)});
+    $('main').classList.add('over');
+}
+
+listen({surfaces: [$('main')], down: (_, time) => press(time)});
+$('undo').onclick = clear;
+$('save').onclick = () => recorder.download();
+$('next').onclick = nextLine;
+$('share').onclick = async () => {
+    await navigator.clipboard.writeText(`Opening lines ${date}\n${$('presses').textContent}, ${$('speed').textContent}\n${location.origin}${location.pathname}`);
+    $('share').textContent = 'Copied';
+};
+
+nextLine();
+window.game = {get typer() { return typer; }, get word() { return words[done]; }, get finished() { return finished; }};
+
+(function draw() {
+    const time = now();
+    if (!finished) clocks.forEach((clock, i) => {if (typer.shown[i]) clock.draw(typer.turnOf(typer.noon[i], time));});
+    requestAnimationFrame(draw);
+})();

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Nomon keyboard</title>
+    <link rel="icon" href="../../icon.png">
+    <link rel="stylesheet" href="../../kit/kit.css">
+    <link rel="stylesheet" href="keyboard.css">
+</head>
+<body>
+    <header class="bar">
+        <a class="button" href="../../" aria-label="All prototypes">←</a>
+        <h1 id="name"></h1>
+        <label>Switches <select id="switches"><option value="1">1</option><option value="2">2</option></select></label>
+        <label>Likely letters <select id="order"><option value="soonest">first</option><option value="spread">far apart</option></select></label>
+        <span class="stepper" role="group" aria-label="Speed">Speed <button id="slower" aria-label="Slower">−</button><output id="speed"></output><button id="faster" aria-label="Faster">+</button></span>
+        <button id="save">Presses ↓</button>
+    </header>
+    <main>
+        <div id="text" role="log" aria-label="Text"></div>
+        <div id="words"></div>
+        <div id="letters"></div>
+    </main>
+    <script type="module" src="keyboard.mjs"></script>
+</body>
+</html>

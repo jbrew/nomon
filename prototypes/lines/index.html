@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Opening lines</title>
+    <link rel="icon" href="../../icon.png">
+    <link rel="stylesheet" href="../../kit/kit.css">
+    <style>
+        body { display: flex; flex-direction: column; height: 100dvh; }
+        main { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr; cursor: pointer; }
+        #line { padding: 16px; font-size: clamp(22px, 4.4vw, 44px); line-height: 1.75; font-weight: 600; min-height: 5em; border-bottom: 1px solid var(--line); }
+        #line span { color: color-mix(in srgb, var(--ink) 28%, var(--page)); }
+        #line .done { color: var(--ink); }
+        #line .now { position: relative; color: var(--faint); }
+        #line .now b { color: var(--letter); }
+        #line .now u { text-decoration-color: var(--letter); text-underline-offset: .15em; color: var(--letter); }
+        #line .now i { position: absolute; left: 0; top: 82%; font: 600 .5em/1 system-ui; font-style: normal; color: var(--word); white-space: nowrap; }
+        #letters { min-height: 0; display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: 2px; padding: 10px; }
+        #letters .clock { padding: 4px; }
+        #letters .away { visibility: hidden; }
+        #end { display: none; place-content: center; justify-items: center; gap: 16px; text-align: center; cursor: auto; }
+        main.over #letters { display: none; }
+        main.over #end { display: grid; }
+        #end p { margin: 0; font-size: clamp(20px, 4vw, 32px); font-variant-numeric: tabular-nums; }
+        #end div { display: flex; gap: 8px; }
+    </style>
+</head>
+<body>
+    <header class="bar">
+        <a class="button" href="../../" aria-label="All prototypes">←</a>
+        <h1>Opening lines</h1>
+        <button id="undo" aria-label="Clear the word">⌫</button>
+        <button id="save">Presses ↓</button>
+    </header>
+    <main id="main">
+        <div id="line"></div>
+        <div id="letters"></div>
+        <div id="end">
+            <p id="from"></p>
+            <p id="presses"></p>
+            <p id="speed"></p>
+            <div><button id="next">Next</button><button id="share">Copy</button></div>
+        </div>
+    </main>
+    <script type="module" src="lines.mjs"></script>
+</body>
+</html>
