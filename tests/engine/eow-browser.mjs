@@ -244,6 +244,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).typed, '');
     const report = await page.evaluate(() => quickClickExperiment.report());
     assert.equal(report.layout, 'eow');
+    assert.equal(report.uniform_weight,0);
     assert.equal(report.letter_model, 'hybrid');
     assert.equal(report.phase_seed, pending.phase_seed);
     const menus = report.actions.filter(a => a.menu_source);
@@ -348,7 +349,9 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).letters.clocks[13].phase, 80);
     assert.equal(await page.evaluate(() => quickClickExperiment.report().letter_phase), 'bonaker');
     assert.equal((await state()).words.phases[0], 0);
-    await open(2,'bloom','bonaker','bonaker','&phaseSeed=47');
+    await open(2,'bloom','bonaker','bonaker','&phaseSeed=47&uniformWeight=0.01');
+    assert.equal((await state()).uniform_weight,0.01);
+    assert.equal(await page.evaluate(() => quickClickExperiment.report().uniform_weight),0.01);
     assert.equal((await state()).phase_seed,'47');
     assert.equal((await state()).letters.clocks[19].phase, 85);
     assert.equal((await state()).words.phases[0], 22);

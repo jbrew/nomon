@@ -52,11 +52,17 @@ Each browser session that shuffles letters gets a fresh seed. To reproduce the p
 
 See [local letter models](js/oneclick/engine/README.md#local-letter-models) for how we handle uncertain presses and extract the tables from KenLM.
 
+### Letter click scoring
+
+Use `uniformWeight` on any QuickClick layout in either switch mode. For example, [Likely with 1% uniform weight](https://quickclick.imagineville.org/?layout=likely&words=3&uniformWeight=0.01) scores each letter press with 99% of the learned Gaussian timing model and 1% uniform probability over the rotation. This limits the effect of a very early or late press. It applies before combining repeated spellings. Enter and menu selections are unchanged.
+
+Use a fraction from 0 to 1. Zero uses Gaussian timing alone. At 1, all letters receive equal likelihood. Missing, empty or invalid values use the layout default, 0.01 for Spin and 0 elsewhere. Try [Spin with Gaussian scoring](https://quickclick.imagineville.org/?layout=spin&uniformWeight=0) or [EOW with 1% uniform weight](https://quickclick.imagineville.org/?layout=eow&uniformWeight=0.01).
+
+Reports record the effective value in `uniform_weight`. Spin also keeps `spin_uniform_weight` and accepts the previous `spinUniformWeight` option when `uniformWeight` is absent.
+
 ### Spin
 
 After deployment, open [QuickClick Spin](https://quickclick.imagineville.org/?layout=spin). The default letter speed is 2 and the default word speed is 3. Press Space at noon for each letter and Enter at noon to choose a word. If you finish spelling without seeing your word, start spelling from the first letter again. Choose your word as soon as it appears.
-
-Spin scores each letter press with **1% uniform weight** and 99% of the learned Gaussian timing model. This limits the effect of a very early or late press on later spellings. Enter selection is unchanged. For comparisons, `spinUniformWeight` accepts a fraction from 0 to 1. Use [Spin with Gaussian scoring](https://quickclick.imagineville.org/?layout=spin&spinUniformWeight=0) to reproduce the previous setting. Missing or invalid values default to `0.01`. Experiment reports record `spin_uniform_weight`.
 
 At a word boundary, Spin has four word slots. During spelling, it shows up to four completions and one complete word. Use `spinCompletions` and `spinComplete` to change those counts independently from 1 to 4. The word-start row always has four slots. Spin ignores `words`.
 

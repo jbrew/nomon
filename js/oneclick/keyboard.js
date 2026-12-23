@@ -74,9 +74,8 @@ export class Keyboard{
         const phasePolicy = key => layout === 'eow' && !this.focus && params.get(key) === 'bonaker' ? 'bonaker' : null;
         const letterPhase = layout === 'spin' && params.get('letterPhase') === 'blend' ? 'blend' : phasePolicy('letterPhase');
         const wordPhase = phasePolicy('wordPhase');
-        const weight = params.get('spinUniformWeight')?.trim();
-        const spinUniformWeight = layout === 'spin' && weight && Number(weight) >= 0 && Number(weight) <= 1
-            ? Number(weight) : undefined;
+        const weight = (params.get('uniformWeight') ?? (layout === 'spin' ? params.get('spinUniformWeight') : null))?.trim();
+        const uniformWeight = weight && Number(weight) >= 0 && Number(weight) <= 1 ? Number(weight) : undefined;
         const phaseSeed = params.get('phaseSeed') ?? params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0];
         if (this.focus) {
             this.focus_label = document.getElementById('switch-focus');
@@ -158,7 +157,7 @@ export class Keyboard{
         this.engine = createOneClickEngine({rotateIndex: this.rotate_index, wordRotateIndex: this.word_rotate_index,
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
             eow: layout === 'eow', spin: layout === 'spin', spinSearch, spinCompletions, spinComplete,
-            letterModel, unigrams, letterPhase, phaseSeed, wordPhase, spinUniformWeight,
+            letterModel, unigrams, letterPhase, phaseSeed, wordPhase, uniformWeight,
             commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;

@@ -127,6 +127,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     await press(CLOCK_IDS.undo);
     assert.equal('spin_penalty' in report,false);
     assert.equal(report.spin_uniform_weight,0.01);
+    assert.equal(report.uniform_weight,0.01);
     assert.equal(report.initial_word_speed_index,5);
     assert.equal(report.layout,'spin');
     assert.deepEqual([report.letter_model,report.letter_phase,report.phase_seed],['hybrid','shuffle','17']);
@@ -147,6 +148,7 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.deepEqual(await active(),['catch','cats','car','a','Undo spelling']);
     const custom = await page.evaluate(() => quickClickExperiment.report());
     assert.equal(custom.spin_uniform_weight,0);
+    assert.equal(custom.uniform_weight,0);
     assert.deepEqual([custom.spin_completions, custom.spin_complete, custom.spin_search],[3,1,'twice']);
     assert.deepEqual([custom.initial_speed_index, custom.initial_word_speed_index],[2,3]);
     for (let n=2; n<=3; n++) {
@@ -223,7 +225,9 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).letter_phase,'shuffle');
     assert.equal((await state()).letter_model,'hybrid');
 
-    await open('&letterModel=trigram&phaseSeed=17');
+    await open('&letterModel=trigram&phaseSeed=17&uniformWeight=0&spinUniformWeight=0.2');
+    assert.equal((await state()).uniform_weight,0);
+    assert.equal((await state()).spin.uniform_weight,0);
     assert.equal((await state()).letter_model,'trigram');
     assert.equal(await dictionaryLoads(),0);
     assert.equal((await state()).letter_phase,'shuffle');
@@ -232,6 +236,8 @@ export async function checkSpin(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).spin.uniform_weight,0.01);
     assert.equal((await state()).letter_model,'hybrid');
     assert.deepEqual((await state()).letters.phases,initial);
+    await open('&phaseSeed=17&uniformWeight=');
+    assert.equal((await state()).uniform_weight,0.01);
 
     // Legacy returns both lists on the same request for the original spelling.
     const lengths = [];

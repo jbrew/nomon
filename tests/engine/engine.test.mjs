@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {createOneClickEngine, CLOCK_IDS} from '../../js/oneclick/engine/index.mjs';
+import {wordRequest} from '../../js/oneclick/textslinger-transport.mjs';
 const traces=JSON.parse(fs.readFileSync(new URL('./fixtures/baseline.json',import.meta.url)));
 function equivalent(actual,expected,path='') {
     if(typeof expected==='number') {
@@ -27,6 +28,36 @@ for(const trace of traces)test(`original parity: ${trace.name}`,()=>{
  for(const [index,step] of trace.steps.entries()) {
   let result;for(const event of step.events)result=engine.dispatch(event);
   equivalent(result,{snapshot:step.snapshot,effects:step.effects},`${trace.name} checkpoint ${index} ${step.label}`);
+ }
+});
+
+test('uniformWeight mixes each QuickClick letter once and preserves per-layout defaults', () => {
+ for (const uniformWeight of [-0.1, 1.01, NaN, Infinity, null, '0.01']) {
+  assert.throws(() => createOneClickEngine({uniformWeight}), /uniformWeight/);
+ }
+ for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:3}, {likelyCount:3}, {top5:true}, {top6:true}, {eow:true}, {spin:true}]) {
+  const press = options => {
+   const engine=createOneClickEngine({...layout,...options});
+   const [request]=engine.dispatch({type:'initialize',time:0}).effects;
+   engine.dispatch({type:'prediction-response', time:0, data:{prefix:[]}, spin:request.spin, eowRevision:request.eowRevision});
+   return engine.dispatch({type:'space',time:0.01});
+  };
+  const defaultWeight=layout.spin ? 0.01 : 0;
+  assert.equal(press({}).snapshot.uniform_weight,defaultWeight);
+  assert.deepEqual(press({}),press({uniformWeight:defaultWeight}));
+  const gaussian=press({uniformWeight:0}).snapshot;
+  for (const uniformWeight of [0.01,0.1,1]) {
+   const {effects,snapshot:s}=press({uniformWeight});
+   assert.equal(s.uniform_weight,uniformWeight);
+   assert.deepEqual(s.delay_model,gaussian.delay_model);
+   const payload=wordRequest(effects[0]);
+   assert.equal(payload.input_channel.uniform_mixture_probability,0);
+   for (const [i,g] of gaussian.observations[0].entries()) {
+    const expected=Math.log((1-uniformWeight)*Math.exp(g)+uniformWeight/gaussian.letters.period);
+    assert.equal(s.observations[0][i],expected);
+    assert.equal(payload.input_events[0].alternatives[i].log_likelihood,expected);
+   }
+  }
  }
 });
 

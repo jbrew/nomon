@@ -35,7 +35,7 @@ test('workers default to hybrid across layouts and respect explicit letter model
 });
 
 test('dispatch and snapshots match direct execution; close terminates without reading more requests', () => {
-    const config = {rotateIndex: 20, useClickOffset: true, letterModel:'trigram'};
+    const config = {rotateIndex: 20, useClickOffset: true, letterModel:'trigram', uniformWeight:0.02};
     const events = [{type: 'initialize', time: 0}];
     events.push({type: 'prediction-response', time: 0.2, data: {prefix: [{text: "café'\n☕", logprob: -0.4}], best: []}},
         {type: 'frame', group: 'letters', time: 0.24}, {type: 'frame', group: 'words', time: 0.241},

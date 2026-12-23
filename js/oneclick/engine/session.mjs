@@ -79,11 +79,16 @@ export function createOneClickEngine({spin = false,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
     letterModel = defaultLetterModel, unigrams, letterPhase = null, phaseSeed = 0,
-    spinUniformWeight = spinDefaults.uniformWeight, wordPhase = null, commands = []} = {}) {
+    uniformWeight, spinUniformWeight, wordPhase = null, commands = []} = {}) {
     const replay = letterModel === 'replay';
-    const uniformWeight = spin && !replay ? spinUniformWeight : 0;
+    // Old Spin configurations used a layout-specific option. An explicit
+    // uniformWeight, including zero, always takes precedence.
+    const legacyWeight = spin && uniformWeight === undefined && spinUniformWeight !== undefined;
+    if (replay) uniformWeight = 0;
+    else if (legacyWeight) uniformWeight = spinUniformWeight;
+    else if (uniformWeight === undefined) uniformWeight = spin ? spinDefaults.uniformWeight : 0;
     if (!Number.isFinite(uniformWeight) || uniformWeight < 0 || uniformWeight > 1) {
-        throw new RangeError('Invalid spinUniformWeight');
+        throw new RangeError(legacyWeight ? 'Invalid spinUniformWeight' : 'Invalid uniformWeight');
     }
     const hybrid = letterModel === 'hybrid' ? new HybridLetters(unigrams, spin ? undefined : 0) : null;
     if (!replay && !hybrid && letterModel !== 'bigram' && letterModel !== 'trigram') throw new RangeError('Invalid letterModel');
@@ -369,7 +374,8 @@ export function createOneClickEngine({spin = false,
             words_by_letter: wordsByLetter, best_words: bestWords, literal_word: literal, top_word: topWord,
             valid_word_indices: valid, undo_hint: undoHint, letters: describe(letters, true), words: describe(words, false),
             delay_model: delay && {...delay}, cscores: repeatScores() ?? scores, press_seq: pressSeq, phased_seq: phasedSeq,
-            ...(replay ? {transition_matrix: Array.from(matrix, row => row ?? null)} : {letter_model: letterModel}),
+            ...(replay ? {transition_matrix: Array.from(matrix, row => row ?? null)}
+                : {letter_model: letterModel, uniform_weight: uniformWeight}),
             ...(!end && placement && {letter_phase: placement}), ...(shuffle && {phase_seed: phaseSeed}),
             word_response_complete: wordComplete, last_selection: lastSelection, rotate_index: rotateIndex});
     }

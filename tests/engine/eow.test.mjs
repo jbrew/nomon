@@ -10,8 +10,8 @@ import {wordRequest, wordResponse} from '../../js/oneclick/textslinger-transport
 
 const next = ['i','the','a','and','it','to','you','of'];
 const options = words => words.map((text, rank) => ({text, rank, logprob: -rank}));
-function session(letterPhase = null, wordPhase = null, letterModel, phaseSeed = 0) {
-    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterModel, letterPhase, wordPhase, phaseSeed});
+function session(letterPhase = null, wordPhase = null, letterModel, phaseSeed = 0, uniformWeight) {
+    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterModel, letterPhase, wordPhase, phaseSeed, uniformWeight});
     const state = engine.getSnapshot;
     let time = 0;
     const send = (type, fields = {}) => engine.dispatch({type, time, ...fields});
@@ -442,15 +442,18 @@ test('EOW spaces all letters by the previous likelihoods for the upcoming positi
     assert.deepEqual(state().cscores,new HybridLetters(unigrams,0).scores(state().observations));
 });
 
-test('EOW Spell again combines each prefix until the first extra press discards all earlier evidence', () => {
-    const {state,predict,complete,space,open} = session();
+for (const weight of [0,0.01]) test(`EOW Spell again combines each prefix and discards misaligned evidence at weight ${weight}`, () => {
+    const {state,predict,complete,space,open} = session(null,null,undefined,0,weight);
     // Clock positions differ on each pass. Score an on-target press with
     // the phases actually shown, independently of the saved evidence.
     const raw = id => {
         const {letters:g,delay_model} = state();
         const model = Object.assign(new UserDelayModel(),delay_model);
         const n = g.num_divs_time, noon = Math.floor(n/2);
-        return g.phases.map(p=>model.log_likelihood(((p-g.phases[id]+noon+n)%n-noon)*g.period/n));
+        return g.phases.map(p=>{
+            const logp = model.log_likelihood(((p-g.phases[id]+noon+n)%n-noon)*g.period/n);
+            return weight ? Math.log((1-weight)*Math.exp(logp)+weight/g.period) : logp;
+        });
     };
     const sum = (a,b) => a.map((v,i)=>v+b[i]);
     const close = (actual, expected) => {

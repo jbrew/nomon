@@ -33,6 +33,14 @@ Enter selects the active word clock closest to the learned click delay: `abs(cli
 
 Set `wordRotateIndex` (integer 0–20) to give the word group its own speed. If omitted, word clocks start at speed 3 in Spin. Other layouts use the letter speed at initialization. Both groups continue to receive frames regardless of which physical switch is active. The browser controls focus and routes presses. The engine applies the corresponding group's period to selection timing.
 
+## Letter click scoring
+
+Every QuickClick layout accepts `uniformWeight` in the browser URL and engine configuration. Pass a finite fraction in [0, 1]. The default is 0.01 for Spin and 0 elsewhere. Invalid URL values use the layout default. Invalid engine values throw a range error. The historical replay mode always uses the original Gaussian observations.
+
+For Gaussian log density `g`, weight `w` and the letter rotation period `T` in seconds at that press, the engine stores `log((1 - w) * exp(g) + w / T)`. At zero weight it keeps the original log density exactly. Local letter ranking and word search receive the same evidence. The engine applies the mixture once per letter before EOW combines repeated passes or Spin folds the evidence. Keep TextSlinger's `uniform_mixture_probability` at zero. Enter and menu selection, timing calibration and Spin's restart prior are independent of this setting.
+
+Snapshots and trial reports expose `uniform_weight`. In Spin, `spinUniformWeight` is an alias used only when `uniformWeight` is absent. The existing `spin.uniform_weight` snapshot field and `spin_uniform_weight` report field carry the same value.
+
 ## Local letter models
 
 All QuickClick layouts default to `letterModel: 'hybrid'` and accept `'bigram'` and `'trigram'`. The browser and Node worker share [the generated tables](letter-tables.mjs). Initialization requests only word predictions. The first word response makes the keyboard ready.
@@ -67,7 +75,7 @@ Spin’s 5% restart prior is an experimental choice for letter ranking. It has n
 
 During ordinary spelling, Hybrid places the hands immediately after initialization, each Space press, a word selection or Undo. It keeps the most likely letter first and shuffles ranks 2–4, 5–8, 9–16 and 17–27 separately. The shuffle depends on `phaseSeed` and a spelling revision that advances once per input change. Replies, reflows and speed changes preserve the permutation. Direct calls default to seed 0. The browser uses `phaseSeed`, then `seed`, then a random session seed. Snapshots and trial reports expose `phase_seed`.
 
-For Original, Top, Top5, Top6 and Likely, selecting bigram or trigram restores unshuffled placement. All three models use the same word searches, clock speeds and Gaussian click scoring on these layouts.
+For Original, Top, Top5, Top6 and Likely, selecting bigram or trigram restores unshuffled placement. All three models use the same word searches, clock speeds and configured click scoring on these layouts.
 
 To regenerate the frequency table from the TextSlinger lowercase unigram ARPA and top 100,000 word list, run the following from the project root.
 
@@ -88,7 +96,7 @@ At word boundaries, `snapshot.eow.more_preview` lists the words available throug
 
 Each `predict-words` effect carries an `eowRevision`. Include that value on both replies for the same input. Send the usual `prediction-response` for the mixed list using the server defaults. For a nonempty spelling, also request seven complete words with the same observations, `complete_prior: 1` and `word_config: {beam_best: 8, max_active_hypotheses: 320}`. Dispatch `{type: 'eow-response', eowRevision, time, data: {best}}` when ready or omit `data` on failure. These responses can arrive in either order. No second search is needed at word boundaries.
 
-EOW uses the shared Hybrid placement during ordinary spelling. Once initialized, the engine keeps the hands rotating through both prediction replies. EOW uses Gaussian click likelihoods throughout.
+EOW uses the shared Hybrid placement during ordinary spelling. Once initialized, the engine keeps the hands rotating through both prediction replies.
 
 Set `letterModel: 'bigram'` for the previous EOW behavior. With either `'bigram'` or `'trigram'`, ordinary spelling waits for the entire mixed response (up to 200 words). After `n` presses, the engine groups distinct continuing words by the letter at zero-based position `n`, sums their retained joint mass and normalizes across letters. Exact-length words contribute no next letter. The estimate includes the committed context and the timing evidence for the whole prefix. For reproducible simulations, cache the full mixed list with its scores, including candidates beyond the visible clocks.
 
@@ -115,8 +123,6 @@ Spin defaults to `letterModel: 'hybrid'` and `letterPhase: 'shuffle'`. On initia
 The permutation depends on `phaseSeed` and `spin.revision`, so frame timing, speed changes and response order cannot change the draw. Direct engine calls default to seed 0. The browser uses the URL's `phaseSeed`, then `seed`, then a random session seed. Snapshots and trial reports expose `letter_phase` and, when shuffling, `phase_seed` as strings. Set `letterPhase: 'blend'` to wait for predictions and use word continuations. Pair it with `letterModel: 'bigram'` for the previous behavior.
 
 Pass `{spin: true}` without other layouts or custom commands. Spin defaults to `rotateIndex: 2`, `wordRotateIndex: 3`, `spinSearch: 'top2-half'`, `spinCompletions: 4` and `spinComplete: 1`. The engine keeps one likelihood vector for each Space press. It sends a batch of `predict-words` effects with a shared `spin.revision`. Return the effect's `spin` object on each `prediction-response`. Each effect has its own `spin.length`.
-
-Spin uses `spinUniformWeight: 0.01` by default. For Gaussian log density `g`, weight `w` in [0, 1] and the current letter period `T` in seconds, Spin stores `log((1 - w) * exp(g) + w / T)`. Both local letter ranking and word search use this evidence. Apply the mixture once per press before combining repetitions. Keep TextSlinger's `uniform_mixture_probability` at zero. A weight of zero restores Gaussian scoring. Enter selection, timing calibration and Hybrid's 5% restart prior are independent of this setting. Snapshots expose `spin.uniform_weight` and browser reports record `spin_uniform_weight`.
 
 - Length zero uses the original N observations. For nonempty input, request a mixture with `complete_prior: 0.5`, `beam_best: 8`, `max_active_hypotheses: 320` and `nbest: 1000`. Return longer words in `prefix` and N-letter words in `best`. For longer words take the autocomplete component, and for exact words take the complete-input component. Add log(2) to the component log mass to remove the 0.5 prior before comparing against shorter lengths. At word start only, request autocomplete with `complete_prior: 0` and `nbest: 200`.
 - Each requested shorter length i from 1 through N−1 uses i observations. Fold press j (zero based) into position `j % i` by adding its log likelihoods to that position. Use `complete_prior: 1` with no insertions or deletions and return exact-length words in `best`. When i divides N, these words are complete. Otherwise they compete with the longer completions. Blended letter ranking uses position `N % i` for a partial repeat.

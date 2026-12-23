@@ -112,7 +112,8 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
             ['top5','&layout=top5&theme=bloom-dark'],['top6','&layout=top6'],['likely','&layout=likely']]) {
         console.log('Single switch',layout);
         const trial = layout==='top6' ? '&experiment=1&reference=can' : '';
-        await openKeyboard(origin + '/html/oneclick.html?switches=1&phaseSeed=23' + query + trial);
+        await openKeyboard(origin + '/html/oneclick.html?switches=1&phaseSeed=23&uniformWeight=0.01' + query + trial);
+        assert.equal(await page.evaluate(() => testKeyboard.engine_snapshot.uniform_weight),0.01);
         assert.deepEqual(await page.evaluate(() => {
             const {letter_model,letter_phase,phase_seed} = testKeyboard.engine_snapshot;
             return [letter_model,letter_phase,phase_seed];
@@ -222,6 +223,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
         if (trial) {
             const report = await page.evaluate(() => quickClickExperiment.report());
             assert.equal(report.switches,1);
+            assert.equal(report.uniform_weight,0.01);
             assert.equal(report.rotations,1.5);
             assert.deepEqual(report.actions.map(a=>a.focus),['letters','words','words','words']);
             assert.ok(report.actions.every(a=>a.physical_key==='space'));

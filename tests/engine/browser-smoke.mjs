@@ -119,7 +119,8 @@ async function checkKeyboard(browser, mode, experiment = false) {
    best:n?[{text:'a'.repeat(n),logprob:-0.1}]:[]}});
  });
  const origin=`http://127.0.0.1:${server.address().port}`;
- const query = {subword: '', ngram: '&model=ngram&letterModel=trigram', legacy: '&api=legacy&letterModel=bad'}[mode];
+ const query = {subword: '', ngram: '&model=ngram&letterModel=trigram&uniformWeight=0.05',
+  legacy: '&api=legacy&letterModel=bad&uniformWeight=1.1'}[mode];
  const url = `${origin}/html/oneclick.html?theme=classic${query}`;
  if (experiment) {
   await page.goto(url + '&experiment=1&phrase_id=test-1&seed=7');
@@ -154,6 +155,7 @@ async function checkKeyboard(browser, mode, experiment = false) {
  const maxLatency = Number(await page.locator('#latency-max').textContent());
  assert.ok(maxLatency >= meanLatency && maxLatency >= Number(firstLatency));
  assert.equal(one.letter_model, mode === 'ngram' ? 'trigram' : 'hybrid');
+ assert.equal(one.uniform_weight, mode === 'ngram' ? 0.05 : 0);
  assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
   .filter(r => r.name.includes('/hybrid-words.mjs')).length), mode === 'ngram' ? 0 : 1);
  assert.equal(one.formatted_observations[0].distrib.length,27);
@@ -208,6 +210,7 @@ async function checkKeyboard(browser, mode, experiment = false) {
   assert.equal(report.summary.word_latency.count, 2);
   assert.equal(report.requests.filter(r=>r.action===0).length, 1);
   assert.equal(report.letter_model, one.letter_model);
+  assert.equal(report.uniform_weight, one.uniform_weight);
   if (one.letter_model === 'hybrid') assert.deepEqual([report.letter_phase,report.phase_seed],['shuffle','7']);
  }
  const messages = await page.consoleMessages();
