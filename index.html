@@ -20,7 +20,9 @@
         #zoo .by { color: var(--faint); font-size: 14px; }
         #zoo .open { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
         /* With a switch, everything is on one screen, and each prototype has a clock */
-        .switching #zoo { height: calc(100dvh - 52px); max-width: none; gap: 10px; padding: 10px; grid-template-columns: repeat(var(--columns), 1fr); grid-auto-rows: 1fr; }
+        .switching { display: flex; flex-direction: column; height: 100dvh; }
+        #presses .clock { width: 42px; height: 42px; margin-left: 10px; }
+        .switching #zoo { flex: 1; min-height: 0; width: 100%; max-width: none; gap: 10px; padding: 10px; grid-template-columns: repeat(var(--columns), 1fr); grid-auto-rows: 1fr; }
         .switching #zoo li { position: relative; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); }
         .switching #zoo li > a { flex: 1; min-height: 0; }
         .switching #zoo img { height: 100%; aspect-ratio: auto; border: 0; opacity: .35; }
@@ -36,6 +38,7 @@
         <h1>Nomon prototypes</h1>
         <span role="group" aria-label="Kind" id="kind"></span>
         <span role="group" aria-label="Switches" id="switches"></span>
+        <a class="button" id="presses" href="presses/">Presses</a>
     </header>
     <ul id="zoo"></ul>
     <script type="module">
@@ -81,7 +84,8 @@
             document.body.classList.add('switching');
             document.getElementById('zoo').style.setProperty('--columns', columns);
             scrollTo(0, 0);
-            menu = new ClockMenu(shown.map(([p, card]) => ({place: card, choose: () => {location.href = p.open[1] ?? p.open[2];}})));
+            const presses = document.getElementById('presses');
+            menu = new ClockMenu([...shown.map(([p, card]) => [card, p.open[1] ?? p.open[2]]), [presses, presses.href]].map(([place, address]) => ({place, choose: () => {location.href = address;}})));
             menu.start();
         }});
         addEventListener('pointermove', () => {

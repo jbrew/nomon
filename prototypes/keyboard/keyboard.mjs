@@ -109,7 +109,6 @@ for (const id of ['switches', 'order', 'guesses']) {
 }
 $('slower').onclick = () => setSpeed(speed - 1);
 $('faster').onclick = () => setSpeed(speed + 1);
-$('save').onclick = () => recorder.download();
 $('name').textContent = switches === 1 ? 'Long press' : 'Two switches';
 
 typer.start(now());

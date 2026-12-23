@@ -188,6 +188,5 @@ const rest = new RestMenu([['Slower', () => setSpeed(speed - 1)], ['Faster', () 
 listen({surfaces: [canvas], down: (_, time) => {if (!rest.press(time)) press(time);}});
 $('slower').onclick = () => setSpeed(speed - 1);
 $('faster').onclick = () => setSpeed(speed + 1);
-$('save').onclick = () => recorder.download();
 window.game = {hopsFrom, get near() { return near; }, get frog() { return frog; }, get pads() { return pads; }, get hopping() { return !!hopping; }, get eaten() { return eaten; }, get period() { return period_li[speed]; }};
 draw();

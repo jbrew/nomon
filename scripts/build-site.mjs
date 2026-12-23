@@ -3,7 +3,7 @@
 import {execFileSync} from 'node:child_process';
 import {cpSync, mkdirSync, readFileSync, rmSync} from 'node:fs';
 
-const PAGES = ['index.html', 'prototypes.json', 'icon.png', 'kit', 'prototypes', 'pictures', 'html', 'js', 'fonts', 'audio', 'style', 'LICENSE'];
+const PAGES = ['index.html', 'prototypes.json', 'icon.png', 'kit', 'prototypes', 'presses', 'pictures', 'html', 'js', 'fonts', 'audio', 'style', 'LICENSE'];
 const FROM_BRANCH = ['icon.png', 'html', 'js', 'fonts', 'audio', 'style', 'LICENSE'];
 const UPSTREAM = 'https://github.com/nbonaker/Nomon-Quick-Click.git';
 

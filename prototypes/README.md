@@ -45,4 +45,8 @@ A push to `main` publishes the site.
 
 ## Recordings
 
-Each page keeps a record of presses in the visitor's browser, and "Presses ↓" downloads it. The recordings aren't sent anywhere. The format is in [`kit/README.md`](../kit/README.md).
+Each page keeps a record of presses in the visitor's browser. The recordings aren't sent anywhere. [Presses](https://jamiebrew.com/nomon/presses/), which every page links to, downloads or deletes them.
+
+Presses also shows how far each press was from the noon of the clock it was for, with the median and the distance that nine of ten presses are within. It opens recordings that other people downloaded, one below another at the same scale, and reads those files in the browser too.
+
+A recording from `keyboard/` contains the words that the person typed. The format is in [`kit/README.md`](../kit/README.md), with a way to simulate typists who press as a recorded person does.

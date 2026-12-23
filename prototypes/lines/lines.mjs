@@ -172,7 +172,6 @@ $('undo').onclick = clear;
 $('switches').value = switches;
 $('switches').onchange = () => {location.search = `switches=${$('switches').value}`;};
 $('main').classList.toggle('words', choosing);
-$('save').onclick = () => recorder.download();
 
 nextLine();
 window.game = {get typer() { return typer; }, get word() { return words[done]; }, get finished() { return finished; }};

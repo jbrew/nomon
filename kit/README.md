@@ -9,7 +9,8 @@
 | `clock.mjs`, `kit.css` | Drawing. Blue is for letters, green for words and orange for noon, as in QuickClick. |
 | `switches.mjs` | One or two switches: Space and Enter, or touches on parts of the page. It uses the time the browser gives each press, which drawing doesn't delay. |
 | `menu.mjs` | Menus with a clock on each choice, so that one switch can reach everything on a page. `RestMenu` comes up when nobody has pressed for 12 seconds. |
-| `record.mjs` | The recording of presses. |
+| `record.mjs` | Keeps the recording of presses in the browser, one database entry for each. |
+| `recordings.mjs` | Reads recordings, and says how late each press was for the clock it was for. |
 | `chance.mjs` | Random choices that are the same for everyone on the same day. |
 | `simulate.mjs` | Simulated typists, to compare ways of placing the clocks. |
 
@@ -69,4 +70,6 @@ One JSON object a line. Times are in seconds. `late_s` is how far a clock was fr
 | `hop` | hop | `at`, `period_s`, `late_s` for each pad, `chosen`, and which pads had `flies` |
 | `run`, `result` | runs | A word, with `gap_s` between its letters, `presses_s` from the first letter's noon, and `kept`, whether every letter was pressed for. The result lists the gaps. |
 
-In `lines`, `noon` and `runs` we know which clock the person meant, so those recordings show how people's presses fall around noon. That is what every Nomon needs to know to guess well.
+Every Nomon needs to know how people's presses fall around noon to guess well. `aimed` in `recordings.mjs` takes that from a recording. In `lines` and `noon` the page asks for a clock. In the keyboard, the word that someone chooses says what the presses before it were for, and if they undo the word, its presses are left out. `hop` and `runs` don't say which clock a press was for, so `aimed` skips them.
+
+`node kit/simulate.mjs person.jsonl` compares the designs for one person. The simulated typists press as early and late as the person did for letters and in the Noon game. The time to find a clock isn't in a recording, so the table shows two.

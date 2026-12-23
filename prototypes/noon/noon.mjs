@@ -119,7 +119,6 @@ function plot() {
     });
 }
 
-$('save').onclick = () => recorder.download();
 const after = buttonRow($('after'), [['Again', () => {begin(true); plot();}], ['Copy', async button => {
     await navigator.clipboard.writeText(`Noon ${date}\npress ${typical('press')} ms, let go ${typical('release')} ms\n${location.origin}${location.pathname}`);
     button.querySelector('span').textContent = 'Copied';

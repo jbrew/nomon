@@ -6,6 +6,7 @@ import {WordGuesser, alphabet} from '../../kit/words.mjs';
 import {Timing, Lead, orders, inARow, lateness} from '../../kit/timing.mjs';
 import {Typer, UNDO} from '../../kit/typer.mjs';
 import {simulate} from '../../kit/simulate.mjs';
+import {aimed, read, summary, written} from '../../kit/recordings.mjs';
 
 const guesser = new WordGuesser(unigrams);
 const sure = letter => [...alphabet].map(a => a === letter ? 1 : 1e-6);
@@ -153,4 +154,37 @@ test('simulated typists are faster with likely letters first, and not much less 
     const [spread, soonest] = ['spread', 'soonest'].map(order => simulate({order, words: 150}));
     assert.ok(soonest.wpm > spread.wpm * 1.05);
     assert.ok(soonest.wrong < spread.wrong + 0.03);
+});
+
+const lateFor = found => [...alphabet].map(letter => found[letter] ?? 1);
+
+test('a recording says how late each press was for the clock it was meant for', () => {
+    const offered = [{text: 'at', kind: 'whole'}, {text: 'an', kind: 'whole'}, {text: '', kind: 'undo'}];
+    const lines = [
+        {type: 'session', prototype: 'noon'},
+        {type: 'noon', action: 'release', period_s: 2, late_s: -0.02},
+        {type: 'session', prototype: 'lines'},
+        {type: 'letter', wanted: 'b', period_s: 5, late_s: lateFor({b: 0.1})},
+        {type: 'letter', wanted: null, period_s: 5, late_s: lateFor({})},
+        {type: 'choice', word: 'an', period_s: 4, offered, late_s: [0.9, 0.2, 0.5], chosen: 0},
+        {type: 'word', word: 'an', presses: 1},
+        {type: 'session', prototype: 'keyboard'},
+        {type: 'letter', period_s: 5, late_s: lateFor({a: 0.03})},
+        {type: 'letter', period_s: 5, late_s: lateFor({t: 0.04, n: -0.3})},
+        {type: 'word', period_s: 4, offered, late_s: [0.05, 0.9, 1], chosen: 0},
+    ];
+    assert.deepEqual(aimed(read(written(lines))), [
+        {prototype: 'noon', kind: 'release', late: -0.02, period: 2},
+        {prototype: 'lines', kind: 'letter', late: 0.1, period: 5}, {prototype: 'lines', kind: 'word', late: 0.2, period: 4},
+        {prototype: 'keyboard', kind: 'letter', late: 0.03, period: 5}, {prototype: 'keyboard', kind: 'letter', late: 0.04, period: 5},
+        {prototype: 'keyboard', kind: 'word', late: 0.05, period: 4},
+    ]);
+    const undo = {type: 'word', period_s: 4, offered, late_s: [1, 1, 0], chosen: 2};
+    assert.equal(aimed([...lines, undo]).length, 3, 'an undone word says nothing about its presses');
+    assert.equal(aimed([...lines, lines[8], undo]).length, 6, 'clearing a word leaves the one before it');
+});
+
+test('the summary has the middle press, and how near it nine of ten are', () => {
+    assert.deepEqual(summary([0.3, 0.1, 0.2, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), {count: 10, middle: 0.1, within: 0.3 - 0.1});
+    assert.throws(() => read('{"a": 1}'));
 });

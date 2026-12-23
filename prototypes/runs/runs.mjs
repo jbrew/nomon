@@ -106,7 +106,6 @@ listen({surfaces: [$('main')], down: (_, time) => {
     if (phase === 'over') after.press(time);
     else if (!rest.press(time)) press(time);
 }});
-$('save').onclick = () => recorder.download();
 
 begin();
 window.game = {get run() { return run; }, get phase() { return phase; }, get gap() { return gap; }, runs: () => runs};
