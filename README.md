@@ -30,7 +30,13 @@ The highest-scoring distinct words appear in descending order, left to right and
 
 Experiment reports set `words_per_letter` to `null` for all three ranked layouts. The `likely_count` field records the configured total for Likely and is `null` for other layouts. Each action's `enter_clocks` lists the actual choices, including controls.
 
-All QuickClick layouts hide **Undo** when the text is empty and there is no spelling to clear. Undo reappears when you start spelling or commit a word. Deleting the only word leaves **Restore** available and hides Undo. A hidden clock takes no share of the timing cycle.
+### Switches and Undo
+
+In two-switch mode, the blue **Space** and green **Enter** headings match the default clock colors. Original shows both headings above its mixed grid. The other layouts show each heading above its group. In single-switch mode, use Space for the group with orange targets.
+
+While QuickClick is updating predictions, you can keep spelling. Word choices are unavailable until the current predictions arrive. Any old choices still visible turn grey immediately. QuickClick ignores Enter during this wait and discards replies for earlier input. A held Enter key cannot select the next word automatically.
+
+At a word boundary, **Undo “coffee”** removes the committed word *coffee*. During spelling, **Undo spelling** clears the unfinished word and keeps earlier words. EOW calls this action **Clear spelling** and also clears saved spelling passes. All layouts hide Undo when there is nothing to remove. Deleting the only word leaves **Restore** available and hides Undo. A hidden clock takes no share of the timing cycle.
 
 During continuous typing, `top6` and `top` each offer up to three Enter clocks on an empty keyboard, four at subsequent word starts and eight mid-word. `top6` can use all six prediction slots for either kind of prediction, while `top` reserves three slots for each kind.
 

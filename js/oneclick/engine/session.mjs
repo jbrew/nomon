@@ -167,11 +167,12 @@ export function createOneClickEngine({spin = false,
     const formattedObservations = (rows = observations) => rows.map(row => ({distrib: row.map((logProb, i) => ({text: alphabet[i], logProb}))}));
     function undoTarget() {
         if (observations.length || end?.previous) {
-            return cycle || end ? {text: 'Clear spelling'} : {text: 'to cursor', style: 'italic'};
+            if (replay) return {text: 'to cursor', style: 'italic'};
+            return {text: 'Clear spelling', label: end ? 'Clear spelling' : 'Undo spelling'};
         }
         if (!history.length) return null;
         const text = typed.slice(history.at(-1).length).trim();
-        return cycle || end ? {text} : {text: text.toLowerCase(), style: 'bold'};
+        return replay ? {text: text.toLowerCase(), style: 'bold'} : {text, label: 'Undo “' + text + '”'};
     }
     function undoWord() {
         const previous = history.pop();
@@ -193,7 +194,8 @@ export function createOneClickEngine({spin = false,
                 effects.push({...request, spin, distribs: formattedObservations(rows)});
             }
         } else {
-            effects.push({...request, distribs: formattedObservations(), ...(end && {eowRevision: end.revision})});
+            const revision = end ? {eowRevision: end.revision} : replay ? {} : {wordRevision: spellingRevision};
+            effects.push({...request, distribs: formattedObservations(), ...revision});
         }
         // Clear expired choices immediately, even when the next reply is slow.
         // EOW rebuilds its menu separately on every action.
@@ -446,6 +448,9 @@ export function createOneClickEngine({spin = false,
                 if (alphabet.every((_, i) => matrix[i])) responseCompleted(event.time);
                 break;
             case 'prediction-response':
+                // Older synchronous callers supply untagged replies. Both browser
+                // transports echo the request revision, even across reconnects.
+                if (event.wordRevision !== undefined && (event.wordRevision !== spellingRevision || wordComplete)) break;
                 if (cycle) {
                     const choices = cycle.receive(event.spin, event.data);
                     if (!choices) break;
@@ -506,7 +511,7 @@ export function createOneClickEngine({spin = false,
                 break;
             }
             case 'enter': {
-                if (!ready || !valid.length || ((end || cycle) && !wordComplete)) break;
+                if (!ready || !valid.length || (!replay && !wordComplete)) break;
                 lastSelection = closest(words, valid, event.time);
                 const {id: winner, location} = lastSelection;
                 const selectedCommand = command;

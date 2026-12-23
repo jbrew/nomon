@@ -139,6 +139,8 @@ The engine waits for one reply per requested length and ignores stale revisions 
 
 ## Restore after a word deletion
 
+Use `snapshot.undo_hint.label` to draw the action, for example **Undo “Coffee”**, **Undo spelling**, or **Clear spelling** in the EOW menu. The hint is null when there is no Undo target. The logical action stays `Undo` in trial data.
+
 Undo is available only while there is a pending spelling, a saved EOW pass or a committed word. On an empty keyboard the remaining choices share the full turn. The Undo ID stays reserved, so use each clock's `active` flag to determine visibility. If there are no predictions or commands, the Enter group can be empty. Historical `letterModel: 'replay'` traces keep their original clock spacing.
 
 When Undo deletes a committed word, the next word-start response makes `snapshot.restore_id` available on every layout. Check for a defined ID because 0 is valid. Spin also retains `snapshot.spin.restore_id`. Select the clock through the usual Enter event. Its engine label contains the exact deleted text. The browser adds **↶** in Original or **Restore “…”** elsewhere, and records the choice as `kind: 'restore'` in the active menu.
@@ -157,7 +159,7 @@ A new letter or commit clears the offer. Undo during an unfinished spelling, inc
 | `prediction-response` | `data: {prefix: [{text, logprob}], best: [{text, logprob}]}`, `time` | Deduplicates/ranks predictions; on readiness, assigns word clocks and rephases letters. |
 | `frame` | `group: 'letters'` or `'words'`, `time` | Advances that group by one phase bin and updates its last-frame timestamp. For replay only, an optional positive integer `ticks` combines consecutive frames of the same group. Use the last frame’s time and do not combine frames across a press or other change to the clocks. |
 | `space` | `time` | Appends a letter-likelihood row and requests predictions. Ignored before readiness. |
-| `enter` | `time` | Chooses the nearest active word clock, commits or undoes, clears observations, and requests predictions. Ignored before readiness. |
+| `enter` | `time` | Chooses the nearest active word clock, commits or undoes, clears observations, and requests predictions. Ignored until the current word predictions are ready. |
 | `speed-change` | `index`, optional `group` | Defaults to `letters` and resets letter phases and period when typing. With `group: 'words'`, sets the word period, rounds the first active choice in each affected row to the nearest new phase and spaces the rest evenly. Both EOW menu rows follow the word period. Predictions and pending input are preserved. |
 | `idle` | none | Offers the configured idle command until the next Space or Enter. In single-switch mode the browser sends it when the first unpressed word window ends and letters regain focus. In two-switch mode it sends it after 10 seconds of inactivity. |
 | `word-clock-reflow` | none | Rebuilds word placement and resets active word phases; the browser sends this on resize. |
@@ -167,14 +169,18 @@ The browser sends separate letter and word frame events with separate timestamp 
 Effects are data, not automatically executed operations:
 
 ```js
-{type: 'predict-words', left: 'we like ', numBest: 10, numPrefix: 25,
+{type: 'predict-words', wordRevision: 6, left: 'we like ', numBest: 10, numPrefix: 25,
  distribs: [{distrib: [{text: 'a', logProb: -2.1}, /* 26 more */]}],
  config: 'nomon'}
 ```
 
 `prediction-transport.mjs` maps these effects to TextSlinger WebSocket requests or the selected legacy HTTP endpoints. It delivers response events back to `Keyboard`, which supplies timestamps and dispatches them. URLs and HTTP stay outside the engine. Predictors provide likelihoods with the existing field names: `logProb` for characters/observations and `logprob` for word candidates.
 
+Original, Top, Top5, Top6 and Likely include `wordRevision` on each request. Copy it to the corresponding `prediction-response` event. Superseded and duplicate tagged replies are ignored. Untagged replies remain supported for synchronous callers that guarantee ordering. EOW and Spin retain their own revision fields.
+
 ## Snapshot contract
+
+Only offer Enter when `word_response_complete` is true and `valid_word_indices` is nonempty. While waiting, the snapshot can retain the old arrangement for drawing greyed clocks. Space can still add letters. Trial reports count zero selectable Enter clocks during that wait and omit ignored presses.
 
 - `layout_revision`: increments when word placement is rebuilt; renderers use it to avoid resetting widgets on incomplete responses.
 - `ready`, `rotate_index`, `typed`, `typed_versions`: readiness, current speed index, committed left context, and Undo history.

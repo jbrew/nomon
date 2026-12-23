@@ -116,10 +116,8 @@ export class EndOfWord {
     }
 
     actions(length, undoHint) {
-        const undoLabel = length || this.previous ? 'Clear spelling'
-            : undoHint ? 'Undo “' + undoHint.text + '”' : 'Undo';
         return [
-            {command: 'undo', label: undoLabel, active: !!undoHint},
+            {command: 'undo', label: undoHint?.label ?? 'Undo', active: !!undoHint},
             {command: 'back', label: 'Go back', active: true},
             {command: 'settings', label: 'Settings', active: true},
             {command: 'spell-again', label: 'Spell again', active: length > 0}

@@ -12,13 +12,6 @@ import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
 
 import {makeCorsRequest} from "../cors_request.js";
 
-/**
- * How long, in ms, word predictions can take after a press before the word clocks on
- * screen are greyed out as out of date. Quicker replies leave them alone, so fast typing
- * doesn't flicker.
- * @type {number}
- */
-const words_loading_delay = 300;
 const eow_wait_ms = 2000;
 
 /**
@@ -82,7 +75,7 @@ export class Keyboard{
             this.focus_label.hidden = false;
             // The drawing surfaces are shared by every clock in the keyboard,
             // including those recreated on resize or after a prediction reply.
-            this.clockface_canvas.focus = this.clockface_canvas_word.focus = this.focus;
+            this.keygrid_canvas.focus = this.clockface_canvas.focus = this.clockface_canvas_word.focus = this.focus;
         }
         this.run_on_focus = false;
 
@@ -90,11 +83,10 @@ export class Keyboard{
            if (trial && (e.key === "Tab" || e.target.id === "trial-finish")) return;
            e.preventDefault();
            if (this.focus && (e.key !== " " || e.repeat)) return;
-           if (switchHeadings && (e.repeat || this.engine_snapshot.eow?.view === 'waiting')) return;
+           if ((e.repeat && (switchHeadings || e.key === 'Enter')) || this.engine_snapshot.eow?.view === 'waiting') return;
            if (this.focus?.loadingWords) return;
            const words = this.focus ? !this.settings?.open && this.focus.group === 'words' : e.key === "Enter";
-           if (words && !this.settings?.open && (!this.valid_word_indices.length ||
-               (switchHeadings && !this.engine_snapshot.word_response_complete))) return;
+           if (words && !this.settings?.open && !this.can_select_word()) return;
            if (this.press_sign && (e.key === " " || e.key === "Enter")) this.press_sign.show(words);
            // While Settings is open, it takes the switch presses.
            if (this.settings && this.settings.open) {
@@ -182,6 +174,7 @@ export class Keyboard{
      * Dispatches host events, renders engine state, and executes prediction effects.
      */
     send_engine_event(event){
+        if (event.type === 'enter' && !this.can_select_word()) return this.engine_snapshot;
         if (this.trial?.finished && (event.type === 'space' || event.type === 'enter')) return this.engine_snapshot;
         const {snapshot, effects} = this.engine.dispatch(event);
         const previous = this.engine_snapshot;
@@ -238,6 +231,7 @@ export class Keyboard{
                 }
             } else if (previous.word_response_complete && !snapshot.word_response_complete) {
                 this.show_words_loading(true);
+                this.render_word_clocks();
             }
             const action = event.type === 'enter' || (event.type === 'space' && previous.eow?.view === 'menu');
             if (action && (snapshot.typed !== previous.typed)) {
@@ -281,7 +275,7 @@ export class Keyboard{
         this.clockgrid.update_word_clocks(state.words_by_letter);
         this.eowgrid.update(state.best_words, state.literal_word);
         const command = state.valid_word_indices.includes(CLOCK_IDS.command) ? state.words.clocks[CLOCK_IDS.command].label : null;
-        this.wordgrid.update([], state.undo_hint, command);
+        this.wordgrid.update([], state.undo_hint?.label, command);
     }
 
     render_focus(initial = false){
@@ -340,28 +334,21 @@ export class Keyboard{
      * Greys out the word clocks while newer word predictions load, so it is clear that the
      * words on screen are from before the last press. Called with false when the new words
      * arrive; they are then drawn as usual.
-     * @param {boolean} loading - Whether a word prediction request is outstanding.
+     * @param {boolean} stale - Whether a word prediction request is outstanding.
      */
-    show_words_loading(loading){
-        clearTimeout(this.words_loading_timer);
-        if (loading) {
-            this.words_loading_timer = setTimeout(() => {
-                this.set_word_clocks_stale(true);
-                this.render_word_clocks();
-            }, words_loading_delay);
-        } else {
-            this.set_word_clocks_stale(false);
-        }
-    }
-
-    set_word_clocks_stale(stale){
+    show_words_loading(stale){
         if (topLayout) {
             this.clockgrid.stale = stale;
             return;
         }
+        this.wordgrid.stale = stale;
         for (const clock of this.clockgrid.clocks.concat(this.eowgrid.clocks)) {
             if (clock.is_word_clock) clock.stale = stale;
         }
+    }
+
+    can_select_word(){
+        return this.engine_snapshot.word_response_complete && this.valid_word_indices.length > 0;
     }
 
     /**

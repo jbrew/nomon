@@ -245,6 +245,45 @@ test('wordsPerLetter caps the completions in one key and keeps the clock IDs',()
  assert.equal(one.s.words.clocks[CLOCK_IDS.undo].label,'Undo');
  for(const wordsPerLetter of [0,4,1.5])assert.throws(()=>createOneClickEngine({wordsPerLetter}),/wordsPerLetter/);
 });
+test('only the current spelling can enable Enter, including after a commit or Undo', () => {
+ for (const config of [{wordsPerLetter:1},{wordsPerLetter:3},{top5:true},{top6:true},{likelyCount:3}]) {
+  const engine=createOneClickEngine({...config,commands:[{idle:true,label:'Settings'}]});
+  const send=type=>engine.dispatch({type,time:engine.getSnapshot().words?.latest_time ?? 0});
+  const reply=({wordRevision},text)=>engine.dispatch({type:'prediction-response',wordRevision,
+   time:engine.getSnapshot().words?.latest_time ?? 0,data:{prefix:[{text,logprob:-1}]}}).snapshot;
+  const blocked=()=>{
+   const before=engine.getSnapshot();
+   assert.equal(before.word_response_complete,false);
+   assert.deepEqual(enterClockSnapshot(before,0).enter_clocks,[]);
+   assert.deepEqual(send('enter'),{snapshot:before,effects:[]});
+  };
+  const first=send('initialize').effects[0];
+  reply(first,'coffee');
+  const a=send('space').effects[0];
+  blocked();
+  const b=send('space').effects[0];
+  assert.ok(b.wordRevision > a.wordRevision);
+  reply(a,'stale');
+  send('word-clock-reflow');
+  send('idle');
+  blocked();
+  const fresh=reply(b,'Coffee');
+  assert.equal(fresh.undo_hint.label,'Undo spelling');
+  assert.deepEqual(reply(a,'stale'),fresh);
+  assert.deepEqual(reply(b,'duplicate'),fresh);
+  pressWithOffset(engine,fresh.valid_word_indices[0],0);
+  blocked();
+  loadOffsetWord(engine);
+  assert.equal(engine.getSnapshot().undo_hint.label,'Undo “Coffee”');
+  pressWithOffset(engine,CLOCK_IDS.undo,0);
+  blocked();
+  reply(b,'stale');
+  blocked();
+  loadOffsetWord(engine);
+  assert.equal(engine.getSnapshot().undo_hint,null);
+  assert.ok(engine.getSnapshot().restore_id !== undefined);
+ }
+});
 test('Undo uses a clock only while a spelling or committed word can be removed', () => {
  for (const layout of [{wordsPerLetter:1},{wordsPerLetter:3},{top5:true},{top6:true},{likelyCount:3}]) {
   const engine=offsetEngine({...layout,commands:[{idle:true,label:'Settings',preserveInput:true}]});

@@ -206,7 +206,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
                     continue;
                 }
                 if (eowRevision === undefined) {
-                    queue(wordRequest(effect), decode, respond);
+                    queue(wordRequest(effect), decode, event => respond({...event, wordRevision: effect.wordRevision}));
                     continue;
                 }
                 // Same spelling and revision, different lanes. A commit or Undo

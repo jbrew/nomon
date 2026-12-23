@@ -456,6 +456,89 @@ async function checkWordsPerLetter(browser) {
  await page.close();
 }
 
+async function checkSwitchCues(browser) {
+ const page = await browser.newPage({viewport:{width:1280,height:820}});
+ page.setDefaultTimeout(8000);
+ const errors = [], requests = [];
+ page.on('pageerror',error => errors.push(error.message));
+ const socket = await mockTextSlinger(page,'subword',requests,() => ['coffee','tea','milk','cake','hot','sugar']);
+ for (const domain of ['code.jquery.com','fonts.googleapis.com']) {
+  await page.route('https://'+domain+'/**',route=>route.fulfill({body:''}));
+ }
+ const ready = () => page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
+ const shot = async name => {
+  if (process.env.QUICKCLICK_CUES) await page.screenshot({path:process.env.QUICKCLICK_CUES+'/'+name+'.png'});
+ };
+ const labels = () => page.evaluate(() => {
+  const k=testKeyboard, drawn=[];
+  const context=CanvasRenderingContext2D.prototype;
+  const fill=context.fillText;
+  context.fillText=function(text,...args) {
+   drawn.push(text);
+   return fill.call(this,text,...args);
+  };
+  try { k.keygrid.draw_layout(); k.render_word_clocks(); }
+  finally { context.fillText=fill; }
+  return drawn;
+ });
+ for (const layout of ['inline','top','top5','top6','likely']) {
+  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?layout=${layout}&experiment=1&reference=coffee`);
+  await page.evaluate(async () => {
+   const mod = await import(document.getElementById('quickclick-module').src);
+   window.testKeyboard = mod.keyboard;
+   clearInterval(mod.animationTimer);
+   testKeyboard.audio_checkbox.checked = false;
+  });
+  await ready();
+  await page.keyboard.press('Space');
+  const initial=await labels();
+  for (const key of ['SPACE','ENTER']) assert.equal(initial.filter(t=>t===key).length,1);
+  const dots=await page.evaluate(() => {
+   const k=testKeyboard, grid=k.clockgrid;
+   k.animate();
+   const sample=({x_pos,y_pos,radius,angle,hand_canvas}) => Array.from(hand_canvas.ctx.getImageData(
+    x_pos+radius*Math.cos(angle),y_pos+radius*Math.sin(angle),1,1).data).slice(0,3);
+   return [sample(grid.clocks[grid.get_letter_clock_index(0)]),
+    sample(grid.get_clock_for_word_logical_index(k.valid_word_indices[0],k.wordgrid))];
+  });
+  assert.deepEqual(dots,[[0,86,255],[36,138,61]]);
+  socket.holdNext=true;
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>quickClickExperiment.report().actions.length),1);
+  assert.ok(await page.evaluate(() => {
+   const k=testKeyboard;
+   return !k.engine_snapshot.word_response_complete && k.valid_word_indices.every(id=>
+    k.clockgrid.get_clock_for_word_logical_index(id,k.wordgrid).inactive);
+  }));
+  assert.ok(socket.release);
+  socket.release();
+  await ready();
+  assert.ok((await labels()).includes('Undo spelling'));
+  await shot(layout+'-spelling');
+  const coffee=await page.evaluate(()=>testKeyboard.engine_snapshot.words.clocks.find(c=>c.active&&c.label==='coffee').id);
+  await aimAt(page,coffee);
+  socket.holdNext=true;
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>testKeyboard.typed),'coffee ');
+  assert.equal(await page.evaluate(()=>quickClickExperiment.report().actions.length),2);
+  assert.ok(socket.release);
+  socket.release();
+  await ready();
+  assert.ok((await labels()).includes('Undo “coffee”'));
+  await shot(layout+'-committed');
+  await aimAt(page,85);
+  await page.keyboard.press('Enter');
+  await ready();
+  assert.equal(await page.evaluate(()=>quickClickExperiment.report().actions.at(-1).choice),'Undo');
+  assert.deepEqual(await page.evaluate(()=>testKeyboard.typed),'');
+ }
+ assert.deepEqual(errors,[]);
+ await page.close();
+ console.log('Switch headings, clock colours, contextual Undo and blocked stale selections passed');
+}
+
 async function checkTopLayout(browser, layoutName) {
  const top5 = layoutName === 'top5';
  const likely = layoutName === 'likely';
@@ -486,6 +569,7 @@ async function checkTopLayout(browser, layoutName) {
    return {
     rows:keygrid.target_layout.map(row => row.length),
     letters:clockgrid.clocks.map(c => c.text),
+    typed:state.typed.trim(),
     settingsDrawn:clockgrid.wordClocks.has(86),
     undoDrawn:clockgrid.wordClocks.has(85),
     words:state.valid_word_indices.map(id => {
@@ -502,7 +586,8 @@ async function checkTopLayout(browser, layoutName) {
   assert.equal(layout.settingsDrawn,settings);
   assert.equal(layout.undoDrawn,undo);
   assert.ok(layout.words.every(([,inPlace,matched]) => inPlace && matched));
-  const actions = [...(undo ? ['Undo'] : []),...(settings ? ['Settings'] : [])];
+  const undoLabel = cardCount === midWord ? 'Undo spelling' : 'Undo “'+layout.typed+'”';
+  const actions = [...(undo ? [undoLabel] : []),...(settings ? ['Settings'] : [])];
   assert.equal(layout.words.length,cardCount + actions.length);
   assert.deepEqual(layout.words.slice(cardCount).map(c => c[0]),actions);
   if (ranked) {
@@ -653,6 +738,7 @@ try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
  await checkRowColumn(browser, `http://127.0.0.1:${server.address().port}`);
  await checkModuleURLs('rowcol.html');
+ await checkSwitchCues(browser);
  await checkSpin(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkEow(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkSingleSwitch(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);

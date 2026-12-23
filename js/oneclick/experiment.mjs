@@ -3,7 +3,8 @@ import {CLOCK_IDS} from './engine/session.mjs';
 // Use the engine's active order, including controls and duplicate labels with
 // distinct IDs. An Enter can clear the observations or dismiss Settings.
 export function enterClockSnapshot(before, time) {
-    const {words, valid_word_indices: ids} = before;
+    const {words, valid_word_indices} = before;
+    const ids = before.word_response_complete === false ? [] : valid_word_indices;
     const letters = before.observations.length;
     const clocks = ids.map(id => {
         const {label, phase} = words.clocks[id];
