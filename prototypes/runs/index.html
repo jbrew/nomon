@@ -25,6 +25,7 @@
         #best { margin: 0; font-size: clamp(28px, 6vw, 48px); font-weight: 600; font-variant-numeric: tabular-nums; }
         #end div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
         @media (max-aspect-ratio: 1) { #letters { grid-template-columns: repeat(3, 1fr); } }
+        @media (min-aspect-ratio: 1) and (max-height: 420px) { #letters { grid-template-columns: repeat(6, 1fr); } #gaps { height: 40px; } }
     </style>
 </head>
 <body>
