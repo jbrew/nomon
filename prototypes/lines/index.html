@@ -19,23 +19,35 @@
         #line .now i { position: absolute; left: 0; top: 82%; font: 600 .5em/1 system-ui; font-style: normal; color: var(--word); white-space: nowrap; }
         #letters { min-height: 0; display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: 2px; padding: 10px; }
         #letters .clock { padding: 4px; }
-        #letters .away { visibility: hidden; }
+        #words { display: none; grid-auto-flow: column; grid-auto-columns: 1fr; min-height: 84px; border-bottom: 1px solid var(--line); }
+        #words .clock { padding: 6px 10px; border-left: 1px solid color-mix(in srgb, var(--line) 25%, var(--page)); }
+        #words .clock:first-child { border-left: 0; }
+        #words .literal span { font-style: italic; color: var(--faint); }
+        #words .undo { --color: var(--faint); }
+        main.words { grid-template-rows: auto auto 1fr; }
+        main.words #words { display: grid; }
+        /* While a long press is down, only the words can be chosen */
+        main.choosing #letters { opacity: .15; }
+        main.choosing #words { background: color-mix(in srgb, var(--word) 12%, var(--page)); }
         #end { display: none; place-content: center; justify-items: center; gap: 16px; text-align: center; cursor: auto; }
-        main.over #letters { display: none; }
+        main.over :is(#letters, #words) { display: none; }
         main.over #end { display: grid; }
         #end p { margin: 0; font-size: clamp(20px, 4vw, 32px); font-variant-numeric: tabular-nums; }
         #end div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+        @media (max-aspect-ratio: 1) { #words { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 52px; min-height: 156px; } }
     </style>
 </head>
 <body>
     <header class="bar">
         <a class="button" href="../../" aria-label="All prototypes">←</a>
         <h1>Opening lines</h1>
+        <label>Switches <select id="switches"><option value="1">1</option><option value="long">1, long press</option><option value="2">2</option></select></label>
         <button id="undo" aria-label="Clear the word">⌫</button>
         <button id="save">Presses ↓</button>
     </header>
     <main id="main">
         <div id="line"></div>
+        <div id="words"></div>
         <div id="letters"></div>
         <div id="end">
             <p id="from"></p>

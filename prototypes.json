@@ -113,7 +113,7 @@
         "by": "Jamie Brew",
         "kind": "game",
         "idea": "Type how a novel begins",
-        "open": {"1": "prototypes/lines/"},
+        "open": {"1": "prototypes/lines/", "2": "prototypes/lines/?switches=2"},
         "source": "https://github.com/jbrew/nomon/tree/main/prototypes/lines",
         "picture": "lines"
     },

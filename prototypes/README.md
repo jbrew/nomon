@@ -37,7 +37,7 @@ A push to `main` publishes the site.
 
 `noon/` is one clock at a time. In half the rounds you press at noon and in half you let go at noon, at the same speeds, so it shows whether letting go is as accurate as pressing. The long press depends on that.
 
-`lines/` has you type the first line of a novel with one switch. A word is done when it is the likeliest guess, so close presses are good enough. More letters appear with each word.
+`lines/` has you type the first line of a novel. More letters appear with each word. With one switch, a word is done when it is the likeliest guess, so close presses are good enough. With two switches (`?switches=2`), or with a long press on one (`?switches=long`), you choose each word from the guesses, as in the keyboards. A wrong word isn't written.
 
 `hop/` is a frog that hops to the pad whose clock is at noon. It is for people who don't read yet, and it shows that Nomon can choose anything on a screen.
 

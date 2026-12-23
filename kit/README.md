@@ -64,6 +64,7 @@ One JSON object a line. Times are in seconds. `late_s` is how far a clock was fr
 | `letter` | keyboard, lines | `at`, `period_s`, `late_s`, `chances` (how likely each letter was before the press), `lead_s`. In lines also `word` and `wanted`, the letter the person was asked for. |
 | `word` | keyboard | `at`, `period_s`, `offered`, `late_s` for each, `chosen`, and `pressed_s`, how long the switch was down |
 | `word`, `clear`, `result` | lines | A finished word, a cleared one, and a finished line, with the number of presses |
+| `choice` | lines | A press for a word: `at`, `period_s`, `word`, which is the one the person was asked for, `offered`, `late_s` for each, `chosen`, and `pressed_s`, how long the switch was down |
 | `noon` | noon | `at`, `action` (`press` or `release`), `period_s`, `late_s` |
 | `hop` | hop | `at`, `period_s`, `late_s` for each pad, `chosen`, and which pads had `flies` |
 | `run`, `result` | runs | A word, with `gap_s` between its letters, `presses_s` from the first letter's noon, and `kept`, whether every letter was pressed for. The result lists the gaps. |
