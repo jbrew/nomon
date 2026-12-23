@@ -882,7 +882,8 @@ export class Clock{
             var font_height = this.is_word_clock || this.card_label ? this.radius * (this.text_scale || 1.4) : this.radius * letter_scale;
             ctx.font = weight + font_height.toString().concat("px " + getFontFamily());
 
-            var rendered_text = this.card_label ? this.text : this.text.replace(/ /g, "_");
+            // Mark a standalone space key, but keep spaces in labels such as Restore “coffee”.
+            var rendered_text = this.text === " " ? "_" : this.text;
             // If a word-clock text would overflow its cell, shrink the font to fit
             // (with a 0.5x floor so it stays readable for very long words).
             var hint = this.hint;
@@ -1636,7 +1637,7 @@ export class WordGrid{
      * Updates the word options and redraws the grid with clocks.
      * @param {Array} word_options - Array of word option objects with text, type, and display properties.
      * @param {Object|null} undo_hint - What selecting UNDO would discard, drawn beside the
-     *   "UNDO" label: {text: String, style: "bold"|"italic"}. Null draws "UNDO" bare.
+     *   "UNDO" label: {text: String, style: "bold"|"italic"}. Null hides Undo.
      * @param {string|null} command - The command the letters typed so far can open ("Settings"
      *   after "set"), drawn at the right of the Undo row in the Finish the word card. Null hides it.
      */
@@ -1793,12 +1794,12 @@ export class WordGrid{
             const y_center = y_start + option_height / 2;
             const clock = this.clocks[i];
 
-            // Skip drawing a non-UNDO slot when its word is empty (e.g. the argmax slot
-            // before the user has clicked anything). Marking the clock filler prevents
-            // the animator from drawing its hand too.
+            // Settings can still use the right side of an otherwise empty Undo row.
+            // Mark unused clocks as filler so the animator also skips their hands.
             var is_undo_slot = (i === this.n_words - 1);
-            if (!is_undo_slot && (option === undefined || option === "")) {
+            if (is_undo_slot ? !this.undo_hint : !option) {
                 clock.filler = true;
+                if (is_undo_slot) this.draw_command(ctx, font_size, y_center);
                 continue;
             }
             clock.filler = false;

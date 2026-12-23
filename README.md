@@ -30,7 +30,9 @@ The highest-scoring distinct words appear in descending order, left to right and
 
 Experiment reports set `words_per_letter` to `null` for all three ranked layouts. The `likely_count` field records the configured total for Likely and is `null` for other layouts. Each action's `enter_clocks` lists the actual choices, including controls.
 
-Including Undo, `top6` and `top` each offer up to four Enter clocks at word start and eight mid-word during continuous typing. The difference is that `top6` can use all six prediction slots for either kind of prediction, while `top` reserves three slots for each kind.
+All QuickClick layouts hide **Undo** when the text is empty and there is no spelling to clear. Undo reappears when you start spelling or commit a word. Deleting the only word leaves **Restore** available and hides Undo. A hidden clock takes no share of the timing cycle.
+
+During continuous typing, `top6` and `top` each offer up to three Enter clocks on an empty keyboard, four at subsequent word starts and eight mid-word. `top6` can use all six prediction slots for either kind of prediction, while `top` reserves three slots for each kind.
 
 In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch mode, **Settings** appears below it after 10 seconds without a switch press. Press Enter when its clock reaches noon to open Settings. Your partial word and predictions are preserved. The next Space or Enter press dismisses the Settings clock, and leaving Settings restarts the timer. While hidden, the clock takes no share of the Enter timing cycle.
 
@@ -154,7 +156,9 @@ Try [Likely with faster words and extra time for letters](http://127.0.0.1:8000/
 
 #### Opening Settings with Space
 
-In EOW, open **More** or **End of word** and select **Settings** when the action clocks are active. In the other layouts, let a full word window pass without pressing Space. When focus returns to letters, **Settings** appears in grey alongside Undo. The keyboard redistributes the word clocks while they are inactive. The next time the word targets turn orange, press Space at noon on Settings. It stays available on subsequent word windows until you press Space.
+In EOW, open **More** or **End of word** and select **Settings** when the action clocks are active. Spin has no Settings clock. In the other layouts with Settings, let a full word window pass without pressing Space. When focus returns to letters, **Settings** appears in grey even if Undo is hidden. The keyboard redistributes the word clocks while they are inactive. The next time the word targets turn orange, press Space at noon on Settings. It stays available on subsequent word windows until you press Space.
+
+If the prediction service returns no words and there is nothing to undo, focus stays on letters. Layouts with an idle Settings clock offer it after 10 seconds without a press.
 
 From the start of letter focus at the default speeds, Settings appears after about 10.96 seconds and becomes selectable after about 16.44 seconds. After a word commit, those times are about 5.48 and 10.96 seconds from the arrival of the new predictions.
 
@@ -311,7 +315,7 @@ How many Space presses does each additional prediction save? Run each of the 348
 
 Both Space and Enter have **0 ms added timing noise**. The simulator waits for the target clock and applies its usual learned delay. It selects a matching prediction first, then a matching **As typed** spelling before considering Undo. The experiment uses TextSlinger subword, Bloom, speed 5 and up to one planned retry per word. It measures utility with precise timing and excludes human visual search time.
 
-For a setting of N, the keyboard normally has N + 1 Enter clocks at word start (predictions plus Undo) and N + 2 after a letter (also the literal). The runner checks the actual menus, count setting, both noise levels, zero jitter and intended Enter choices. All five versions of each phrase run consecutively. A ten-phrase Williams design balances order. Over 348 phrases, each count appears in each position 69 or 70 times and each ordered transition within a phrase occurs 69 or 70 times.
+With N predictions, Likely normally has N Enter clocks on an empty keyboard, N + 1 at later word starts (predictions plus Undo) and N + 2 after a letter (also the literal). Earlier runs included Undo even on an empty keyboard. The runner checks the actual menus, count setting, both noise levels, zero jitter and intended Enter choices. All five versions of each phrase run consecutively. A ten-phrase Williams design balances order. Over 348 phrases, each count appears in each position 69 or 70 times and each ordered transition within a phrase occurs 69 or 70 times.
 
 #### Run on Houston
 

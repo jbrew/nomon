@@ -97,12 +97,12 @@ test('Enter uses the learned offset by default after three commits, with an expl
   trainOffset(enabled, count, .1); trainOffset(disabled, count, .1);
   assert.deepEqual(enabled.getSnapshot(), disabled.getSnapshot());
   const before = enabled.getSnapshot(), word = before.valid_word_indices[0];
-  // Near the decision boundary: noon-only selection picks Undo, while the learned
-  // positive delay makes the late word click more likely once bootstrap completes.
+  // Only the word is available before the first commit. Once Undo competes,
+  // the learned positive delay favors the late word after bootstrap.
   const compensated = pressWithOffset(enabled, word, .23);
   const uncompensated = pressWithOffset(disabled, word, .23);
-  assert.equal(uncompensated.last_selection.id, CLOCK_IDS.undo);
-  assert.equal(compensated.last_selection.id, count < 3 ? CLOCK_IDS.undo : word);
+  assert.equal(uncompensated.last_selection.id, count ? CLOCK_IDS.undo : word);
+  assert.equal(compensated.last_selection.id, count && count < 3 ? CLOCK_IDS.undo : word);
   if (count === 3) {
    assert.equal(compensated.typed, 'hello '.repeat(4));
    assert.ok(Math.abs(compensated.delay_model.mu - (.9 * before.delay_model.mu + .1 * .23)) < 1e-10);
@@ -241,9 +241,48 @@ test('wordsPerLetter caps the completions in one key and keeps the clock IDs',()
  const three=placed({}),one=placed({wordsPerLetter:1});
  assert.deepEqual(three.texts,{t:['the','they','that']});
  assert.deepEqual(one.texts,{t:['the'],a:['and'],y:['you']});
- assert.deepEqual(one.s.valid_word_indices,[0,57,72,CLOCK_IDS.undo]);
+ assert.deepEqual(one.s.valid_word_indices,[0,57,72]);
  assert.equal(one.s.words.clocks[CLOCK_IDS.undo].label,'Undo');
  for(const wordsPerLetter of [0,4,1.5])assert.throws(()=>createOneClickEngine({wordsPerLetter}),/wordsPerLetter/);
+});
+test('Undo uses a clock only while a spelling or committed word can be removed', () => {
+ for (const layout of [{wordsPerLetter:1},{wordsPerLetter:3},{top5:true},{top6:true},{likelyCount:3}]) {
+  const engine=offsetEngine({...layout,commands:[{idle:true,label:'Settings',preserveInput:true}]});
+  const reply=()=>engine.dispatch({type:'prediction-response',time:engine.getSnapshot().words.latest_time,
+   data:{prefix:['cat','sat','on'].map((text,i)=>({text,logprob:-i}))}}).snapshot;
+  const check=(s,available)=>{
+   assert.equal(s.words.clocks[CLOCK_IDS.undo].active,available);
+   assert.equal(Boolean(s.undo_hint),available);
+   assert.equal(enterClockSnapshot(s,0).enter_clocks.some(c=>c.kind==='undo'),available);
+   const ids=s.valid_word_indices;
+   assert.deepEqual(ids.map(id=>s.words.phases[id]),ids.map((_,i)=>Math.floor(i*s.words.num_divs_time/ids.length)));
+  };
+  const initial=reply();
+  check(initial,false);
+  assert.equal(initial.valid_word_indices.length,3);
+  const idle=engine.dispatch({type:'idle'}).snapshot;
+  assert.equal(idle.valid_word_indices.at(-1),CLOCK_IDS.command);
+  check(idle,false);
+  engine.dispatch({type:'space',time:0});
+  check(reply(),true);
+  const clear=pressWithOffset(engine,CLOCK_IDS.undo,0);
+  check(clear,false);
+  assert.deepEqual(clear.valid_word_indices,[]);
+  assert.deepEqual(engine.dispatch({type:'enter',time:clear.words.latest_time}).effects,[]);
+  check(reply(),false);
+  pressWithOffset(engine,initial.valid_word_indices[0],0);
+  check(reply(),true);
+  engine.dispatch({type:'space',time:engine.getSnapshot().words.latest_time});
+  check(reply(),true);
+  pressWithOffset(engine,CLOCK_IDS.undo,0);
+  check(reply(),true);
+  check(pressWithOffset(engine,CLOCK_IDS.undo,0),false);
+  const removed=reply();
+  check(removed,false);
+  assert.equal(removed.restore_id,initial.valid_word_indices[0]);
+  pressWithOffset(engine,removed.restore_id,0);
+  check(reply(),true);
+ }
 });
 test('top5 ranks across both pools before applying a single limit and keeps the literal separate', () => {
  const engine = offsetEngine({top5:true, wordsPerLetter:1});
@@ -251,7 +290,7 @@ test('top5 ranks across both pools before applying a single limit and keeps the 
  const labels = s => s.valid_word_indices.map(id => s.words.clocks[id].label);
  const options = texts => texts.map((text,i) => ({text, logprob:-i}));
  const start = reply({prefix:options(['this','the','to','try','time','today'])});
- assert.deepEqual(labels(start), ['this','the','to','try','time','Undo']);
+ assert.deepEqual(labels(start), ['this','the','to','try','time']);
  assert.equal(start.literal_word, null);
  for (let i=0; i<2; i++) engine.dispatch({type:'space',time:0});
  const mixed = reply({
@@ -287,7 +326,7 @@ test('top6 offers three next words, then six ranked choices until commit or Undo
  const labels = state => state.valid_word_indices.map(id => state.words.clocks[id].label);
  const start = () => {
   const s = reply({prefix:options(['the','they','there','i','and'])});
-  assert.deepEqual(labels(s), ['the','they','there','Undo']);
+  assert.deepEqual(labels(s), ['the','they','there',...(s.typed ? ['Undo'] : [])]);
   assert.equal(s.literal_word,null);
  };
  start();
@@ -315,7 +354,7 @@ test('likely keeps the same ranked count at sentence start, mid-word, after comm
   const labels = s => s.valid_word_indices.map(id => s.words.clocks[id].label);
   const start = () => {
    const s = reply({prefix:options});
-   assert.deepEqual(labels(s),[...options.slice(0,likelyCount).map(w=>w.text),'Undo']);
+   assert.deepEqual(labels(s),[...options.slice(0,likelyCount).map(w=>w.text),...(s.typed ? ['Undo'] : [])]);
    assert.equal(s.literal_word,null);
   };
   start();
@@ -329,7 +368,7 @@ test('likely keeps the same ranked count at sentence start, mid-word, after comm
   assert.equal(pressWithOffset(engine,CLOCK_IDS.undo,0).typed,'');
   start();
   const sparse = reply({prefix:options.slice(0,1)});
-  assert.deepEqual(labels(sparse),likelyCount === 1 ? ['there','Undo'] : ['there',expected.at(-1),'Undo']);
+  assert.deepEqual(labels(sparse),likelyCount === 1 ? ['there'] : ['there',expected.at(-1)]);
   assert.equal(sparse.words.clocks[sparse.restore_id].label,expected.at(-1));
  }
 });

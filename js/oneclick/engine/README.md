@@ -139,6 +139,8 @@ The engine waits for one reply per requested length and ignores stale revisions 
 
 ## Restore after a word deletion
 
+Undo is available only while there is a pending spelling, a saved EOW pass or a committed word. On an empty keyboard the remaining choices share the full turn. The Undo ID stays reserved, so use each clock's `active` flag to determine visibility. If there are no predictions or commands, the Enter group can be empty. Historical `letterModel: 'replay'` traces keep their original clock spacing.
+
 When Undo deletes a committed word, the next word-start response makes `snapshot.restore_id` available on every layout. Check for a defined ID because 0 is valid. Spin also retains `snapshot.spin.restore_id`. Select the clock through the usual Enter event. Its engine label contains the exact deleted text. The browser adds **↶** in Original or **Restore “…”** elsewhere, and records the choice as `kind: 'restore'` in the active menu.
 
 A case-insensitive match in the visible predictions keeps its clock. Otherwise the engine reserves space within the word-start limit, respecting the per-letter cap in Original and Top. The EOW display moves the displaced choice into More and removes duplicate copies of the deleted word. Go back preserves the offer. Restore has no effect on the mixed search scores, letter model or text preview.

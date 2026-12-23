@@ -93,8 +93,8 @@ export class Keyboard{
            if (switchHeadings && (e.repeat || this.engine_snapshot.eow?.view === 'waiting')) return;
            if (this.focus?.loadingWords) return;
            const words = this.focus ? !this.settings?.open && this.focus.group === 'words' : e.key === "Enter";
-           if (switchHeadings && words && !this.settings?.open &&
-               (!this.engine_snapshot.word_response_complete || !this.valid_word_indices.length)) return;
+           if (words && !this.settings?.open && (!this.valid_word_indices.length ||
+               (switchHeadings && !this.engine_snapshot.word_response_complete))) return;
            if (this.press_sign && (e.key === " " || e.key === "Enter")) this.press_sign.show(words);
            // While Settings is open, it takes the switch presses.
            if (this.settings && this.settings.open) {
@@ -297,10 +297,14 @@ export class Keyboard{
             this.focus_view = view;
             this.focus_label.dataset.group = group;
             const menu = view === 'menu';
+            const choices = [];
+            if (this.valid_word_indices.some(id => id <= CLOCK_IDS.literal)) choices.push('words');
+            if (this.valid_word_indices.includes(CLOCK_IDS.undo)) choices.push('Undo');
+            if (this.valid_word_indices.includes(CLOCK_IDS.command)) choices.push('Settings');
             this.focus_label.textContent = loadingWords || view === 'waiting' ? 'Waiting for predictions'
                 : layout === 'eow' ? 'Space selects ' + (words ? (menu ? 'words' : 'words and menu') : menu ? 'actions' : 'letters')
                 : !words ? 'Space selects letters'
-                : this.idle_offered ? 'Space selects words, Undo and Settings' : 'Space selects words and Undo';
+                : 'Space selects ' + new Intl.ListFormat('en').format(choices);
         }
         if (initial) return; // The first prediction response draws the keyboard below.
         // Repaint both groups together without changing their clock phases.
@@ -1068,6 +1072,12 @@ export class Keyboard{
             }
             if (this.focus) {
                 if (this.trial?.finished || (this.engine_snapshot.eow?.view === 'menu' && !this.valid_word_indices.length)) return;
+                // With no predictions and nothing to undo, keep Space on letters.
+                // Settings can still appear after a rest, even without a word window.
+                if (this.focus.group === 'letters' && this.engine_snapshot.word_response_complete && !this.valid_word_indices.length) {
+                    if (this.now() - this.last_press_time >= settings_rest_s) this.offer_settings();
+                    return;
+                }
                 const wasWords = this.focus.group === 'words';
                 this.focus.advance(this.engine_snapshot);
                 // Adding Settings redistributes the word clocks. Do it only

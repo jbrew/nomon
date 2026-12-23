@@ -165,6 +165,14 @@ export function createOneClickEngine({spin = false,
     let scores = [], pressSeq = 0, phasedSeq = -1, lastSelection = null;
     let effects = [], layoutRevision = 0, spellingRevision = 0;
     const formattedObservations = (rows = observations) => rows.map(row => ({distrib: row.map((logProb, i) => ({text: alphabet[i], logProb}))}));
+    function undoTarget() {
+        if (observations.length || end?.previous) {
+            return cycle || end ? {text: 'Clear spelling'} : {text: 'to cursor', style: 'italic'};
+        }
+        if (!history.length) return null;
+        const text = typed.slice(history.at(-1).length).trim();
+        return cycle || end ? {text} : {text: text.toLowerCase(), style: 'bold'};
+    }
     function undoWord() {
         const previous = history.pop();
         const removed = typed.slice(previous.length, -1);
@@ -177,13 +185,6 @@ export function createOneClickEngine({spin = false,
         spellingRevision++;
         wordComplete = false;
         restoreWord = deleted;
-        // A previous offer expires immediately, even if the next reply is slow.
-        if (restoreId !== null && !cycle && !end) {
-            prefix = [];
-            rankedWords = [];
-            placeWords();
-        }
-        restoreId = null;
         end?.begin(observations.length);
         const request = {type: 'predict-words', left: typed,
             numBest: Math.max(keys.num_best_fetch, fixedCount ?? 0), numPrefix: keys.num_prefix_fetch, config: 'nomon'};
@@ -194,6 +195,15 @@ export function createOneClickEngine({spin = false,
         } else {
             effects.push({...request, distribs: formattedObservations(), ...(end && {eowRevision: end.revision})});
         }
+        // Clear expired choices immediately, even when the next reply is slow.
+        // EOW rebuilds its menu separately on every action.
+        if (ready && !replay && !end && (restoreId !== null || (!history.length && !observations.length))) {
+            prefix = [];
+            rankedWords = [];
+            topWord = '';
+            placeWords();
+        }
+        restoreId = null;
     }
     function placeGroupedWords(length) {
         wordsByLetter = {};
@@ -224,6 +234,7 @@ export function createOneClickEngine({spin = false,
         restoreId = null;
         const length = observations.length;
         literal = !cycle && length > 0 ? {text: observations.map(row => alphabet[argMax(row)]).join('')} : null;
+        undoHint = undoTarget();
         if (cycle) {
             restoreId = cycle.restoreId;
             bestWords = rankedWords.filter(w => w.type === 'best');
@@ -231,8 +242,6 @@ export function createOneClickEngine({spin = false,
             topWord = length ? rankedWords.reduce((top, w) => !top || w.logprob > top.logprob ? w : top, null)?.text ?? ''
                 : cycle.continuations[0]?.text ?? '';
             valid = rankedWords.map(w => w.clock_id);
-            undoHint = length ? {text: 'Clear spelling'}
-                : history.length ? {text: typed.slice(history.at(-1).length).trim()} : null;
             if (undoHint) valid.push(CLOCK_IDS.undo);
             spaceClocks(words, valid);
             return;
@@ -249,8 +258,6 @@ export function createOneClickEngine({spin = false,
             if (menu && literal) valid.push(CLOCK_IDS.literal);
             if (!menu) valid.push(CLOCK_IDS.command);
             if (end.view === 'waiting') valid = [];
-            undoHint = length || end.previous ? {text: 'Clear spelling'}
-                : history.length ? {text: typed.slice(history.at(-1).length).trim()} : null;
             spaceEowRow(words, valid, menu ? 'choice' : 'main');
             return;
         }
@@ -262,17 +269,12 @@ export function createOneClickEngine({spin = false,
             placeGroupedWords(length);
         }
         if (literal) valid.push(CLOCK_IDS.literal);
-        valid.push(CLOCK_IDS.undo);
+        // Only historical recordings included an empty Undo at sentence start.
+        if (undoHint || replay) valid.push(CLOCK_IDS.undo);
         command = commands.find(c => c.always) ?? (length > 0 ? commands.find(c => c.word && (literal?.text === c.word ||
             bestWords.some(w => w.text.toLowerCase() === c.word))) : null) ??
             (idleOffered ? commands.find(c => c.idle) : null) ?? null;
         if (command) valid.push(CLOCK_IDS.command);
-        undoHint = null;
-        if (length > 0) undoHint = {text: 'to cursor', style: 'italic'};
-        else if (history.length) {
-            const removed = typed.slice(history[history.length - 1].length).trim().toLowerCase();
-            if (removed) undoHint = {text: removed, style: 'bold'};
-        }
         spaceClocks(words, valid);
     }
     function spaceClocks(group, ids, start = 0) {

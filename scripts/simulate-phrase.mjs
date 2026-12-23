@@ -157,7 +157,9 @@ export async function simulatePhrase(page, {
         Object.assign(action, presses[i]);
         action.clock_seconds = action.engine_time_s - previous;
         previous = action.engine_time_s;
-        if (!action.enter_clocks?.length || action.enter_clock_count !== action.enter_clocks.length ||
+        // An empty keyboard with no predictions can still accept a letter.
+        if (!Array.isArray(action.enter_clocks) || action.enter_clock_count !== action.enter_clocks.length ||
+            (action.key === 'enter' && !action.enter_clock_count) ||
             !(action.clock_seconds > 0)) throw new Error('Missing pre-press clock data at action ' + (i + 1));
     }
     report.schema_version = Math.max(2, report.schema_version);
