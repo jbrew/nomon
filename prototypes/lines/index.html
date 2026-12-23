@@ -24,7 +24,7 @@
         main.over #letters { display: none; }
         main.over #end { display: grid; }
         #end p { margin: 0; font-size: clamp(20px, 4vw, 32px); font-variant-numeric: tabular-nums; }
-        #end div { display: flex; gap: 8px; }
+        #end div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
     </style>
 </head>
 <body>
@@ -41,7 +41,7 @@
             <p id="from"></p>
             <p id="presses"></p>
             <p id="speed"></p>
-            <div><button id="next">Next</button><button id="share">Copy</button></div>
+            <div id="after"></div>
         </div>
     </main>
     <script type="module" src="lines.mjs"></script>

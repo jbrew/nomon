@@ -5,6 +5,7 @@ import {Timing, lateness} from '../../kit/timing.mjs';
 import {listen, now} from '../../kit/switches.mjs';
 import {Recorder, ms} from '../../kit/record.mjs';
 import {randomFrom} from '../../kit/chance.mjs';
+import {RestMenu} from '../../kit/menu.mjs';
 
 const GAP = 2.3, REACH = 3.35, HOP = 0.45, LEAD = 0.7;
 
@@ -183,7 +184,8 @@ frog = {x: 0, y: 0, size: 0.95, notch: 1, fly: false};
 pads = [frog];
 grow();
 setSpeed(speed);
-listen({surfaces: [canvas], down: (_, time) => press(time)});
+const rest = new RestMenu([['Slower', () => setSpeed(speed - 1)], ['Faster', () => setSpeed(speed + 1)]]);
+listen({surfaces: [canvas], down: (_, time) => {if (!rest.press(time)) press(time);}});
 $('slower').onclick = () => setSpeed(speed - 1);
 $('faster').onclick = () => setSpeed(speed + 1);
 $('save').onclick = () => recorder.download();

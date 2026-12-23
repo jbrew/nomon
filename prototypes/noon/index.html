@@ -11,9 +11,9 @@
         body { display: flex; flex-direction: column; height: 100dvh; }
         main { flex: 1; min-height: 0; display: grid; grid-template-rows: 1fr 150px; cursor: pointer; }
         #stage { min-height: 0; display: grid; place-items: center; padding: 16px; position: relative; }
-        #stage .clock { width: min(100%, 62vh); height: 100%; }
-        #stage .clock span { font-size: min(11cqw, 11cqh); text-align: center; max-width: 60cqw; }
-        #stage.early .clock span, #stage.late .clock span { font-variant-numeric: tabular-nums; font-size: min(16cqw, 16cqh); }
+        #stage > .clock { width: min(100%, 62vh); height: 100%; }
+        #stage > .clock span { font-size: min(11cqw, 11cqh); text-align: center; max-width: 60cqw; }
+        #stage.early > .clock span, #stage.late > .clock span { font-variant-numeric: tabular-nums; font-size: min(16cqw, 16cqh); }
         #strip { width: 100%; height: 150px; border-top: 1px solid var(--line); display: block; }
         #left { font-variant-numeric: tabular-nums; }
         #end { position: absolute; z-index: 1; inset: 0; display: none; place-content: center; justify-items: center; gap: 16px; background: var(--page); cursor: auto; }
@@ -23,7 +23,7 @@
         #end td { text-align: right; }
         #end .press { color: var(--letter); }
         #end .release { color: var(--word); }
-        #end div { display: flex; gap: 8px; }
+        #after { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
     </style>
 </head>
 <body>
@@ -40,7 +40,7 @@
                     <tr class="press"><th>Press</th><td id="press"></td></tr>
                     <tr class="release"><th>Let go</th><td id="release"></td></tr>
                 </tbody></table>
-                <div><button id="again">Again</button><button id="share">Copy</button></div>
+                <div id="after"></div>
             </div>
         </div>
         <canvas id="strip" role="img" aria-label="How early or late each press was"></canvas>

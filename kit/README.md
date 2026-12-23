@@ -7,6 +7,7 @@
 | `typer.mjs` | A typing session: letter clocks, word clocks, undo, and learning from the words that were chosen. It draws nothing. |
 | `clock.mjs`, `kit.css` | Drawing. Blue is for letters, green for words and orange for noon, as in QuickClick. |
 | `switches.mjs` | One or two switches: Space and Enter, or touches on parts of the page. It uses the time the browser gives each press, which drawing doesn't delay. |
+| `menu.mjs` | Menus with a clock on each choice, so that one switch can reach everything on a page. `RestMenu` comes up when nobody has pressed for 12 seconds. |
 | `record.mjs` | The recording of presses. |
 | `chance.mjs` | Random choices that are the same for everyone on the same day. |
 | `simulate.mjs` | Simulated typists, to compare ways of placing the clocks. |
@@ -15,7 +16,7 @@
 
 QuickClick places likely letters as far apart as it can. The likeliest letter starts half a turn from noon, however sure the guess is. `orders.soonest` brings the likeliest letters to noon first, starting a short time after the press, with an unlikely letter between each two likely ones.
 
-That short time, the lead, is different for each person. A clock that comes too soon costs a full turn, so the lead rises by 0.09 seconds when someone has to let the wanted clock pass once, and falls by 0.01 seconds when they catch it. It settles where about one clock in ten is missed.
+That short time, the lead, is different for each person. A clock that comes too soon costs a full turn, so the lead rises by 0.09 seconds when someone has to let the wanted clock pass once, and falls by 0.01 seconds when they catch it. With those two steps, a person ends up missing about one clock in ten.
 
 `node kit/simulate.mjs` compares the two placements with simulated typists who press a little early or late and need some time to find each clock. In December 2026, at QuickClick's default letter speed for Spin (4.92 seconds a turn):
 

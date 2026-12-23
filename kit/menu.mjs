@@ -1,0 +1,101 @@
+// Lets one switch choose among things on the page: each gets a clock, and a press picks the one nearest to noon.
+import {Clock} from './clock.mjs';
+import {lateness} from './timing.mjs';
+import {now} from './switches.mjs';
+
+const TURN = 4.4, LEAD = 1, REST = 12, LEAVE = 20;
+
+export class ClockMenu {
+    // items: [{place, choose}], with place the element that gets the clock and choose what happens
+    constructor(items) {
+        this.items = items.map(({place, choose}) => ({clock: new Clock(place, {kind: 'word'}), choose}));
+        this.stop();
+    }
+
+    start(time = now()) {
+        this.running = true;
+        this.since = time;
+        this.period = Math.max(TURN, this.items.length * 0.36);
+        this.items.forEach((item, i) => {
+            item.noon = time + LEAD + i / this.items.length * this.period;
+            item.clock.el.hidden = false;
+        });
+        const draw = () => {
+            if (!this.running) return;
+            for (const {clock, noon} of this.items) clock.draw((now() - noon) / this.period);
+            requestAnimationFrame(draw);
+        };
+        draw();
+    }
+
+    stop() {
+        this.running = false;
+        for (const {clock} of this.items) clock.el.hidden = true;
+    }
+
+    press(time) {
+        // A press made before the clocks could be read was meant for whatever was here before
+        if (!this.running || time < this.since + 0.4) return;
+        const far = item => Math.abs(lateness(time, item.noon, this.period) - 0.03);
+        const item = this.items.reduce((best, other) => far(other) < far(best) ? other : best);
+        this.stop();
+        item.choose();
+    }
+}
+
+// A row of buttons with clocks. Mouse and touch can use the buttons too.
+export function buttonRow(parent, choices) {
+    const items = choices.map(([label, choose]) => {
+        const button = parent.appendChild(document.createElement('button')), text = document.createElement('span');
+        button.className = 'choice';
+        text.textContent = label;
+        button.onclick = () => choose(button);
+        button.append(text);
+        return {place: button, choose: () => choose(button)};
+    });
+    return new ClockMenu(items);
+}
+
+export const leave = () => {location.href = new URL('../', import.meta.url).href;};
+
+// After a rest, a bar of choices comes up at the bottom of the page, so that everything can be reached with one switch.
+// It goes away after a press or a longer rest. choices: [[label, what it does], ...]
+export class RestMenu {
+    constructor(choices) {
+        this.bar = document.body.appendChild(document.createElement('div'));
+        this.bar.className = 'rest';
+        this.bar.hidden = true;
+        this.menu = buttonRow(this.bar, [['Go on', () => {}], ...choices, ['All prototypes', leave]].map(([label, choose]) => [label, button => {
+            this.close();
+            choose(button);
+        }]));
+        this.used = false;
+        setInterval(() => {
+            const quiet = now() - this.last;
+            if (this.used && !this.paused?.() && !this.open && quiet > REST) this.show();
+            else if (this.open && quiet > REST + LEAVE) this.close();
+        }, 250);
+    }
+
+    get open() { return !this.bar.hidden; }
+
+    show() {
+        this.bar.hidden = false;
+        this.menu.start();
+    }
+
+    close() {
+        this.bar.hidden = true;
+        this.menu.stop();
+        this.last = now();
+    }
+
+    // Call for each press. True means that the press was for the menu.
+    press(time) {
+        this.last = time;
+        this.used = true;
+        if (!this.open) return false;
+        this.menu.press(time);
+        return true;
+    }
+}

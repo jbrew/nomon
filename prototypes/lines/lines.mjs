@@ -7,6 +7,7 @@ import {Clock} from '../../kit/clock.mjs';
 import {listen, now} from '../../kit/switches.mjs';
 import {Recorder, ms} from '../../kit/record.mjs';
 import {today, randomFrom, shuffled} from '../../kit/chance.mjs';
+import {RestMenu, buttonRow, leave} from '../../kit/menu.mjs';
 
 const PERIOD = period_li[4], EXTRA = [1, 2, 4, 7, 11, 16, 27];
 
@@ -28,6 +29,7 @@ function nextLine() {
     finished = false;
     typer = null;
     $('main').classList.remove('over');
+    after.stop();
     nextWord(now());
 }
 
@@ -100,16 +102,23 @@ function finish() {
     $('speed').textContent = `${(text.length / 5 / (seconds / 60)).toFixed(1)} words a minute`;
     recorder.add('result', {line: text, presses, letters, seconds: ms(seconds)});
     $('main').classList.add('over');
+    after.start();
 }
 
-listen({surfaces: [$('main')], down: (_, time) => press(time)});
+const after = buttonRow($('after'), [['Next', nextLine], ['Copy', async button => {
+    await navigator.clipboard.writeText(`Opening lines ${date}\n${$('presses').textContent}, ${$('speed').textContent}\n${location.origin}${location.pathname}`);
+    button.querySelector('span').textContent = 'Copied';
+    after.start();
+}], ['All prototypes', leave]]);
+const rest = new RestMenu([['Clear the word', clear], ['Another line', nextLine]]);
+rest.paused = () => finished;
+
+listen({surfaces: [$('main')], down: (_, time) => {
+    if (finished) after.press(time);
+    else if (!rest.press(time)) press(time);
+}});
 $('undo').onclick = clear;
 $('save').onclick = () => recorder.download();
-$('next').onclick = nextLine;
-$('share').onclick = async () => {
-    await navigator.clipboard.writeText(`Opening lines ${date}\n${$('presses').textContent}, ${$('speed').textContent}\n${location.origin}${location.pathname}`);
-    $('share').textContent = 'Copied';
-};
 
 nextLine();
 window.game = {get typer() { return typer; }, get word() { return words[done]; }, get finished() { return finished; }};

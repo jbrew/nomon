@@ -4,6 +4,7 @@ import {listen, now} from '../../kit/switches.mjs';
 import {lateness} from '../../kit/timing.mjs';
 import {Recorder, ms} from '../../kit/record.mjs';
 import {today, randomFrom, shuffled} from '../../kit/chance.mjs';
+import {buttonRow, leave} from '../../kit/menu.mjs';
 
 const EACH = 8, REST = 0.9, EDGE = 0.3;
 
@@ -20,6 +21,7 @@ function begin(again) {
     results = [];
     round = -1;
     $('end').classList.remove('shown');
+    after.stop();
     next();
 }
 
@@ -54,7 +56,8 @@ listen({
     surfaces: [$('main')],
     down: (_, time) => {
         const r = rounds[round];
-        if (!r || time < shownUntil) return;
+        if (!r) return after.press(time);
+        if (time < shownUntil) return;
         if (r.action === 'press') score(time);
         else {
             r.noon = time + r.ahead * r.period;
@@ -84,6 +87,7 @@ const typical = action => Math.round(1000 * middle(of(action).map(Math.abs)));
 function finish() {
     for (const action of ['press', 'release']) $(action).textContent = `${typical(action)} ms`;
     $('end').classList.add('shown');
+    after.start();
     recorder.add('result', {press_ms: typical('press'), release_ms: typical('release')});
 }
 
@@ -115,12 +119,12 @@ function plot() {
     });
 }
 
-$('again').onclick = () => {begin(true); plot();};
 $('save').onclick = () => recorder.download();
-$('share').onclick = async () => {
+const after = buttonRow($('after'), [['Again', () => {begin(true); plot();}], ['Copy', async button => {
     await navigator.clipboard.writeText(`Noon ${date}\npress ${typical('press')} ms, let go ${typical('release')} ms\n${location.origin}${location.pathname}`);
-    $('share').textContent = 'Copied';
-};
+    button.querySelector('span').textContent = 'Copied';
+    after.start();
+}], ['All prototypes', leave]]);
 addEventListener('resize', plot);
 
 begin();

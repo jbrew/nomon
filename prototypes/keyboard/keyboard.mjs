@@ -6,6 +6,7 @@ import {Typer, UNDO} from '../../kit/typer.mjs';
 import {Clock} from '../../kit/clock.mjs';
 import {listen, now} from '../../kit/switches.mjs';
 import {Recorder, ms} from '../../kit/record.mjs';
+import {RestMenu} from '../../kit/menu.mjs';
 
 const LONG = 0.35;
 
@@ -50,17 +51,21 @@ function word(time, seconds) {
     showWords();
 }
 
+const rest = new RestMenu([['Slower', () => setSpeed(speed - 1)], ['Faster', () => setSpeed(speed + 1)]]);
+
 const isLong = () => pressed !== null && now() - pressed >= LONG;
 
 listen(switches === 2 ? {
     count: 2, surfaces: [$('letters'), $('words')],
-    down: (which, time) => which ? word(time) : letter(time),
+    down: (which, time) => {if (!rest.press(time)) which ? word(time) : letter(time);},
 } : {
     down: (_, time) => {
+        if (rest.press(time)) return;
         pressed = time;
         typer.startWords(time);
     },
     up: (_, time, seconds) => {
+        if (pressed === null) return;
         pressed = null;
         if (seconds < LONG) letter(time - seconds);
         else word(time, seconds);
