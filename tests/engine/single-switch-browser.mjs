@@ -9,10 +9,19 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
     page.on('pageerror', e => errors.push(e.message));
     await page.route('https://code.jquery.com/**', route => route.fulfill({body:'', contentType:'text/javascript'}));
     await page.route('https://fonts.googleapis.com/**', route => route.fulfill({body:'', contentType:'text/css'}));
-    const socket = await mockTextSlinger(page, 'subword', [], () => ['can','call','check','explain','change','email','i']);
+    let predictions = ['can','call','check','explain','change','email','i'];
+    const socket = await mockTextSlinger(page, 'subword', [], () => predictions);
     const status = page.locator('#switch-focus');
     const space = () => page.keyboard.press('Space');
     const ready = () => page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
+    const checkUndo = async expected => {
+        const actual = await page.evaluate(() => {
+            const {clockgrid,wordgrid,valid_word_indices} = testKeyboard;
+            const clock = clockgrid.get_clock_for_word_logical_index(85,wordgrid);
+            return [valid_word_indices.includes(85), !!clock && !clock.filler];
+        });
+        assert.deepEqual(actual,[expected,expected]);
+    };
     const checkSettings = async expected => {
         const actual = await page.evaluate(() => {
             const {clockgrid,wordgrid,valid_word_indices} = testKeyboard;
@@ -65,7 +74,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
             const letters = s.letters.clocks.map(c => clockgrid.clocks[clockgrid.get_letter_clock_index(c.id)]);
             const words = s.valid_word_indices.map(id => clockgrid.get_clock_for_word_logical_index(id,wordgrid));
             return [letters.every(c => c.inactive), words.every(c => c.inactive),
-                letters.every(c => !c.inactive), words.every(c => !c.inactive)];
+                letters.every(c => !c.inactive), words.length > 0 && words.every(c => !c.inactive)];
         });
         assert.deepEqual(result,group==='letters'?[false,true,true,false]:[true,false,false,true]);
         assert.equal(await status.getAttribute('data-group'),group);
@@ -80,7 +89,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
         };
         return [colour(clockgrid.clocks[clockgrid.get_letter_clock_index(0)]),
             colour(clockgrid.get_clock_for_word_logical_index(s.valid_word_indices[0],wordgrid)),
-            colour(clockgrid.get_clock_for_word_logical_index(85,wordgrid))];
+            colour(clockgrid.get_clock_for_word_logical_index(s.valid_word_indices[1],wordgrid))];
     });
     const screenshot = async name => {
         if (!process.env.QUICKCLICK_SWITCH_SCREENSHOTS) return;
@@ -96,7 +105,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
         };
         return [colour(clockgrid.clocks[clockgrid.get_letter_clock_index(0)]),
             colour(clockgrid.get_clock_for_word_logical_index(s.valid_word_indices[0],wordgrid)),
-            colour(clockgrid.get_clock_for_word_logical_index(85,wordgrid))];
+            colour(clockgrid.get_clock_for_word_logical_index(s.valid_word_indices[1],wordgrid))];
     });
     const checkBlend = (from, to, sample, fraction) => {
         for (const [i,rgb] of sample.entries()) {
@@ -112,14 +121,16 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
             ['top5','&layout=top5&theme=bloom-dark'],['top6','&layout=top6'],['likely','&layout=likely']]) {
         console.log('Single switch',layout);
         const trial = layout==='top6' ? '&experiment=1&reference=can' : '';
-        await openKeyboard(origin + '/html/oneclick.html?switches=1&phaseSeed=23' + query + trial);
+        await openKeyboard(origin + '/html/oneclick.html?switches=1&phaseSeed=23&uniformWeight=0.01' + query + trial);
+        assert.equal(await page.evaluate(() => testKeyboard.engine_snapshot.uniform_weight),0.01);
         assert.deepEqual(await page.evaluate(() => {
             const {letter_model,letter_phase,phase_seed} = testKeyboard.engine_snapshot;
             return [letter_model,letter_phase,phase_seed];
         }),['hybrid','shuffle','23']);
         if (layout === 'likely') {
-            assert.deepEqual(await page.evaluate(() => testKeyboard.valid_word_indices),[0,1,2,85]);
+            assert.deepEqual(await page.evaluate(() => testKeyboard.valid_word_indices),[0,1,2]);
         }
+        await checkUndo(false);
         await page.keyboard.press('Enter');
         assert.ok(await page.locator('#instructions-overlay').isVisible());
         assert.equal(await status.getAttribute('role'),'status');
@@ -160,6 +171,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
         await checkGroup('letters');
         await frames(1);
         await checkGroup('words');
+        assert.doesNotMatch(await status.innerText(),/Undo/);
         const wordsFull = await noonColours();
         assert.ok(wordsFull[0] < 10 && wordsFull[1] > 150 && wordsFull[2] > 150);
         const wordColours = await movingColours();
@@ -184,6 +196,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
         await frames(1);
         await checkGroup('letters');
         await checkSettings('grey');
+        await checkUndo(false);
         assert.deepEqual(await noonColours(),full);
         // A press on the final letter frame still selects a letter.
         await frames(windowFrames - 1);
@@ -210,23 +223,45 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
             await screenshot('likely-narrow');
         }
         const literal = await page.evaluate(() => testKeyboard.engine_snapshot.literal_word.text);
+        await checkUndo(true);
+        assert.match(await status.innerText(),/Undo/);
         await select(84);
+        await checkUndo(true);
         assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' ');
         // The new word menu is immediately selectable after a literal commit.
         await select(85);
+        await checkUndo(false);
         assert.equal(await page.evaluate(() => testKeyboard.typed),'');
+        const restore = await page.evaluate(() => {
+            const {engine_snapshot:s,clockgrid} = testKeyboard;
+            const clock = clockgrid.get_clock_for_word_logical_index(s.restore_id);
+            // Check the label sent to the canvas, including the space after Restore or ↶.
+            const ctx = clock.face_canvas.ctx;
+            const fill = ctx.fillText;
+            const labels = [];
+            ctx.fillText = text => labels.push(text);
+            try { clock.draw_face(); } finally { ctx.fillText = fill; }
+            return {id:s.restore_id, text:labels[0]};
+        });
+        assert.equal(restore.text,layout.startsWith('inline') ? '↶ '+literal : 'Restore “'+literal+'”');
         await frames(windowFrames);
-        const word = await page.evaluate(() => testKeyboard.engine_snapshot.valid_word_indices[0]);
-        await select(word);
-        assert.equal(await page.evaluate(() => testKeyboard.typed),'can ');
+        await select(restore.id);
+        await checkUndo(true);
+        assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' ');
+        assert.equal(await page.evaluate(() => testKeyboard.engine_snapshot.restore_id),undefined);
         if (trial) {
             const report = await page.evaluate(() => quickClickExperiment.report());
+            const action = report.actions.at(-1);
+            assert.equal(action.choice,literal);
+            assert.equal(action.enter_clocks.find(c=>c.id===action.clock_id).kind,'restore');
             assert.equal(report.switches,1);
+            assert.equal(report.uniform_weight,0.01);
             assert.equal(report.rotations,1.5);
             assert.deepEqual(report.actions.map(a=>a.focus),['letters','words','words','words']);
             assert.ok(report.actions.every(a=>a.physical_key==='space'));
         }
         if (!['inline','likely'].includes(layout)) continue;
+        const word = await page.evaluate(() => testKeyboard.engine_snapshot.valid_word_indices[0]);
         // Commit again without waiting for a letter window. While the menu is
         // in flight, neither group has an active target or accepts Space.
         socket.holdNext = true;
@@ -236,7 +271,7 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
         assert.match(await status.innerText(),/Waiting for predictions/);
         assert.ok((await noonColours()).every(value=>value<10));
         await space();
-        assert.equal(await page.evaluate(()=>testKeyboard.typed),'can can ');
+        assert.equal(await page.evaluate(()=>testKeyboard.typed),literal+' can ');
         assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.observations.length),0);
         assert.equal(await page.evaluate(()=>testKeyboard.focus.frames),0);
         assert.ok(socket.release);
@@ -431,6 +466,21 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
     await openKeyboard(origin + '/html/oneclick.html?theme=classic&letterSpeed=2');
     assert.deepEqual(await periods(),[4.92,3.64]);
     assert.equal(await page.locator('#word_speed_slider').isVisible(),true);
+    // A blank menu cannot take focus. Settings remains usable without Undo.
+    predictions = [];
+    await openKeyboard(origin + '/html/oneclick.html?switches=1&layout=likely');
+    await space();
+    await frames(windowFrames + 1);
+    await checkGroup('letters');
+    await checkUndo(false);
+    assert.deepEqual(await page.evaluate(() => testKeyboard.valid_word_indices),[]);
+    await frames(120);
+    await checkSettings('grey');
+    await frames(windowFrames);
+    await checkSettings('active');
+    assert.equal(await status.innerText(),'Space selects Settings');
+    await select(86);
+    assert.ok(await page.locator('.ts-panel').isVisible());
     assert.deepEqual(errors,[]);
     await page.close();
 }

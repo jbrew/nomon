@@ -10,8 +10,8 @@ import {wordRequest, wordResponse} from '../../js/oneclick/textslinger-transport
 
 const next = ['i','the','a','and','it','to','you','of'];
 const options = words => words.map((text, rank) => ({text, rank, logprob: -rank}));
-function session(letterPhase = null, wordPhase = null, letterModel, phaseSeed = 0) {
-    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterModel, letterPhase, wordPhase, phaseSeed});
+function session(letterPhase = null, wordPhase = null, letterModel, phaseSeed = 0, uniformWeight) {
+    const engine = createOneClickEngine({eow:true, rotateIndex:2, wordRotateIndex:5, letterModel, letterPhase, wordPhase, phaseSeed, uniformWeight});
     const state = engine.getSnapshot;
     let time = 0;
     const send = (type, fields = {}) => engine.dispatch({type, time, ...fields});
@@ -267,13 +267,45 @@ test('EOW offers three words plus More, with no idle settings or empty Undo', ()
     assert.equal(space(0).snapshot.typed,'');
     assert.equal(state().delay_model.n_samples,0);
     predict([]);
-    assert.deepEqual(labels(),['More']);
+    assert.deepEqual(labels(),['to','More']);
+    assert.equal(state().restore_id,0);
+    assert.equal(state().top_word,'');
     assert.deepEqual(state().eow.more_preview,[]);
     open();
     assert.deepEqual(labels(),[]);
+    assert.equal(state().restore_id,undefined);
     send('speed-change',{group:'words',index:19});
     space(1);
-    assert.deepEqual(labels(),['More']);
+    assert.deepEqual(labels(),['to','More']);
+    assert.equal(state().restore_id,0);
+});
+
+test('EOW promotes Restore out of More, preserves the displaced prediction and keeps recognition unchanged',()=>{
+    const {state,open,space,enter,predict,labels}=session(null,null,'bigram');
+    const original=state();
+    open();
+    enter(2); // "to", the sixth prediction.
+    predict(['get','be']);
+    open();
+    const removed=space(0);
+    assert.equal(removed.effects.length,1);
+    assert.equal(removed.effects[0].left,'');
+    predict(next);
+    assert.deepEqual(labels(),['i','the','to','More']);
+    assert.equal(state().restore_id,2);
+    assert.deepEqual(state().cscores,original.cscores);
+    assert.deepEqual(state().eow.more_preview,['a','and','it','you']);
+    open();
+    assert.equal(state().restore_id,undefined);
+    assert.deepEqual(labels(),['a','and','it','you']);
+    space(1);
+    assert.equal(state().restore_id,2);
+    const restored=enter(2);
+    assert.equal(restored.snapshot.typed,'to ');
+    assert.equal(restored.effects.length,1);
+    assert.equal(restored.effects[0].left,'to ');
+    predict(next);
+    assert.equal(state().restore_id,undefined);
 });
 
 test('More and End of word run both rows at word speed, then immediately restore letter speed', () => {
@@ -442,15 +474,18 @@ test('EOW spaces all letters by the previous likelihoods for the upcoming positi
     assert.deepEqual(state().cscores,new HybridLetters(unigrams,0).scores(state().observations));
 });
 
-test('EOW Spell again combines each prefix until the first extra press discards all earlier evidence', () => {
-    const {state,predict,complete,space,open} = session();
+for (const weight of [0,0.01]) test(`EOW Spell again combines each prefix and discards misaligned evidence at weight ${weight}`, () => {
+    const {state,predict,complete,space,open} = session(null,null,undefined,0,weight);
     // Clock positions differ on each pass. Score an on-target press with
     // the phases actually shown, independently of the saved evidence.
     const raw = id => {
         const {letters:g,delay_model} = state();
         const model = Object.assign(new UserDelayModel(),delay_model);
         const n = g.num_divs_time, noon = Math.floor(n/2);
-        return g.phases.map(p=>model.log_likelihood(((p-g.phases[id]+noon+n)%n-noon)*g.period/n));
+        return g.phases.map(p=>{
+            const logp = model.log_likelihood(((p-g.phases[id]+noon+n)%n-noon)*g.period/n);
+            return weight ? Math.log((1-weight)*Math.exp(logp)+weight/g.period) : logp;
+        });
     };
     const sum = (a,b) => a.map((v,i)=>v+b[i]);
     const close = (actual, expected) => {

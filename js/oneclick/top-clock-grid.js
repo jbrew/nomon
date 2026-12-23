@@ -1,7 +1,15 @@
 import {CLOCK_IDS} from './engine/session.mjs';
 import {key_chars, n_pred} from './kconfig.js';
 import {theme, rankedLayout} from './theme.js';
-import {Clock, draw_card, getFontFamily} from './widgets.js';
+import {Clock, draw_card, getFontFamily, switchHeading} from './widgets.js';
+
+// The clock label in the engine remains the exact text to commit.
+export function predictionLabel(state, item) {
+    if (item.id === CLOCK_IDS.undo) return state.undo_hint.label;
+    if (item.id === state.restore_id) return 'Restore “' + item.label + '”';
+    if (item.id === CLOCK_IDS.literal) return '“' + item.label + '”';
+    return item.label;
+}
 
 function predictionRows(state, maxRows) {
     const literal = state.literal_word ? [{title: 'As typed', ids: [CLOCK_IDS.literal]}] : [];
@@ -19,7 +27,8 @@ function predictionRows(state, maxRows) {
     }
     // Recover the service ranking after grouping completions by next letter.
     const prefix = state.valid_word_indices.filter(id => id < CLOCK_IDS.best);
-    const score = id => state.words_by_letter[key_chars[Math.floor(id / n_pred)]][id % n_pred].logprob;
+    // A locally inserted Restore has no model score and goes last.
+    const score = id => state.words_by_letter[key_chars[Math.floor(id / n_pred)]][id % n_pred].logprob ?? -Infinity;
     prefix.sort((a, b) => score(b) - score(a));
     const groups = [
         {title: 'Completions', ids: prefix},
@@ -74,6 +83,11 @@ export class TopClockGrid {
         this.wordClocks.clear();
         const rows = predictionRows(state, keygrid.predictionRows);
         const rowHeight = height / rows.length;
+        const header = keygrid.groupHeaderHeight;
+        if (!rows[0].length && header) {
+            switchHeading(clockface_canvas.ctx, 'Enter', 'Words', theme.hand.word, Math.min(24, width * .015),
+                header / 2, width * .8, header);
+        }
         for (const [index, row] of rows.entries()) {
             if (!row.length) continue;
             const slots = row.reduce((sum, group) => sum + group.ids.length, 0);
@@ -91,14 +105,20 @@ export class TopClockGrid {
         const {clockface_canvas, clockhand_canvas} = this.keyboard;
         const ctx = clockface_canvas.ctx;
         const gap = Math.min(12, height * 0.045, pitch * 0.04);
-        const header = Math.min(54, height * 0.27);
+        const keyHeader = top === 0 && this.keyboard.keygrid.groupHeaderHeight;
+        const header = keyHeader || Math.min(54, height * 0.27);
         const radius = Math.min((height - header - gap) * 0.23, pitch * 0.17);
-        ctx.save();
-        ctx.font = '600 ' + Math.min(25, header * 0.52, pitch * 0.13) + 'px ' + getFontFamily();
-        ctx.fillStyle = theme.text_secondary;
-        ctx.textBaseline = 'middle';
-        ctx.fillText(group.title.toUpperCase(), left + 2 * gap, top + header / 2);
-        ctx.restore();
+        const width = pitch * group.ids.length - 4 * gap;
+        if (keyHeader && left === 0) {
+            switchHeading(ctx, 'Enter', group.title, theme.hand.word, 2 * gap, header / 2, width, header);
+        } else {
+            ctx.save();
+            ctx.font = '600 ' + Math.min(27, header * 0.52, pitch * 0.13) + 'px ' + getFontFamily();
+            ctx.fillStyle = theme.text_secondary;
+            ctx.textBaseline = 'middle';
+            ctx.fillText(group.title.toUpperCase(), left + 2 * gap, top + header / 2, width);
+            ctx.restore();
+        }
         for (const [i, id] of group.ids.entries()) {
             const x = left + i * pitch + gap;
             const y = top + header;
@@ -106,7 +126,7 @@ export class TopClockGrid {
             const h = height - header - gap;
             draw_card(ctx, x, y, w, h);
             const item = state.words.clocks[id];
-            const label = id === CLOCK_IDS.literal ? `“${item.label}”` : item.label;
+            const label = predictionLabel(state, item);
             const clock = new Clock(clockface_canvas, clockhand_canvas,
                 x + w / 2, y + h / 2 - radius * 0.46, radius, label, true);
             clock.label_pos = 'below';
@@ -128,11 +148,11 @@ export class TopClockGrid {
             if (!item?.active) continue;
             const y = height * 0.52 * i;
             draw_card(face.ctx, x, y, width, height * 0.48);
-            const clock = new Clock(face, hand, x + radius * 1.75, y + height * 0.24, radius, item.label, true);
+            const clock = new Clock(face, hand, x + radius * 1.75, y + height * 0.24, radius, predictionLabel(state, item), true);
             clock.text_scale = 0.94;
             clock.text_gap = 1.65;
             clock.text_max_width = width - radius * 4;
-            if (id === CLOCK_IDS.undo) clock.hint = state.undo_hint?.text;
+            clock.stale = this.stale;
             this.drawWord(clock, item);
         }
     }

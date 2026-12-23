@@ -119,7 +119,8 @@ async function checkKeyboard(browser, mode, experiment = false) {
    best:n?[{text:'a'.repeat(n),logprob:-0.1}]:[]}});
  });
  const origin=`http://127.0.0.1:${server.address().port}`;
- const query = {subword: '', ngram: '&model=ngram&letterModel=trigram', legacy: '&api=legacy&letterModel=bad'}[mode];
+ const query = {subword: '', ngram: '&model=ngram&letterModel=trigram&uniformWeight=0.05',
+  legacy: '&api=legacy&letterModel=bad&uniformWeight=1.1'}[mode];
  const url = `${origin}/html/oneclick.html?theme=classic${query}`;
  if (experiment) {
   await page.goto(url + '&experiment=1&phrase_id=test-1&seed=7');
@@ -147,13 +148,16 @@ async function checkKeyboard(browser, mode, experiment = false) {
  assert.equal(await page.locator('#latency-max').textContent(), firstLatency);
  await page.keyboard.press('Space'); // dismiss introduction (must not enter an observation)
  assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.observations.length),0);
+ assert.equal(await page.evaluate(()=>testKeyboard.wordgrid.clocks[0].filler),true);
  await page.keyboard.press('Space');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.word_response_complete && testKeyboard.engine_snapshot.observations.length===1);
  const one=await page.evaluate(()=>testKeyboard.engine_snapshot);
+ assert.equal(await page.evaluate(()=>testKeyboard.wordgrid.clocks[0].filler),false);
  const meanLatency = Number(await page.locator('#latency-mean').textContent());
  const maxLatency = Number(await page.locator('#latency-max').textContent());
  assert.ok(maxLatency >= meanLatency && maxLatency >= Number(firstLatency));
  assert.equal(one.letter_model, mode === 'ngram' ? 'trigram' : 'hybrid');
+ assert.equal(one.uniform_weight, mode === 'ngram' ? 0.05 : 0);
  assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
   .filter(r => r.name.includes('/hybrid-words.mjs')).length), mode === 'ngram' ? 0 : 1);
  assert.equal(one.formatted_observations[0].distrib.length,27);
@@ -208,6 +212,7 @@ async function checkKeyboard(browser, mode, experiment = false) {
   assert.equal(report.summary.word_latency.count, 2);
   assert.equal(report.requests.filter(r=>r.action===0).length, 1);
   assert.equal(report.letter_model, one.letter_model);
+  assert.equal(report.uniform_weight, one.uniform_weight);
   if (one.letter_model === 'hybrid') assert.deepEqual([report.letter_phase,report.phase_seed],['shuffle','7']);
  }
  const messages = await page.consoleMessages();
@@ -227,12 +232,14 @@ async function checkKeyboard(browser, mode, experiment = false) {
  }
  await aimAt(page, 85);await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='' && testKeyboard.engine_snapshot.word_response_complete);
+ assert.equal(await page.evaluate(()=>testKeyboard.wordgrid.clocks[0].filler),true);
  assert.equal(await page.evaluate(()=>testKeyboard.engine_snapshot.delay_model.n_samples),0);
  // Midword Undo clears observations, preserving committed text.
  await page.keyboard.press('Space');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.observations.length===1 && testKeyboard.engine_snapshot.word_response_complete);
  await aimAt(page, 85);await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.observations.length===0 && testKeyboard.engine_snapshot.word_response_complete);
+ assert.equal(await page.evaluate(()=>testKeyboard.wordgrid.clocks[0].filler),true);
  console.log('Click, commit and Undo checks passed');
  const beforeSpeed=await page.evaluate(()=>testKeyboard.engine_snapshot.words.period);
  await page.locator('#speed_slider').evaluate(input=>{input.value='20';input.dispatchEvent(new Event('input'));});
@@ -298,6 +305,7 @@ async function checkSimulatedRetries(browser) {
  let correctOn = Infinity;
  let empty = false;
  await mockTextSlinger(page, 'subword', requests, request => {
+  if (empty && !request.input_events.length) return [];
   if (request.input_events.length !== 2) return ['cats'];
   fullAttempts++;
   if (fullAttempts === correctOn) return ['an'];
@@ -352,6 +360,7 @@ async function checkSimulatedRetries(browser) {
  assert.equal(noRetries.simulation.words[0].outcome, 'target-literal');
  empty = true;
  const onlyLiteral = await run('an', {retries: 2});
+ assert.deepEqual(onlyLiteral.actions[0].enter_clocks,[]);
  assert.equal(onlyLiteral.simulation.words[0].outcome, 'target-literal');
  assert.equal(onlyLiteral.simulation.words[0].undos, 0);
  const literal = await run('an', {...misspell, retries: 2});
@@ -375,7 +384,15 @@ async function checkSimulatedRetries(browser) {
   presses.filter(p => p.selected !== 'Undo').map(p => p.selected));
  const replay = await run('an cats an', {enterNoiseMs: 1000, seed: '7'});
  assert.deepEqual(replay.simulation.enter_presses, presses);
- // Simulate a rest before the trial. With cats, Undo and Settings active, the first Enter lands on Settings.
+ // The second Enter accidentally deletes the first "cats". Restore costs
+ // a separate timed press before the driver attempts the second word again.
+ const restored = await run('cats cats', {enterNoiseMs:750,seed:'156'});
+ assert.deepEqual(restored.actions.map(a=>a.choice),['cats','Undo','cats','cats']);
+ assert.equal(restored.actions[2].enter_clocks.find(c=>c.id===restored.actions[2].clock_id).kind,'restore');
+ assert.deepEqual(restored.actions.map(a=>a.word_index),[0,1,1,1]);
+ assert.equal(restored.output,'cats cats');
+ assert.equal(restored.summary.presses,4);
+ // Simulate a rest before the trial. At sentence start only cats and Settings are active.
  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&layout=top&reference=cats`);
  await page.waitForFunction(() => window.quickClickExperiment?.state().ready);
  await page.keyboard.press('Space');
@@ -389,6 +406,7 @@ async function checkSimulatedRetries(browser) {
  });
  const top = await simulatePhrase(page, {enterNoiseMs: 3000, seed: '298'});
  assert.equal(top.layout, 'top');
+ assert.deepEqual(top.actions[0].enter_clocks.map(c=>c.label),['cats','Settings']);
  assert.equal(top.simulation.enter_presses[0].selected, 'Settings');
  assert.equal(top.actions[0].enter_clocks.at(-1).label, 'Settings');
  assert.equal(top.actions[0].enter_clocks.at(-1).kind, 'command');
@@ -430,12 +448,95 @@ async function checkWordsPerLetter(browser) {
   assert.equal(report.summary.presses, 1);
   // The other boxes fill any remaining completion slots.
   assert.deepEqual(report.actions[0].enter_clocks.map(c=>c.label),
-   [...candidates.slice(0,count),...candidates.slice(3,6-count),'Undo']);
-  assert.equal(report.actions[0].enter_clock_count,4);
-  assert.equal(report.summary.enter_clocks.mean_time,4);
+   [...candidates.slice(0,count),...candidates.slice(3,6-count)]);
+  assert.equal(report.actions[0].enter_clock_count,3);
+  assert.equal(report.summary.enter_clocks.mean_time,3);
   assert.equal(report.summary.enter_clocks.midword_share,0);
  }
  await page.close();
+}
+
+async function checkSwitchCues(browser) {
+ const page = await browser.newPage({viewport:{width:1280,height:820}});
+ page.setDefaultTimeout(8000);
+ const errors = [], requests = [];
+ page.on('pageerror',error => errors.push(error.message));
+ const socket = await mockTextSlinger(page,'subword',requests,() => ['coffee','tea','milk','cake','hot','sugar']);
+ for (const domain of ['code.jquery.com','fonts.googleapis.com']) {
+  await page.route('https://'+domain+'/**',route=>route.fulfill({body:''}));
+ }
+ const ready = () => page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
+ const shot = async name => {
+  if (process.env.QUICKCLICK_CUES) await page.screenshot({path:process.env.QUICKCLICK_CUES+'/'+name+'.png'});
+ };
+ const labels = () => page.evaluate(() => {
+  const k=testKeyboard, drawn=[];
+  const context=CanvasRenderingContext2D.prototype;
+  const fill=context.fillText;
+  context.fillText=function(text,...args) {
+   drawn.push(text);
+   return fill.call(this,text,...args);
+  };
+  try { k.keygrid.draw_layout(); k.render_word_clocks(); }
+  finally { context.fillText=fill; }
+  return drawn;
+ });
+ for (const layout of ['inline','top','top5','top6','likely']) {
+  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?layout=${layout}&experiment=1&reference=coffee`);
+  await page.evaluate(async () => {
+   const mod = await import(document.getElementById('quickclick-module').src);
+   window.testKeyboard = mod.keyboard;
+   clearInterval(mod.animationTimer);
+   testKeyboard.audio_checkbox.checked = false;
+  });
+  await ready();
+  await page.keyboard.press('Space');
+  const initial=await labels();
+  for (const key of ['SPACE','ENTER']) assert.equal(initial.filter(t=>t===key).length,1);
+  const dots=await page.evaluate(() => {
+   const k=testKeyboard, grid=k.clockgrid;
+   k.animate();
+   const sample=({x_pos,y_pos,radius,angle,hand_canvas}) => Array.from(hand_canvas.ctx.getImageData(
+    x_pos+radius*Math.cos(angle),y_pos+radius*Math.sin(angle),1,1).data).slice(0,3);
+   return [sample(grid.clocks[grid.get_letter_clock_index(0)]),
+    sample(grid.get_clock_for_word_logical_index(k.valid_word_indices[0],k.wordgrid))];
+  });
+  assert.deepEqual(dots,[[0,86,255],[36,138,61]]);
+  socket.holdNext=true;
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>quickClickExperiment.report().actions.length),1);
+  assert.ok(await page.evaluate(() => {
+   const k=testKeyboard;
+   return !k.engine_snapshot.word_response_complete && k.valid_word_indices.every(id=>
+    k.clockgrid.get_clock_for_word_logical_index(id,k.wordgrid).inactive);
+  }));
+  assert.ok(socket.release);
+  socket.release();
+  await ready();
+  assert.ok((await labels()).includes('Undo spelling'));
+  await shot(layout+'-spelling');
+  const coffee=await page.evaluate(()=>testKeyboard.engine_snapshot.words.clocks.find(c=>c.active&&c.label==='coffee').id);
+  await aimAt(page,coffee);
+  socket.holdNext=true;
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>testKeyboard.typed),'coffee ');
+  assert.equal(await page.evaluate(()=>quickClickExperiment.report().actions.length),2);
+  assert.ok(socket.release);
+  socket.release();
+  await ready();
+  assert.ok((await labels()).includes('Undo “coffee”'));
+  await shot(layout+'-committed');
+  await aimAt(page,85);
+  await page.keyboard.press('Enter');
+  await ready();
+  assert.equal(await page.evaluate(()=>quickClickExperiment.report().actions.at(-1).choice),'Undo');
+  assert.deepEqual(await page.evaluate(()=>testKeyboard.typed),'');
+ }
+ assert.deepEqual(errors,[]);
+ await page.close();
+ console.log('Switch headings, clock colours, contextual Undo and blocked stale selections passed');
 }
 
 async function checkTopLayout(browser, layoutName) {
@@ -462,13 +563,15 @@ async function checkTopLayout(browser, layoutName) {
  });
  await page.waitForFunction(() => testKeyboard.full_init);
  await page.keyboard.press('Space');
- async function checkClocks(expected, settings = false) {
+ async function checkClocks(cardCount, {settings = false, restore = null, undo = true} = {}) {
   const layout = await page.evaluate(() => {
    const {clockgrid, keygrid, engine_snapshot: state, clockface_canvas, clockface_canvas_word} = testKeyboard;
    return {
     rows:keygrid.target_layout.map(row => row.length),
     letters:clockgrid.clocks.map(c => c.text),
+    typed:state.typed.trim(),
     settingsDrawn:clockgrid.wordClocks.has(86),
+    undoDrawn:clockgrid.wordClocks.has(85),
     words:state.valid_word_indices.map(id => {
      const clock = clockgrid.get_clock_for_word_logical_index(id);
      const positioned = id < 85 ? clock.face_canvas === clockface_canvas && clock.label_pos === 'below'
@@ -481,14 +584,18 @@ async function checkTopLayout(browser, layoutName) {
   assert.deepEqual(layout.rows,[9,9,9]);
   assert.deepEqual(layout.letters,alphabet);
   assert.equal(layout.settingsDrawn,settings);
-  assert.equal(layout.words.length,expected + Number(settings));
+  assert.equal(layout.undoDrawn,undo);
   assert.ok(layout.words.every(([,inPlace,matched]) => inPlace && matched));
-  const actions = settings ? ['Undo','Settings'] : ['Undo'];
-  assert.deepEqual(layout.words.slice(-actions.length).map(c => c[0]),actions);
+  const undoLabel = cardCount === midWord ? 'Undo spelling' : 'Undo “'+layout.typed+'”';
+  const actions = [...(undo ? [undoLabel] : []),...(settings ? ['Settings'] : [])];
+  assert.equal(layout.words.length,cardCount + actions.length);
+  assert.deepEqual(layout.words.slice(cardCount).map(c => c[0]),actions);
   if (ranked) {
-   const cards = layout.words.slice(0,-actions.length);
-   const count = expected === atStart ? atStart - 1 : midWord - 2;
-   assert.deepEqual(cards.slice(0,count).map(c => c[0]), predictions.slice(0,count));
+   const cards = layout.words.slice(0,cardCount);
+   const count = cardCount === midWord ? cardCount - 1 : cardCount;
+   const labels=predictions.slice(0,count);
+   if (restore) labels[labels.includes(restore) ? labels.indexOf(restore) : count-1]='Restore “'+restore+'”';
+   assert.deepEqual(cards.slice(0,count).map(c => c[0]), labels);
    const rows = new Set(cards.map(c => c[4]));
    assert.equal(rows.size, page.viewportSize().width < 1050 && cards.length > (likely ? 4 : 3) ? 2 : 1);
    for (let i=1; i<cards.length; i++) {
@@ -496,8 +603,8 @@ async function checkTopLayout(browser, layoutName) {
    }
   }
  }
- const atStart = top5 ? 6 : 4;
- const midWord = likely ? 5 : top5 ? 7 : 8;
+ const atStart = top5 ? 5 : 3;
+ const midWord = likely ? 4 : top5 ? 6 : 7;
  async function rest(seconds) {
   await page.evaluate(seconds => {
    const time = testKeyboard.last_press_time + seconds;
@@ -506,12 +613,12 @@ async function checkTopLayout(browser, layoutName) {
   },seconds);
  }
  await page.evaluate(() => testKeyboard.animate());
- await checkClocks(atStart);
+ await checkClocks(atStart,{undo:false});
  if (screenshot && (layoutName === 'top6' || likely)) await page.screenshot({path:screenshot + '.start.png'});
  await rest(9.9);
- await checkClocks(atStart);
+ await checkClocks(atStart,{undo:false});
  await rest(10);
- await checkClocks(atStart,true);
+ await checkClocks(atStart,{settings:true,undo:false});
  await page.keyboard.press('Space');
  await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
  await checkClocks(midWord);
@@ -528,7 +635,7 @@ async function checkTopLayout(browser, layoutName) {
  await rest(9.9);
  await checkClocks(midWord);
  await rest(10);
- await checkClocks(midWord,true);
+ await checkClocks(midWord,{settings:true});
  await aimAt(page,86);
  await page.keyboard.press('Enter');
  assert.equal(await page.locator('.ts-panel').isVisible(),true);
@@ -538,7 +645,7 @@ async function checkTopLayout(browser, layoutName) {
  await rest(9.9);
  await checkClocks(midWord);
  await rest(10);
- await checkClocks(midWord,true);
+ await checkClocks(midWord,{settings:true});
  const literal = await page.evaluate(() => testKeyboard.engine_snapshot.literal_word.text);
  assert.equal(await page.evaluate(() => testKeyboard.clockgrid.get_clock_for_word_logical_index(84).text), `“${literal}”`);
  await aimAt(page,84);
@@ -550,17 +657,25 @@ async function checkTopLayout(browser, layoutName) {
  await page.keyboard.press('Enter');
  await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
  assert.equal(await page.evaluate(() => testKeyboard.typed),'');
+ await checkClocks(atStart,{restore:literal,undo:false});
+ const restore = await page.evaluate(() => testKeyboard.engine_snapshot.restore_id);
+ assert.equal(await page.evaluate(id=>testKeyboard.clockgrid.get_clock_for_word_logical_index(id).text,restore),
+  'Restore “'+literal+'”');
+ await aimAt(page,restore);
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(() => testKeyboard.engine_snapshot.word_response_complete);
+ assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' ');
  await checkClocks(atStart);
  await aimAt(page,ranked ? 2 : 58);
  await page.keyboard.press('Enter');
- assert.equal(await page.evaluate(() => testKeyboard.typed),'thanks ');
+ assert.equal(await page.evaluate(() => testKeyboard.typed),literal+' thanks ');
  if (ranked) {
   await page.goto(url + '&experiment=1&reference=z&words=' + (likely ? 4 : 1));
   const report = await simulatePhrase(page, {retries:0});
   assert.equal(report.layout,layoutName);
   assert.equal(report.words_per_letter,null);
   assert.equal(report.likely_count,likely ? 4 : null);
-  if (likely) assert.deepEqual(report.actions.map(a=>a.enter_clock_count),[5,6]);
+  if (likely) assert.deepEqual(report.actions.map(a=>a.enter_clock_count),[4,6]);
   assert.equal(report.output,'z');
   assert.equal(report.simulation.words[0].outcome,'target-literal');
   assert.equal(report.simulation.enter_presses[0].selected_id,84);
@@ -579,7 +694,7 @@ async function checkTopLayout(browser, layoutName) {
    assert.equal(report.likely_count,count);
    assert.equal(report.summary.presses,1);
    assert.equal(report.output,reference);
-   assert.deepEqual(report.actions[0].enter_clocks.map(c=>c.label),[...predictions.slice(0,count),'Undo']);
+   assert.deepEqual(report.actions[0].enter_clocks.map(c=>c.label),predictions.slice(0,count));
    const cards = await page.evaluate(() => {
     const {clockgrid, keygrid} = window.trialDriver.keyboard;
     const predictions = [...clockgrid.wordClocks].filter(([id])=>id<84).map(([,c])=>c);
@@ -603,16 +718,16 @@ async function checkTopLayout(browser, layoutName) {
   assert.equal(report.summary.presses,2);
   assert.equal(report.simulation.enter_presses[0].selected_id,5);
   const [space,enter]=report.actions;
-  assert.deepEqual([space.enter_clock_count,enter.enter_clock_count],[4,8]);
+  assert.deepEqual([space.enter_clock_count,enter.enter_clock_count],[3,8]);
   assert.deepEqual(enter.enter_clocks.map(c=>c.id),[0,1,2,3,4,5,84,85]);
   assert.equal(enter.enter_clocks[5].label,'this');
   assert.equal(enter.intended_id,5);
-  assert.equal(report.summary.enter_clocks.mean_display,6);
+  assert.equal(report.summary.enter_clocks.mean_display,5.5);
   assert.equal(report.summary.enter_clocks.mean_enter,8);
   assert.equal(report.summary.enter_clocks.share_eight_at_enter,1);
   const total=enter.engine_time_s-report.simulation.clock_start_s;
   assert.equal(space.clock_seconds+enter.clock_seconds,total);
-  assert.equal(report.summary.enter_clocks.mean_time,(4*space.clock_seconds+8*enter.clock_seconds)/total);
+  assert.equal(report.summary.enter_clocks.mean_time,(3*space.clock_seconds+8*enter.clock_seconds)/total);
  }
  assert.deepEqual(errors,[]);
  await page.close();
@@ -623,6 +738,7 @@ try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
  await checkRowColumn(browser, `http://127.0.0.1:${server.address().port}`);
  await checkModuleURLs('rowcol.html');
+ await checkSwitchCues(browser);
  await checkSpin(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkEow(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkSingleSwitch(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);

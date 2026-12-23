@@ -244,6 +244,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).typed, '');
     const report = await page.evaluate(() => quickClickExperiment.report());
     assert.equal(report.layout, 'eow');
+    assert.equal(report.uniform_weight,0);
     assert.equal(report.letter_model, 'hybrid');
     assert.equal(report.phase_seed, pending.phase_seed);
     const menus = report.actions.filter(a => a.menu_source);
@@ -258,6 +259,18 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal(report.actions.at(-1).space_clocks[0].label, 'Undo “tha”');
     assert.equal(report.actions.at(-1).letter_log_likelihoods, undefined);
     assert.equal(mock.connections, 1);
+    assert.deepEqual(await active(),['the','a','Restore “tha”','More']);
+    await checkHeadings(false,['i','is','you','that']);
+    await word(86);
+    assert.deepEqual(await active(),['i','is','you','that']);
+    await space(1);
+    assert.deepEqual(await active(),['the','a','Restore “tha”','More']);
+    await word(2);
+    await ready();
+    assert.equal((await state()).typed,'tha ');
+    await word(86);
+    await space(0);
+    await ready();
 
     // Keep a committed word, a pending spelling and a different top prediction.
     // Inspect the text on both sides of the cursor, including the grey preview.
@@ -310,7 +323,7 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     await ready();
     assert.equal((await state()).typed, 'a ');
     assert.equal((await message()).committed, 'a');
-    assert.equal((await active())[0], 'the');
+    assert.equal((await active())[0], 'Restore “the”');
 
     await open(1);
     assert.deepEqual(await dotColours(), [blue,grey]);
@@ -348,7 +361,9 @@ export async function checkEow(browser, origin, mockTextSlinger, aimAt) {
     assert.equal((await state()).letters.clocks[13].phase, 80);
     assert.equal(await page.evaluate(() => quickClickExperiment.report().letter_phase), 'bonaker');
     assert.equal((await state()).words.phases[0], 0);
-    await open(2,'bloom','bonaker','bonaker','&phaseSeed=47');
+    await open(2,'bloom','bonaker','bonaker','&phaseSeed=47&uniformWeight=0.01');
+    assert.equal((await state()).uniform_weight,0.01);
+    assert.equal(await page.evaluate(() => quickClickExperiment.report().uniform_weight),0.01);
     assert.equal((await state()).phase_seed,'47');
     assert.equal((await state()).letters.clocks[19].phase, 85);
     assert.equal((await state()).words.phases[0], 22);

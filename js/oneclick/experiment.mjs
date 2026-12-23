@@ -3,7 +3,8 @@ import {CLOCK_IDS} from './engine/session.mjs';
 // Use the engine's active order, including controls and duplicate labels with
 // distinct IDs. An Enter can clear the observations or dismiss Settings.
 export function enterClockSnapshot(before, time) {
-    const {words, valid_word_indices: ids} = before;
+    const {words, valid_word_indices} = before;
+    const ids = before.word_response_complete === false ? [] : valid_word_indices;
     const letters = before.observations.length;
     const clocks = ids.map(id => {
         const {label, phase} = words.clocks[id];
@@ -11,7 +12,7 @@ export function enterClockSnapshot(before, time) {
         if (id === CLOCK_IDS.undo) kind = 'undo';
         else if (id === CLOCK_IDS.command) kind = 'command';
         else if (id === CLOCK_IDS.literal) kind = 'literal';
-        else if (id === before.spin?.restore_id) kind = 'restore';
+        else if (id === (before.restore_id ?? before.spin?.restore_id)) kind = 'restore';
         else if (!letters) kind = 'next_word';
         else if (before.spin) kind = before.best_words.some(word => word.clock_id === id) ? 'whole_word' : 'completion';
         else kind = label.length === letters ? 'whole_word' : 'completion';
@@ -154,6 +155,7 @@ export class Experiment {
         return structuredClone({schema_version: 2, started_at: this.startedAt, duration_ms: this.elapsed(),
             model: this.model, letter_model: state.letter_model, theme: this.theme, initial_speed_index: this.initialSpeed,
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
+            uniform_weight: state.uniform_weight,
             ...(this.layout === 'spin' && {spin_search: this.spinSearch, spin_uniform_weight: state.spin.uniform_weight,
                 spin_completions: this.spinCompletions, spin_complete: this.spinComplete}),
             ...(state.phase_seed !== undefined && {phase_seed: state.phase_seed}),

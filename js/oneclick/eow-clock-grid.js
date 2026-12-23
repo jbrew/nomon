@@ -1,42 +1,7 @@
 import {CLOCK_IDS} from './engine/session.mjs';
-import {TopClockGrid} from './top-clock-grid.js';
-import {Clock, draw_card, getFontFamily} from './widgets.js';
-import {rounded_rect, theme} from './theme.js';
-
-function caption(ctx, text, x, y, size, width, colour = theme.text_secondary, align = 'left') {
-    ctx.save();
-    ctx.font = '600 ' + size + 'px ' + getFontFamily();
-    ctx.fillStyle = colour;
-    ctx.textAlign = align;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, x, y, width);
-    ctx.restore();
-}
-
-// Match each switch to its clock colour. Keep the key name readable even
-// when only the far-right literal is offered or the first action is disabled.
-function switchHeading(ctx, key, title, colour, x, y, width, height) {
-    const size = Math.min(44, height * .45, width * .08);
-    const w = size * 4.9, h = size * 1.67;
-    const dark = theme.name === 'bloom-dark';
-    ctx.save();
-    ctx.beginPath();
-    rounded_rect(ctx, x, y - h / 2, w, h, h * .23);
-    ctx.fillStyle = colour;
-    ctx.fill();
-    if (!dark) {
-        ctx.fillStyle = 'rgba(0,0,0,.18)';
-        ctx.fill();
-    }
-    ctx.fillStyle = dark ? '#000' : '#fff';
-    ctx.font = 'bold ' + size + 'px ' + getFontFamily();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(key.toUpperCase(), x + w / 2, y, w * .84);
-    ctx.restore();
-    const inset = w + size * .65;
-    caption(ctx, title, x + inset, y, size * .82, width - inset, theme.text);
-}
+import {TopClockGrid, predictionLabel} from './top-clock-grid.js';
+import {Clock, draw_card, caption, switchHeading} from './widgets.js';
+import {theme} from './theme.js';
 
 // These words share the More card. Only its clock is selectable.
 function morePreview(ctx, words, x, y, w, h, colour) {
@@ -136,9 +101,7 @@ export class SwitchClockGrid extends TopClockGrid {
                 }
                 draw_card(ctx, x, y, w, h);
                 const radius = Math.min(h * .24, w * .18);
-                let label = !row && id === CLOCK_IDS.literal ? '“' + item.label + '”' : item.label;
-                if (id === CLOCK_IDS.undo) label = midWord ? 'Undo spelling' : 'Undo “' + state.undo_hint.text + '”';
-                if (id === state.spin?.restore_id) label = 'Restore “' + item.label + '”';
+                const label = row ? item.label : predictionLabel(state, item);
                 const preview = id === CLOCK_IDS.command && state.eow.more_preview.length > 0;
                 const clock = new Clock(face, hand, x + w * (preview ? .24 : .5), y + h / 2 - radius * .47, radius, label, !row);
                 clock.card_label = true;

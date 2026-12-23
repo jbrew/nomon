@@ -62,7 +62,7 @@ function executeLegacyEffects(effects, respond, recordLatency, trial) {
                 const {eowRevision} = effect;
                 respond({type: 'eow-response', eowRevision});
                 respond({type: 'prediction-response', data, eowRevision});
-            } else respond({type: 'prediction-response', data});
+            } else respond({type: 'prediction-response', data, wordRevision: effect.wordRevision});
         };
         xhr.send(body);
     }

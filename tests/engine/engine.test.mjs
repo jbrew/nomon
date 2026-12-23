@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {createOneClickEngine, CLOCK_IDS} from '../../js/oneclick/engine/index.mjs';
+import {wordRequest} from '../../js/oneclick/textslinger-transport.mjs';
+import {enterClockSnapshot} from '../../js/oneclick/experiment.mjs';
 const traces=JSON.parse(fs.readFileSync(new URL('./fixtures/baseline.json',import.meta.url)));
 function equivalent(actual,expected,path='') {
     if(typeof expected==='number') {
@@ -27,6 +29,36 @@ for(const trace of traces)test(`original parity: ${trace.name}`,()=>{
  for(const [index,step] of trace.steps.entries()) {
   let result;for(const event of step.events)result=engine.dispatch(event);
   equivalent(result,{snapshot:step.snapshot,effects:step.effects},`${trace.name} checkpoint ${index} ${step.label}`);
+ }
+});
+
+test('uniformWeight mixes each QuickClick letter once and preserves per-layout defaults', () => {
+ for (const uniformWeight of [-0.1, 1.01, NaN, Infinity, null, '0.01']) {
+  assert.throws(() => createOneClickEngine({uniformWeight}), /uniformWeight/);
+ }
+ for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:3}, {likelyCount:3}, {top5:true}, {top6:true}, {eow:true}, {spin:true}]) {
+  const press = options => {
+   const engine=createOneClickEngine({...layout,...options});
+   const [request]=engine.dispatch({type:'initialize',time:0}).effects;
+   engine.dispatch({type:'prediction-response', time:0, data:{prefix:[]}, spin:request.spin, eowRevision:request.eowRevision});
+   return engine.dispatch({type:'space',time:0.01});
+  };
+  const defaultWeight=layout.spin ? 0.01 : 0;
+  assert.equal(press({}).snapshot.uniform_weight,defaultWeight);
+  assert.deepEqual(press({}),press({uniformWeight:defaultWeight}));
+  const gaussian=press({uniformWeight:0}).snapshot;
+  for (const uniformWeight of [0.01,0.1,1]) {
+   const {effects,snapshot:s}=press({uniformWeight});
+   assert.equal(s.uniform_weight,uniformWeight);
+   assert.deepEqual(s.delay_model,gaussian.delay_model);
+   const payload=wordRequest(effects[0]);
+   assert.equal(payload.input_channel.uniform_mixture_probability,0);
+   for (const [i,g] of gaussian.observations[0].entries()) {
+    const expected=Math.log((1-uniformWeight)*Math.exp(g)+uniformWeight/gaussian.letters.period);
+    assert.equal(s.observations[0][i],expected);
+    assert.equal(payload.input_events[0].alternatives[i].log_likelihood,expected);
+   }
+  }
  }
 });
 
@@ -65,12 +97,12 @@ test('Enter uses the learned offset by default after three commits, with an expl
   trainOffset(enabled, count, .1); trainOffset(disabled, count, .1);
   assert.deepEqual(enabled.getSnapshot(), disabled.getSnapshot());
   const before = enabled.getSnapshot(), word = before.valid_word_indices[0];
-  // Near the decision boundary: noon-only selection picks Undo, while the learned
-  // positive delay makes the late word click more likely once bootstrap completes.
+  // Only the word is available before the first commit. Once Undo competes,
+  // the learned positive delay favors the late word after bootstrap.
   const compensated = pressWithOffset(enabled, word, .23);
   const uncompensated = pressWithOffset(disabled, word, .23);
-  assert.equal(uncompensated.last_selection.id, CLOCK_IDS.undo);
-  assert.equal(compensated.last_selection.id, count < 3 ? CLOCK_IDS.undo : word);
+  assert.equal(uncompensated.last_selection.id, count ? CLOCK_IDS.undo : word);
+  assert.equal(compensated.last_selection.id, count && count < 3 ? CLOCK_IDS.undo : word);
   if (count === 3) {
    assert.equal(compensated.typed, 'hello '.repeat(4));
    assert.ok(Math.abs(compensated.delay_model.mu - (.9 * before.delay_model.mu + .1 * .23)) < 1e-10);
@@ -209,9 +241,87 @@ test('wordsPerLetter caps the completions in one key and keeps the clock IDs',()
  const three=placed({}),one=placed({wordsPerLetter:1});
  assert.deepEqual(three.texts,{t:['the','they','that']});
  assert.deepEqual(one.texts,{t:['the'],a:['and'],y:['you']});
- assert.deepEqual(one.s.valid_word_indices,[0,57,72,CLOCK_IDS.undo]);
+ assert.deepEqual(one.s.valid_word_indices,[0,57,72]);
  assert.equal(one.s.words.clocks[CLOCK_IDS.undo].label,'Undo');
  for(const wordsPerLetter of [0,4,1.5])assert.throws(()=>createOneClickEngine({wordsPerLetter}),/wordsPerLetter/);
+});
+test('only the current spelling can enable Enter, including after a commit or Undo', () => {
+ for (const config of [{wordsPerLetter:1},{wordsPerLetter:3},{top5:true},{top6:true},{likelyCount:3}]) {
+  const engine=createOneClickEngine({...config,commands:[{idle:true,label:'Settings'}]});
+  const send=type=>engine.dispatch({type,time:engine.getSnapshot().words?.latest_time ?? 0});
+  const reply=({wordRevision},text)=>engine.dispatch({type:'prediction-response',wordRevision,
+   time:engine.getSnapshot().words?.latest_time ?? 0,data:{prefix:[{text,logprob:-1}]}}).snapshot;
+  const blocked=()=>{
+   const before=engine.getSnapshot();
+   assert.equal(before.word_response_complete,false);
+   assert.deepEqual(enterClockSnapshot(before,0).enter_clocks,[]);
+   assert.deepEqual(send('enter'),{snapshot:before,effects:[]});
+  };
+  const first=send('initialize').effects[0];
+  reply(first,'coffee');
+  const a=send('space').effects[0];
+  blocked();
+  const b=send('space').effects[0];
+  assert.ok(b.wordRevision > a.wordRevision);
+  reply(a,'stale');
+  send('word-clock-reflow');
+  send('idle');
+  blocked();
+  const fresh=reply(b,'Coffee');
+  assert.equal(fresh.undo_hint.label,'Undo spelling');
+  assert.deepEqual(reply(a,'stale'),fresh);
+  assert.deepEqual(reply(b,'duplicate'),fresh);
+  pressWithOffset(engine,fresh.valid_word_indices[0],0);
+  blocked();
+  loadOffsetWord(engine);
+  assert.equal(engine.getSnapshot().undo_hint.label,'Undo “Coffee”');
+  pressWithOffset(engine,CLOCK_IDS.undo,0);
+  blocked();
+  reply(b,'stale');
+  blocked();
+  loadOffsetWord(engine);
+  assert.equal(engine.getSnapshot().undo_hint,null);
+  assert.ok(engine.getSnapshot().restore_id !== undefined);
+ }
+});
+test('Undo uses a clock only while a spelling or committed word can be removed', () => {
+ for (const layout of [{wordsPerLetter:1},{wordsPerLetter:3},{top5:true},{top6:true},{likelyCount:3}]) {
+  const engine=offsetEngine({...layout,commands:[{idle:true,label:'Settings',preserveInput:true}]});
+  const reply=()=>engine.dispatch({type:'prediction-response',time:engine.getSnapshot().words.latest_time,
+   data:{prefix:['cat','sat','on'].map((text,i)=>({text,logprob:-i}))}}).snapshot;
+  const check=(s,available)=>{
+   assert.equal(s.words.clocks[CLOCK_IDS.undo].active,available);
+   assert.equal(Boolean(s.undo_hint),available);
+   assert.equal(enterClockSnapshot(s,0).enter_clocks.some(c=>c.kind==='undo'),available);
+   const ids=s.valid_word_indices;
+   assert.deepEqual(ids.map(id=>s.words.phases[id]),ids.map((_,i)=>Math.floor(i*s.words.num_divs_time/ids.length)));
+  };
+  const initial=reply();
+  check(initial,false);
+  assert.equal(initial.valid_word_indices.length,3);
+  const idle=engine.dispatch({type:'idle'}).snapshot;
+  assert.equal(idle.valid_word_indices.at(-1),CLOCK_IDS.command);
+  check(idle,false);
+  engine.dispatch({type:'space',time:0});
+  check(reply(),true);
+  const clear=pressWithOffset(engine,CLOCK_IDS.undo,0);
+  check(clear,false);
+  assert.deepEqual(clear.valid_word_indices,[]);
+  assert.deepEqual(engine.dispatch({type:'enter',time:clear.words.latest_time}).effects,[]);
+  check(reply(),false);
+  pressWithOffset(engine,initial.valid_word_indices[0],0);
+  check(reply(),true);
+  engine.dispatch({type:'space',time:engine.getSnapshot().words.latest_time});
+  check(reply(),true);
+  pressWithOffset(engine,CLOCK_IDS.undo,0);
+  check(reply(),true);
+  check(pressWithOffset(engine,CLOCK_IDS.undo,0),false);
+  const removed=reply();
+  check(removed,false);
+  assert.equal(removed.restore_id,initial.valid_word_indices[0]);
+  pressWithOffset(engine,removed.restore_id,0);
+  check(reply(),true);
+ }
 });
 test('top5 ranks across both pools before applying a single limit and keeps the literal separate', () => {
  const engine = offsetEngine({top5:true, wordsPerLetter:1});
@@ -219,7 +329,7 @@ test('top5 ranks across both pools before applying a single limit and keeps the 
  const labels = s => s.valid_word_indices.map(id => s.words.clocks[id].label);
  const options = texts => texts.map((text,i) => ({text, logprob:-i}));
  const start = reply({prefix:options(['this','the','to','try','time','today'])});
- assert.deepEqual(labels(start), ['this','the','to','try','time','Undo']);
+ assert.deepEqual(labels(start), ['this','the','to','try','time']);
  assert.equal(start.literal_word, null);
  for (let i=0; i<2; i++) engine.dispatch({type:'space',time:0});
  const mixed = reply({
@@ -255,7 +365,7 @@ test('top6 offers three next words, then six ranked choices until commit or Undo
  const labels = state => state.valid_word_indices.map(id => state.words.clocks[id].label);
  const start = () => {
   const s = reply({prefix:options(['the','they','there','i','and'])});
-  assert.deepEqual(labels(s), ['the','they','there','Undo']);
+  assert.deepEqual(labels(s), ['the','they','there',...(s.typed ? ['Undo'] : [])]);
   assert.equal(s.literal_word,null);
  };
  start();
@@ -283,7 +393,7 @@ test('likely keeps the same ranked count at sentence start, mid-word, after comm
   const labels = s => s.valid_word_indices.map(id => s.words.clocks[id].label);
   const start = () => {
    const s = reply({prefix:options});
-   assert.deepEqual(labels(s),[...options.slice(0,likelyCount).map(w=>w.text),'Undo']);
+   assert.deepEqual(labels(s),[...options.slice(0,likelyCount).map(w=>w.text),...(s.typed ? ['Undo'] : [])]);
    assert.equal(s.literal_word,null);
   };
   start();
@@ -296,8 +406,85 @@ test('likely keeps the same ranked count at sentence start, mid-word, after comm
   start();
   assert.equal(pressWithOffset(engine,CLOCK_IDS.undo,0).typed,'');
   start();
-  assert.deepEqual(labels(reply({prefix:options.slice(0,1)})),['there','Undo']);
+  const sparse = reply({prefix:options.slice(0,1)});
+  assert.deepEqual(labels(sparse),likelyCount === 1 ? ['there'] : ['there',expected.at(-1)]);
+  assert.equal(sparse.words.clocks[sparse.restore_id].label,expected.at(-1));
  }
+});
+
+// Commit an arbitrary word, remove it and reply with the new word-start predictions.
+function deletedWord(config, predictions, text='Coffee') {
+ const engine=offsetEngine({...config,rotateIndex:2});
+ const reply=words=>engine.dispatch({type:'prediction-response',time:engine.getSnapshot().words.latest_time,
+  data:{prefix:words.map((text,i)=>({text,logprob:-i}))}}).snapshot;
+ const choose=id=>pressWithOffset(engine,id,0);
+ const initial=reply([text]);
+ assert.equal(choose(initial.valid_word_indices[0]).typed,text+' ');
+ reply(['and','then']);
+ assert.equal(choose(CLOCK_IDS.undo).typed,'');
+ const s=reply(predictions);
+ const choices=s.valid_word_indices.filter(id=>id<CLOCK_IDS.literal).map(id=>s.words.clocks[id].label);
+ assert.equal(s.words.clocks[s.restore_id].label,text);
+ assert.equal(s.delay_model.n_samples,0);
+ assert.equal(s.top_word,predictions[0]??'');
+ assert.deepEqual(enterClockSnapshot(s,0).enter_clocks.filter(c=>c.kind==='restore').map(c=>c.id),[s.restore_id]);
+ return {engine,s,choices,choose,reply};
+}
+
+test('Original and Top keep Restore in the first-letter box under both prediction limits',()=>{
+ for (const [wordsPerLetter,predictions,expected,slot] of [
+  [1,['can','the','is'],['Coffee','is','the'],0],
+  [1,['the','is','good'],['Coffee','is','the'],0],
+  [2,['cat','call','the'],['cat','Coffee','the'],1],
+  [2,['cat','COFFEE','is'],['cat','Coffee','is'],1],
+  [3,['cat','can','cup'],['cat','can','Coffee'],2],
+  [2,['cat'],['cat','Coffee'],1]
+ ]) {
+  const {engine,s,choices,choose,reply}=deletedWord({wordsPerLetter},predictions);
+  assert.deepEqual(choices,expected);
+  assert.equal(s.restore_id,2*3+slot);
+  assert.equal(s.words_by_letter.c[slot].text,'Coffee');
+  assert.equal(engine.dispatch({type:'word-clock-reflow'}).snapshot.restore_id,s.restore_id);
+  const restored=choose(s.restore_id);
+  assert.equal(restored.typed,'Coffee ');
+  assert.equal(restored.delay_model.n_samples,1);
+  assert.equal(restored.restore_id,undefined);
+  assert.equal(reply(['then']).restore_id,undefined);
+ }
+});
+
+test('ranked Restore uses the last word-start slot, keeps existing matches, and clears on spelling',()=>{
+ for (const [config,limit] of [[{top5:true},5],[{top6:true},3],[{likelyCount:1},1],[{likelyCount:4},4]]) {
+  const list=['this','is','the','same','as','before'];
+  const {engine,s,choices,choose,reply}=deletedWord(config,list);
+  assert.deepEqual(choices,[...list.slice(0,limit-1),'Coffee']);
+  assert.equal(s.restore_id,limit-1);
+  const {snapshot:pending}=engine.dispatch({type:'space',time:s.letters.latest_time});
+  assert.equal(pending.restore_id,undefined);
+  assert.equal(reply(list).restore_id,undefined);
+  choose(CLOCK_IDS.undo);
+  assert.equal(reply(list).restore_id,undefined);
+  const match=deletedWord(config,['COFFEE',...list]);
+  assert.equal(match.s.restore_id,0);
+  assert.deepEqual(match.choices,['Coffee',...list.slice(0,limit-1)]);
+  assert.equal(match.choose(0).typed,'Coffee ');
+ }
+});
+
+test('another deletion replaces Restore, while a different selection cancels it',()=>{
+ const {s,choose,reply}=deletedWord({likelyCount:3},['tea','water','juice']);
+ assert.equal(choose(s.restore_id).typed,'Coffee ');
+ reply(['milk']);
+ choose(0);
+ reply(['cream']);
+ choose(CLOCK_IDS.undo);
+ const first=reply(['tea']);
+ assert.equal(first.words.clocks[first.restore_id].label,'milk');
+ choose(CLOCK_IDS.undo);
+ const second=reply(['tea']);
+ assert.equal(second.words.clocks[second.restore_id].label,'Coffee');
+ assert.equal(choose(0).typed,'tea ');
+ assert.equal(reply(['coffee']).restore_id,undefined);
 });
 test('likely leaves distinct phases for all controls at the fastest speed and rejects unsafe counts', () => {
  const engine = offsetEngine({likelyCount:18, commands:[{idle:true,label:'Settings'}]});

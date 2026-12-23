@@ -1,6 +1,41 @@
 import * as kconfig from './kconfig.js';
 import {theme, rounded_rect, topLayout, likelyCount, switchHeadings} from './theme.js';
 
+export function caption(ctx, text, x, y, size, width, colour = theme.text_secondary, align = 'left') {
+    ctx.save();
+    ctx.font = '600 ' + size + 'px ' + getFontFamily();
+    ctx.fillStyle = colour;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y, width);
+    ctx.restore();
+}
+
+// Match each switch to its clock colour. Keep the key name readable even
+// when only the far-right literal is offered or the first action is disabled.
+export function switchHeading(ctx, key, title, colour, x, y, width, height) {
+    const size = Math.min(44, height * .45, width * .08);
+    const w = size * 4.9, h = size * 1.67;
+    const dark = theme.name === 'bloom-dark';
+    ctx.save();
+    ctx.beginPath();
+    rounded_rect(ctx, x, y - h / 2, w, h, h * .23);
+    ctx.fillStyle = colour;
+    ctx.fill();
+    if (!dark) {
+        ctx.fillStyle = 'rgba(0,0,0,.18)';
+        ctx.fill();
+    }
+    ctx.fillStyle = dark ? '#000' : '#fff';
+    ctx.font = 'bold ' + size + 'px ' + getFontFamily();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(key.toUpperCase(), x + w / 2, y, w * .84);
+    ctx.restore();
+    const inset = w + size * .65;
+    caption(ctx, title, x + inset, y, size * .82, width - inset, theme.text);
+}
+
 // Global variable to track font setting
 var current_font = 'regular';
 
@@ -192,9 +227,11 @@ export class KeyGrid {
         }
         const predictionShare = [0, 0.32, 0.46, 0.55][this.predictionRows];
         this.predictionHeight = topLayout ? this.keygrid_canvas.screen_height * predictionShare : 0;
-        // Both EOW views use the same two headings. The second one needs
-        // its own space above the first row of letter cards.
-        this.groupHeaderHeight = switchHeadings ? Math.min(100, this.keygrid_canvas.screen_height * .14) : 0;
+        // Two-switch layouts reserve a stable band above the letters. EOW
+        // and Spin also use this space for single-switch group names.
+        const share = switchHeadings ? .14 : this.keygrid_canvas.focus ? 0 :
+            topLayout ? Math.min(.1, predictionShare / this.predictionRows / 3) : .11;
+        this.groupHeaderHeight = Math.min(100, this.keygrid_canvas.screen_height * share);
         const letterTop = this.predictionHeight + this.groupHeaderHeight;
         const letterHeight = this.keygrid_canvas.screen_height - letterTop;
         var y_height = letterHeight / this.target_layout.length * 0.95;
@@ -262,6 +299,19 @@ export class KeyGrid {
         }
         this.keygrid_canvas.ctx.rect(0, 0, this.keygrid_canvas.screen_width, this.keygrid_canvas.screen_height);
         this.keygrid_canvas.ctx.fill();
+
+        if (!switchHeadings && this.groupHeaderHeight) {
+            const {ctx, screen_width: width} = this.keygrid_canvas;
+            const header = this.groupHeaderHeight;
+            const x = Math.min(24, width * .015);
+            const y = this.predictionHeight + header / 2;
+            switchHeading(ctx, 'Space', 'Letters', theme.hand.letter, x, y, width / 2 - 2 * x, header);
+            // Original mixes predictions and letters in the same grid.
+            if (!topLayout) {
+                switchHeading(ctx, 'Enter', 'Words and actions', theme.hand.word,
+                    width / 2 + x, y, width / 2 - 2 * x, header);
+            }
+        }
 
         for (var row in this.x_positions) {
             var y_start = this.y_positions[row][0];
@@ -618,7 +668,9 @@ export class ClockGrid{
         words_by_letter = words_by_letter || {};
         for (var letter_idx = 0; letter_idx < this.key_chars.length; letter_idx++) {
             var letter = this.key_chars[letter_idx];
-            this.layout_cell_word_clocks(letter_idx, words_by_letter[letter] || [], this.n_pred);
+            const words = (words_by_letter[letter] || []).map(word =>
+                word.type === 'restore' ? {...word, text: '↶ ' + word.text} : word);
+            this.layout_cell_word_clocks(letter_idx, words, this.n_pred);
         }
     }
 
@@ -803,6 +855,7 @@ export class Clock{
     // Focus is independent of stale prediction replies. Settings clocks use
     // their own surfaces and are all selectable at the same time.
     get inactive() {
+        if (this.stale) return true;
         const focus = this.face_canvas.focus;
         return !!focus && (focus.loadingWords || this.is_word_clock !== (focus.group === 'words'));
     }
@@ -880,7 +933,8 @@ export class Clock{
             var font_height = this.is_word_clock || this.card_label ? this.radius * (this.text_scale || 1.4) : this.radius * letter_scale;
             ctx.font = weight + font_height.toString().concat("px " + getFontFamily());
 
-            var rendered_text = this.card_label ? this.text : this.text.replace(/ /g, "_");
+            // Mark a standalone space key, but keep spaces in labels such as Restore “coffee”.
+            var rendered_text = this.text === " " ? "_" : this.text;
             // If a word-clock text would overflow its cell, shrink the font to fit
             // (with a 0.5x floor so it stays readable for very long words).
             var hint = this.hint;
@@ -976,9 +1030,9 @@ export class Clock{
         var u = this.radius / 42, w = this.is_word_clock, thick = w && !theme.one_word;
         ctx.beginPath();
         ctx.arc(this.x_pos, this.y_pos, this.radius, 0, 2 * Math.PI);
-        // EOW uses the same switch colours for the headings, tracks and moving dots.
+        // Use the same switch colours for the headings, tracks and moving dots.
         const track = w && this.highlighted && !this.winner && !this.stale && theme.dot_track_word ? theme.dot_track_word
-            : w || switchHeadings || this.winner || this.stale ? this.state_colour(theme.ring) : theme.dot_track;
+            : this.state_colour(theme.ring);
         ctx.strokeStyle = this.focus_colour(track, theme.ring.stale);
         ctx.lineWidth = (thick ? 12 : 7) * u;
         ctx.stroke();
@@ -1010,7 +1064,7 @@ export class Clock{
             ctx.restore();
         }
         var colour = this.focus_colour(this.winner ? theme.hand.winner : this.stale ? theme.hand.stale
-            : (w || switchHeadings) && !theme.dot_plain ? this.state_colour(theme.hand) : theme.text);
+            : theme.dot_plain ? theme.text : this.state_colour(theme.hand));
         ctx.save();
         ctx.beginPath();
         ctx.arc(x, y, R, this.angle - 0.96, this.angle);
@@ -1024,11 +1078,9 @@ export class Clock{
         ctx.arc(x + Math.cos(this.angle) * R, y + Math.sin(this.angle) * R, dot_r, 0, 2 * Math.PI);
         // Keep the dot distinct from the noon target even in greyscale.
         // Stroke first so the full dot radius is preserved.
-        if (switchHeadings) {
-            ctx.strokeStyle = theme.face;
-            ctx.lineWidth = 3 * u;
-            ctx.stroke();
-        }
+        ctx.strokeStyle = theme.face;
+        ctx.lineWidth = 3 * u;
+        ctx.stroke();
         ctx.fillStyle = colour;
         ctx.fill();
         ctx.restore();
@@ -1583,7 +1635,7 @@ export class WordGrid{
         this.output_canvas = output_canvas;
         this.word_options = [];
         this.clocks = [];
-        this.undo_hint = null;
+        this.undo_label = null;
         this.n_words = n_words;
         this.calculate_size();
         this.draw_box();
@@ -1633,12 +1685,11 @@ export class WordGrid{
     /**
      * Updates the word options and redraws the grid with clocks.
      * @param {Array} word_options - Array of word option objects with text, type, and display properties.
-     * @param {Object|null} undo_hint - What selecting UNDO would discard, drawn beside the
-     *   "UNDO" label: {text: String, style: "bold"|"italic"}. Null draws "UNDO" bare.
+     * @param {string|null} undo_label - The action shown on the Undo clock. Null hides it.
      * @param {string|null} command - The command the letters typed so far can open ("Settings"
      *   after "set"), drawn at the right of the Undo row in the Finish the word card. Null hides it.
      */
-    update(word_options, undo_hint = null, command = null){
+    update(word_options, undo_label = null, command = null){
         // Wipe stale clock drawings (e.g., from a prior layout pass at a different
         // position) — but only inside this grid's own band. The End of Word box shares
         // these canvases and owns the band below.
@@ -1646,7 +1697,7 @@ export class WordGrid{
         this.face_canvas.ctx.clearRect(0, wipe_y, this.face_canvas.canvas.width, this.box_height);
         this.hand_canvas.ctx.clearRect(0, wipe_y, this.hand_canvas.canvas.width, this.box_height);
         this.word_options = word_options.map(x => x.text) || [];
-        this.undo_hint = undo_hint;
+        this.undo_label = undo_label;
         this.command = this.card ? command : null;
         this.generate_clocks();
         this.draw_box();
@@ -1783,75 +1834,22 @@ export class WordGrid{
                                          clock.radius * 3, clock.radius * 3);
         }
         
-        const words = this.word_options.slice(0, this.n_words-1).concat(theme.beside ? "Undo" : "UNDO");
-        const oy = this.box_y_offset || 0;
-        for (let i = 0; i < this.n_words; i++) {
-            const option = words[i];
-            const y_start = oy + this.box_height * 0.025 + i * option_height;
-            const y_center = y_start + option_height / 2;
-            const clock = this.clocks[i];
-
-            // Skip drawing a non-UNDO slot when its word is empty (e.g. the argmax slot
-            // before the user has clicked anything). Marking the clock filler prevents
-            // the animator from drawing its hand too.
-            var is_undo_slot = (i === this.n_words - 1);
-            if (!is_undo_slot && (option === undefined || option === "")) {
-                clock.filler = true;
-                continue;
-            }
-            clock.filler = false;
-
-            // Draw clock face and hand
+        const labels = this.word_options.slice(0, this.n_words - 1).concat(this.undo_label);
+        for (const [i, clock] of this.clocks.entries()) {
+            const undo = i === this.n_words - 1;
+            // Settings keeps its position even when there is nothing to undo.
+            if (undo) this.draw_command(ctx, font_size, clock.y_pos);
+            clock.filler = !labels[i];
+            if (clock.filler) continue;
+            const right = this.box_x_offset + this.box_width - this.box_height * .03 - this.clock_radius * .25;
+            const reserved = undo ? this.command_width(ctx, font_size) : 0;
+            clock.text = labels[i];
+            clock.text_gap = 2;
+            clock.text_scale = font_size / clock.radius;
+            clock.text_max_width = right - reserved - clock.x_pos - clock.radius * clock.text_gap;
+            clock.stale = this.stale;
             clock.draw_face();
             clock.draw_hand();
-
-            // Draw option text to the right of the clock
-            const text_x = clock.x_pos + this.clock_radius * 2;
-            // Right edge of the inner white rect drawn by draw_box, less a small pad.
-            // Italic glyphs overhang their advance width, so the pad is not optional.
-            const right_wall = this.box_x_offset + this.box_width
-                - this.box_height * 0.03 - this.clock_radius * 0.25;
-            // On the card, a command (Settings) takes the right of the Undo row.
-            const avail = right_wall - text_x - (is_undo_slot ? this.command_width(ctx, font_size) : 0);
-
-            const hint = (is_undo_slot && this.undo_hint && this.undo_hint.text)
-                ? this.undo_hint.text : "";
-            const style = (this.undo_hint && this.undo_hint.style === "italic")
-                ? "italic" : "bold";
-            const family = getFontFamily();
-            // The hint rides a step below "UNDO" so the label stays dominant and the
-            // longer word (an undone word, or "to cursor") has room to finish.
-            const HINT_SCALE = 0.8;
-
-            // "UNDO" plus its hint have to share one narrow line, so size the pair as a
-            // unit: measure both at a candidate size and step down until they fit. Sizing
-            // only the hint would still leave "UNDO" itself clipped in the narrow box.
-            const line_width = (size) => {
-                ctx.font = theme.word_weight + size.toString() + "px " + family;
-                var w = ctx.measureText(hint ? option + " " : option).width;
-                if (hint) {
-                    ctx.font = style + " " + (size * HINT_SCALE).toString() + "px " + family;
-                    w += ctx.measureText(hint).width;
-                }
-                return w;
-            };
-            var line_size = font_size;
-            while (line_size > 8 && line_width(line_size) > avail) {
-                line_size -= 1;
-            }
-            const baseline = y_center + line_size / 3;
-
-            ctx.fillStyle = clock.label_colour;
-            ctx.font = theme.word_weight + line_size.toString() + "px " + family;
-            ctx.fillText(option, text_x, baseline);
-
-            // Beside "UNDO", spell out what an Enter here would actually discard.
-            if (hint) {
-                const hint_x = text_x + ctx.measureText(option + " ").width;
-                ctx.font = style + " " + (line_size * HINT_SCALE).toString() + "px " + family;
-                ctx.fillText(hint, hint_x, baseline);
-            }
-            if (is_undo_slot) this.draw_command(ctx, font_size, y_center);
         }
     }
 
@@ -1872,6 +1870,7 @@ export class WordGrid{
     draw_command(ctx, font_size, y_center){
         var clock = this.command_clock;
         if (!clock) return;
+        clock.stale = this.stale;
         clock.filler = !this.command;
         if (!this.command) return;
         var label = "\u2699 " + this.command, family = getFontFamily();

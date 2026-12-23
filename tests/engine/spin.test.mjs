@@ -73,17 +73,20 @@ test('Spin mixes 1% uniform density into each letter before folding, using the p
     }
 });
 
-test('Spin can retain Gaussian scoring and leaves Enter and other layouts unchanged', () => {
+test('the old spinUniformWeight alias only applies to Spin and leaves Enter unchanged', () => {
     for (const spinUniformWeight of [-0.1,1.01,NaN,Infinity]) {
         assert.throws(() => session({spinUniformWeight}), /spinUniformWeight/);
     }
     const gaussian = session({spinUniformWeight:0});
+    assert.equal(gaussian.state().uniform_weight,0);
+    assert.equal(session({uniformWeight:0,spinUniformWeight:0.3}).state().spin.uniform_weight,0);
     const regular = session();
     assert.deepEqual(gaussian.enter(1).snapshot.delay_model, regular.enter(1).snapshot.delay_model);
     const scores = session({spinUniformWeight:0}).send('space').snapshot.observations[0];
     assert.ok(Math.min(...scores)<-100);
     for (const layout of [{}, {eow:true}, {likelyCount:3}]) {
         const engine = createOneClickEngine({...layout, spinUniformWeight:0.01});
+        assert.equal(engine.getSnapshot().uniform_weight,0);
         engine.dispatch({type:'initialize',time:0});
         engine.dispatch({type:'prediction-response',time:0,eowRevision:1,data:start});
         const row = engine.dispatch({type:'space',time:0}).snapshot.observations[0];
