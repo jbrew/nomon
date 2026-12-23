@@ -35,7 +35,7 @@ Set `wordRotateIndex` (integer 0–20) to give the word group its own speed. If 
 
 ## Local letter models
 
-Spin and EOW default to `letterModel: 'hybrid'`. Other layouts default to `'bigram'`. All layouts accept `'bigram'` and `'trigram'`. The browser and Node worker share [the generated tables](letter-tables.mjs). Initialization requests only word predictions. The first word response makes the keyboard ready.
+All QuickClick layouts default to `letterModel: 'hybrid'` and accept `'bigram'` and `'trigram'`. The browser and Node worker share [the generated tables](letter-tables.mjs). Initialization requests only word predictions. The first word response makes the keyboard ready.
 
 At each word boundary the bigram and trigram use the distribution following a space. After one press the bigram uses that press alone and the trigram uses a space followed by that press. After two or more presses the trigram uses the two latest positions. Spin uses consecutive raw presses across possible spelling passes. Each timing row is normalized independently over the 27 characters. The bigram weights rows by the last distribution and the trigram weights each pair by the product of the two distributions. These weights affect letter placement only. Recognition still receives the original timing evidence.
 
@@ -48,22 +48,26 @@ npm run version:modules
 npm test
 ```
 
-### Hybrid predictor for Spin and EOW
+### Hybrid predictor
 
-The QuickClick browser and worker load [the word table](hybrid-words.mjs) only for Hybrid. The standalone entry point imports it up front so both `createOneClickEngine({spin: true})` and `createOneClickEngine({eow: true})` work synchronously. Multiple sessions share the table and keep separate timing evidence.
+The QuickClick browser and worker load [the word table](hybrid-words.mjs) only for Hybrid. The standalone entry point imports it up front so `createOneClickEngine()` works synchronously for every layout. Multiple sessions share the table and keep separate timing evidence.
 
 ```js
 import {createOneClickEngine} from './index.mjs';
-const engine = createOneClickEngine({spin: true});
+const engine = createOneClickEngine({likelyCount: 3, phaseSeed: 23});
 ```
 
-The [predictor](hybrid.mjs) normalizes each timing row over the 27 characters. Both layouts use step 1 for ordinary spelling. Spin adds steps 2 and 3 to allow an unannounced restart. EOW sets the restart probability to zero and handles **Spell again** explicitly.
+The [predictor](hybrid.mjs) normalizes each timing row over the 27 characters. All layouts use step 1 for ordinary spelling. Only Spin adds steps 2 and 3 to allow an unannounced restart. Every other layout sets the restart probability to zero. EOW handles **Spell again** explicitly.
 
 1. **Ordinary spelling.** For a prefix of length N, each dictionary word longer than N contributes its frequency times the product of the N letter likelihoods. Sum by the next letter using a prefix tree. The word model starts at 9 to 1 odds against the local trigram. Adjust those odds by the relative support for the clicks under each model. The word calculation conditions on a word longer than N. The character calculation uses the product of successive trigram predictions of the observed clicks. When no dictionary support remains, the trigram supplies the ordinary forecast.
 2. **Possible repetitions.** After each click, allocate 5% of the remaining ordinary spelling weight to a new hypothesis that the next press will start another pass. A length L predicts position N modulo L. Its prediction is the normalized product of every previous timing row at that position. The first repeated letter can therefore use the very first press, even for an unknown word. Once a hypothesis starts repeating, it keeps that length across all subsequent passes.
 3. **Combining hypotheses.** At each new press, multiply each hypothesis weight by the likelihood of that press under its previous forecast and normalize across hypotheses. Only then update the folded evidence. The weighted average of the new forecasts supplies the local letter scores. With shuffled phases these are the scores in `snapshot.cscores`. With blended phases they supply the local part of the ordinary word-continuation blend.
 
 Spin’s 5% restart prior is an experimental choice for letter ranking. It has no effect on word search scores, the click-delay distribution, or which requests the engine sends for a given set of observations. A commit or Undo clears all pending spelling evidence. Word replies, frames and speed changes add no observations.
+
+During ordinary spelling, Hybrid places the hands immediately after initialization, each Space press, a word selection or Undo. It keeps the most likely letter first and shuffles ranks 2–4, 5–8, 9–16 and 17–27 separately. The shuffle depends on `phaseSeed` and a spelling revision that advances once per input change. Replies, reflows and speed changes preserve the permutation. Direct calls default to seed 0. The browser uses `phaseSeed`, then `seed`, then a random session seed. Snapshots and trial reports expose `phase_seed`.
+
+For Original, Top, Top5, Top6 and Likely, selecting bigram or trigram restores unshuffled placement. All three models use the same word searches, clock speeds and Gaussian click scoring on these layouts.
 
 To regenerate the frequency table from the TextSlinger lowercase unigram ARPA and top 100,000 word list, run the following from the project root.
 
@@ -84,7 +88,7 @@ At word boundaries, `snapshot.eow.more_preview` lists the words available throug
 
 Each `predict-words` effect carries an `eowRevision`. Include that value on both replies for the same input. Send the usual `prediction-response` for the mixed list using the server defaults. For a nonempty spelling, also request seven complete words with the same observations, `complete_prior: 1` and `word_config: {beam_best: 8, max_active_hypotheses: 320}`. Dispatch `{type: 'eow-response', eowRevision, time, data: {best}}` when ready or omit `data` on failure. These responses can arrive in either order. No second search is needed at word boundaries.
 
-By default EOW uses the local Hybrid forecast to place the letter hands immediately after a press, word selection or Undo. The most likely letter keeps rank 1. The engine shuffles ranks 2–4, 5–8, 9–16 and 17–27 separately using `phaseSeed` and the EOW revision. Direct calls default to seed 0. The browser uses `phaseSeed`, then `seed`, then a random session seed. Snapshots and trial reports expose `phase_seed`. Once initialized, the engine keeps the hands rotating through both prediction replies. EOW uses Gaussian click likelihoods throughout.
+EOW uses the shared Hybrid placement during ordinary spelling. Once initialized, the engine keeps the hands rotating through both prediction replies. EOW uses Gaussian click likelihoods throughout.
 
 Set `letterModel: 'bigram'` for the previous EOW behavior. With either `'bigram'` or `'trigram'`, ordinary spelling waits for the entire mixed response (up to 200 words). After `n` presses, the engine groups distinct continuing words by the letter at zero-based position `n`, sums their retained joint mass and normalizes across letters. Exact-length words contribute no next letter. The estimate includes the committed context and the timing evidence for the whole prefix. For reproducible simulations, cache the full mixed list with its scores, including candidates beyond the visible clocks.
 
@@ -202,7 +206,7 @@ Node tests require no npm installation. Browser tests use Playwright and fixed i
 
 The test reference folder freezes the original source, with SHA-256 hashes in `tests/engine/fixtures/source-manifest.json`. The checkout was a downloaded archive; the upstream commit is unknown. Baselines use fixed synthetic service responses and controlled timestamps, not recordings claimed to originate from the live service. The reference harness invokes original methods with drawing/network stubs and never imports the extracted engine. Reproduce fixtures with `npm run baseline:capture`; do not update them from new engine output to hide a parity failure.
 
-For historical traces only, the engine option `letterModel: 'replay'` restores the recorded character requests, `character-response` events, `transition_matrix` snapshot and original readiness rules. Replay requires a host supplying recorded responses. The browser accepts bigram and trigram on every layout and hybrid on Spin and EOW. Local runs ignore any character responses from old simulation scripts. Original parity checks also set `useClickOffset: false` because the traces predate Enter compensation. It requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. Separate tests verify default-enabled compensation for late and early presses, the three-commit threshold, Undo, rollback, and uncompensated learning samples. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
+For historical traces only, the engine option `letterModel: 'replay'` restores the recorded character requests, `character-response` events, `transition_matrix` snapshot and original readiness rules. Replay requires a host supplying recorded responses. The browser accepts Hybrid, bigram and trigram on every QuickClick layout. Local runs ignore any character responses from old simulation scripts. Original parity checks also set `useClickOffset: false` because the traces predate Enter compensation. It requires exact IDs, phases, ordering, strings, and structural fields. Floating-point likelihoods and model values permit absolute error up to `1e-10`. Separate tests verify default-enabled compensation for late and early presses, the three-commit threshold, Undo, rollback, and uncompensated learning samples. The tests also cover startup response ordering, delayed callbacks, wraparound, reflows, all selectable clock categories, both Undo modes, model learning, ties, detached snapshots, independent sessions, and importing without host dependencies.
 
 Live-service availability and response quality are outside these deterministic tests. The Python/Node bridge is available as a standalone component. Simulator migration, new predictors, and behavior fixes remain separate follow-up work.
 

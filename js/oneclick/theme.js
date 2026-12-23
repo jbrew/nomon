@@ -3,7 +3,8 @@
 // are the Bloom · Beside design (Apple-style light and dark colours, a soft clock ring, bigger clocks
 // with the letter beside them, and words on chips). Only colours, shapes and positions change, never timing.
 
-import {defaultLetterModel, isLikelyCount} from './engine/session.mjs';
+import {isLikelyCount} from './engine/session.mjs';
+import {defaultLetterModel} from './engine/letter-model.mjs';
 import {spinDefaults, spinSearches} from './engine/spin.mjs';
 
 const classic = {
@@ -121,8 +122,7 @@ const params = typeof location === 'undefined' ? new URLSearchParams() : new URL
 const requestedLayout = params.get('layout');
 export const layout = ['top', 'top5', 'top6', 'likely', 'eow', 'spin'].includes(requestedLayout) ? requestedLayout : 'inline';
 const requestedModel = params.get('letterModel');
-export const letterModel = ['bigram', 'trigram'].includes(requestedModel)
-    ? requestedModel : defaultLetterModel({spin: layout === 'spin', eow: layout === 'eow'});
+export const letterModel = ['bigram', 'trigram', 'hybrid'].includes(requestedModel) ? requestedModel : defaultLetterModel;
 export const wordSpeedLabel = layout === 'eow' ? 'Word & menu speed' : 'Word speed';
 export const topLayout = layout !== 'inline';
 export const switchHeadings = layout === 'eow' || layout === 'spin';

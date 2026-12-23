@@ -36,13 +36,13 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 ### Letter clock placement
 
-Spin and EOW default to Local Hybrid (`letterModel=hybrid`). It combines a local list of 100,000 words and their probabilities with the timing of your letter presses. A character trigram helps with unfamiliar spellings.
+All QuickClick layouts default to Local Hybrid (`letterModel=hybrid`). It combines a local list of 100,000 words and their probabilities with the timing of your letter presses. A character trigram helps with unfamiliar spellings.
 
-During ordinary spelling, both layouts immediately place the letter hands after each letter press, word selection or Undo. The most likely letter keeps the first phase. The rest shuffle within probability ranks 2–4, 5–8, 9–16 and 17–27. The hands keep rotating when word predictions arrive.
+During ordinary spelling, all layouts immediately place the letter hands after each letter press, word selection or Undo. The most likely letter keeps the first phase. The rest shuffle within probability ranks 2–4, 5–8, 9–16 and 17–27. The hands keep rotating when word predictions arrive.
 
-Spin considers where you might have started spelling the word again. After `catc`, for instance, the three-letter interpretation uses your earlier press for **a** to predict the next letter. EOW treats the whole sequence as one spelling until you select **Spell again**. During a repeat, EOW places the letters in the order suggested by your earlier presses at each position, without shuffling.
+Only Spin considers where you might have started spelling the word again. After `catc`, for instance, the three-letter interpretation uses your earlier press for **a** to predict the next letter. Original, Top, Top5, Top6 and Likely treat all pending presses as one spelling. EOW does the same until you select **Spell again**. During a repeat, EOW places the letters in the order suggested by your earlier presses at each position, without shuffling.
 
-To use [the previous shuffled trigram](https://quickclick.imagineville.org/?layout=spin&letterModel=trigram), set `letterModel=trigram`. It uses the last two letter presses. Layouts other than Spin and EOW default to `letterModel=bigram`, which uses the last press. Both of these options work on every layout and skip the word list. The letter model controls clock placement independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
+To restore the previous letter placement in Original, Top, Top5, Top6 or Likely, add `letterModel=bigram` to the URL. For example, compare [Likely with Hybrid](https://quickclick.imagineville.org/?layout=likely&words=3) and [Likely with bigram](https://quickclick.imagineville.org/?layout=likely&words=3&letterModel=bigram). Bigram uses the last press and `letterModel=trigram` uses the last two. Both options work on every layout and skip the word list. The letter model controls clock placement independently of the word predictor selected with `model` or `api`. Experiment reports record the choice in `letter_model`.
 
 To inspect Spin’s predictions, open [Spin with letter ranks](https://quickclick.imagineville.org/?layout=spin&letterRanks=1). After each letter press, badges **1**, **2** and **3** mark the most likely next letters in probability order before shuffling. They update on the next letter press and clear on word selection or Undo. With `letterPhase=blend`, the badges wait for the new word predictions. Omit `letterRanks=1` to hide them.
 
@@ -163,7 +163,7 @@ The scanner sends the typed text as fixed context for autocomplete, including an
 
 Open [experiment setup](https://quickclick.imagineville.org/?experiment=1), select a predictor and enter a reference phrase. Press Space to dismiss the usual introduction. Transcribe the reference with the keyboard, commit the final word, then choose **Finish and download** for a JSON record. Each trial starts on a fresh page with empty text and a fresh timing calibration. Reloading discards the in-memory trial.
 
-For automation, launch `html/oneclick.html?experiment=1&reference=cat+dog&phrase_id=p01&seed=7`. Append `&model=ngram` or `&api=legacy` for the other conditions. The reference is lowercased, surrounding whitespace is trimmed and runs of whitespace become one space. Letters and apostrophes are supported. The optional phrase ID and seed pair runs. Spin also uses the seed for shuffling unless you supply `phaseSeed`. The driver generates the timing noise. Reference text appears in the launch URL. Reports stay in the browser until exported.
+For automation, launch `html/oneclick.html?experiment=1&reference=cat+dog&phrase_id=p01&seed=7`. Append `&model=ngram` or `&api=legacy` for the other conditions. The reference is lowercased, surrounding whitespace is trimmed and runs of whitespace become one space. Letters and apostrophes are supported. The optional phrase ID and seed pair runs. All layouts use the seed for shuffling unless you supply `phaseSeed`. The driver generates the timing noise. Reference text appears in the launch URL. Reports stay in the browser until exported.
 
 The page exposes these methods on `window.quickClickExperiment` in a trial:
 

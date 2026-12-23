@@ -77,10 +77,7 @@ export class Keyboard{
         const weight = params.get('spinUniformWeight')?.trim();
         const spinUniformWeight = layout === 'spin' && weight && Number(weight) >= 0 && Number(weight) <= 1
             ? Number(weight) : undefined;
-        const shuffle = (layout === 'spin' && letterPhase !== 'blend') || (layout === 'eow' && letterModel === 'hybrid');
-        const phaseSeed = shuffle
-            ? params.get('phaseSeed') ?? params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]
-            : undefined;
+        const phaseSeed = params.get('phaseSeed') ?? params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0];
         if (this.focus) {
             this.focus_label = document.getElementById('switch-focus');
             this.focus_label.hidden = false;
@@ -256,7 +253,7 @@ export class Keyboard{
             if (event.type === "frame") this.render_clock_hands(event.group);
             // Local-only rankings and Spell again update before the server replies.
             if ((event.type === 'space' && snapshot.phased_seq !== previous.phased_seq) ||
-                (event.type === 'enter' && snapshot.letter_phase === 'shuffle' && snapshot.spin.revision !== previous.spin.revision)) {
+                (event.type === 'enter' && snapshot.letter_phase === 'shuffle' && effects.length)) {
                 this.render_clock_hands('letters');
             }
         }

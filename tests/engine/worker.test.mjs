@@ -26,9 +26,9 @@ test('open metadata identifies sources and does not initialize the engine; EOF e
     assert.equal(metadata.sourceSha256, run([open()]).messages[0].result.metadata.sourceSha256);
 });
 
-test('Spin and EOW workers default to hybrid and respect explicit letter models', () => {
-    for (const layout of ['spin','eow']) for (const letterModel of [undefined, 'hybrid', 'bigram', 'trigram']) {
-        const result = run([open({[layout]:true,letterModel}), {id:2,op:'snapshot'}]);
+test('workers default to hybrid across layouts and respect explicit letter models', () => {
+    for (const layout of [{}, {likelyCount:3}, {spin:true}, {eow:true}]) for (const letterModel of [undefined, 'hybrid', 'bigram', 'trigram']) {
+        const result = run([open({...layout,letterModel}), {id:2,op:'snapshot'}]);
         assert.equal(result.status,0,result.stderr);
         assert.equal(result.messages[1].result.letter_model,letterModel ?? 'hybrid');
     }

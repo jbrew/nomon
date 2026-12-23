@@ -2,8 +2,8 @@ import * as config from './config.mjs';
 import * as keys from './keyboard-config.mjs';
 import {UserDelayModel, SpacedArray, logAddExp, argMax} from './math.mjs';
 import {EndOfWord, nextLetterScores} from './eow.mjs';
-import {Spin, spinDefaults, shuffleSpinRanks} from './spin.mjs';
-import {localLetterScores} from './letter-model.mjs';
+import {Spin, spinDefaults} from './spin.mjs';
+import {defaultLetterModel, localLetterScores, shuffleLetterRanks} from './letter-model.mjs';
 import {HybridLetters} from './hybrid.mjs';
 
 export const CLOCK_IDS = Object.freeze({best: keys.key_chars.length * keys.n_pred,
@@ -72,25 +72,20 @@ function phaseAngle(group, id) {
     return -config.theta0 + (-Math.PI / 2 + 2 * Math.PI * group.phases[id] / group.num_divs_time);
 }
 
-export function defaultLetterModel({spin, eow}) {
-    return spin ? spinDefaults.letterModel : eow ? 'hybrid' : 'bigram';
-}
-
 /** A session with explicit input time and no host dependencies. See engine/README.md. */
 export function createOneClickEngine({spin = false,
     rotateIndex = spin ? spinDefaults.letterSpeed : config.default_rotate_ind,
     wordRotateIndex = spin ? spinDefaults.wordSpeed : undefined,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
-    letterModel = defaultLetterModel({spin, eow}), unigrams, letterPhase = null, phaseSeed = 0,
+    letterModel = defaultLetterModel, unigrams, letterPhase = null, phaseSeed = 0,
     spinUniformWeight = spinDefaults.uniformWeight, wordPhase = null, commands = []} = {}) {
     const replay = letterModel === 'replay';
     const uniformWeight = spin && !replay ? spinUniformWeight : 0;
     if (!Number.isFinite(uniformWeight) || uniformWeight < 0 || uniformWeight > 1) {
         throw new RangeError('Invalid spinUniformWeight');
     }
-    const localEow = eow && letterModel === 'hybrid';
-    const hybrid = (spin || eow) && letterModel === 'hybrid' ? new HybridLetters(unigrams, eow ? 0 : undefined) : null;
+    const hybrid = letterModel === 'hybrid' ? new HybridLetters(unigrams, spin ? undefined : 0) : null;
     if (!replay && !hybrid && letterModel !== 'bigram' && letterModel !== 'trigram') throw new RangeError('Invalid letterModel');
     if (likelyCount !== null && !isLikelyCount(likelyCount)) throw new RangeError('Invalid likelyCount');
     if ([top5, top6, likelyCount !== null].filter(Boolean).length > 1) {
@@ -130,7 +125,9 @@ export function createOneClickEngine({spin = false,
             label: c.label, name: String(c.name ?? 'idle')};
         return {word: c.word.toLowerCase(), label: c.label, name: c.word.toLowerCase()};
     });
-    const shuffle = localEow || (spin && letterPhase === 'shuffle');
+    // EOW reserves letterPhase for its optional Bonaker timing offset.
+    const placement = spin ? letterPhase : hybrid ? 'shuffle' : null;
+    const shuffle = placement === 'shuffle';
     if (shuffle) phaseSeed = String(phaseSeed);
     const localOnly = !replay && (shuffle || (!end && !cycle));
     const matrix = replay ? [] : null;
@@ -140,9 +137,11 @@ export function createOneClickEngine({spin = false,
     let wordsByLetter = {}, bestWords = [], literal = null, topWord = '', valid = [], undoHint = null, command = null;
     let idleOffered = false;
     let scores = [], pressSeq = 0, phasedSeq = -1, lastSelection = null;
-    let effects = [], layoutRevision = 0;
+    let effects = [], layoutRevision = 0, spellingRevision = 0;
     const formattedObservations = (rows = observations) => rows.map(row => ({distrib: row.map((logProb, i) => ({text: alphabet[i], logProb}))}));
     function requestWords(restoreWord = null) {
+        // Advance once per new spelling state, even when it needs multiple searches.
+        spellingRevision++;
         wordComplete = false;
         end?.begin(observations.length);
         const request = {type: 'predict-words', left: typed,
@@ -317,7 +316,7 @@ export function createOneClickEngine({spin = false,
         const weights = saved ?? scores;
         const sorted = alphabet.map((_, i) => i).sort((a,b) => weights[b] - weights[a]);
         // Preserve the exact rank order of the saved evidence on Spell again.
-        if (shuffle && !end?.previous) shuffleSpinRanks(sorted, phaseSeed, (cycle ?? end).revision);
+        if (shuffle && !end?.previous) shuffleLetterRanks(sorted, phaseSeed, spellingRevision);
         const spaced = new SpacedArray(letters.num_divs_time).arr;
         const shift = end?.letterShift(observations.length, rotateIndex, letterPhase) ?? 0;
         sorted.forEach((id, rank) => {
@@ -371,7 +370,7 @@ export function createOneClickEngine({spin = false,
             valid_word_indices: valid, undo_hint: undoHint, letters: describe(letters, true), words: describe(words, false),
             delay_model: delay && {...delay}, cscores: repeatScores() ?? scores, press_seq: pressSeq, phased_seq: phasedSeq,
             ...(replay ? {transition_matrix: Array.from(matrix, row => row ?? null)} : {letter_model: letterModel}),
-            ...(cycle && {letter_phase: letterPhase}), ...(shuffle && {phase_seed: phaseSeed}),
+            ...(!end && placement && {letter_phase: placement}), ...(shuffle && {phase_seed: phaseSeed}),
             word_response_complete: wordComplete, last_selection: lastSelection, rotate_index: rotateIndex});
     }
     function dispatch(event) {

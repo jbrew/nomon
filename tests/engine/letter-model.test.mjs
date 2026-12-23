@@ -38,16 +38,17 @@ test('trigrams marginalize both uncertain presses even at very small likelihoods
     }
 });
 
-test('local-only layouts initialize from one word reply and keep moving through subsequent replies', () => {
+test('explicit bigram and trigram keep their unshuffled local placement through word replies', () => {
     assert.throws(() => createOneClickEngine({letterModel:'bad'}), /letterModel/);
-    for (const config of [{}, {top5:true}, {top6:true}, {likelyCount:3, letterModel:'trigram'}]) {
-        const engine = createOneClickEngine(config);
+    for (const config of [{}, {top5:true}, {top6:true}, {likelyCount:3}]) for (const letterModel of ['bigram','trigram']) {
+        const engine = createOneClickEngine({...config, letterModel, phaseSeed:23});
         const send = (type, fields = {}) => engine.dispatch({type, time:0, ...fields});
         const reply = () => send('prediction-response', {data:{prefix:[{text:'zoo',logprob:0}]}});
         assert.deepEqual(send('initialize').effects.map(e => e.type), ['predict-words']);
         const initial = reply().snapshot;
         assert.ok(initial.ready);
-        assert.equal(initial.letter_model, config.letterModel ?? 'bigram');
+        assert.equal(initial.letter_model, letterModel);
+        assert.equal(initial.phase_seed, undefined);
         assert.equal(initial.letters.clocks.find(c => c.phase === 0).label, 't');
         const press = send('space').snapshot;
         assert.equal(press.phased_seq, press.press_seq);

@@ -3,7 +3,7 @@ import {createInterface} from 'node:readline';
 import {readdir, readFile, realpath} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {createOneClickEngine, defaultLetterModel} from './session.mjs';
+import {createOneClickEngine} from './session.mjs';
 import {loadUnigrams} from './hybrid.mjs';
 
 const PROTOCOL_VERSION = 1;
@@ -54,7 +54,7 @@ async function handle(request) {
         if (request.protocolVersion !== PROTOCOL_VERSION) throw new ProtocolError('Expected protocolVersion 1');
         if (request.config !== undefined && !object(request.config)) throw new ProtocolError('config must be an object');
         const config = request.config ?? {};
-        if (config.spin || config.eow) config.unigrams = await loadUnigrams(config.letterModel ?? defaultLetterModel(config));
+        config.unigrams = await loadUnigrams(config.letterModel);
         engine = createOneClickEngine(config);
         return {metadata: await metadata()};
     }

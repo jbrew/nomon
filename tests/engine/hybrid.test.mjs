@@ -3,7 +3,8 @@ import test from 'node:test';
 import {HybridLetters, compileUnigrams} from '../../js/oneclick/engine/hybrid.mjs';
 import {unigrams} from '../../js/oneclick/engine/hybrid-words.mjs';
 import {alphabet} from '../../js/oneclick/engine/letter-tables.mjs';
-import {localLetterScores} from '../../js/oneclick/engine/letter-model.mjs';
+import {localLetterScores, shuffleLetterRanks} from '../../js/oneclick/engine/letter-model.mjs';
+import {SpacedArray} from '../../js/oneclick/engine/math.mjs';
 import {createOneClickEngine, CLOCK_IDS} from '../../js/oneclick/engine/index.mjs';
 
 const dot = (a,b) => a.reduce((z,x,i) => z+x*b[i],0);
@@ -77,8 +78,50 @@ test('full prefixes distinguish hell from well and repeated unknown spellings re
     assert.deepEqual(model.scores([]),new HybridLetters(unigrams).scores([]));
 });
 
+test('Original, Top, Top5, Top6 and Likely use immediate seeded Hybrid with no implicit restarts', () => {
+    for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:2}, {wordsPerLetter:3}, {top5:true}, {top6:true}, {likelyCount:3}]) {
+        const options = {...layout,phaseSeed:23,rotateIndex:2};
+        const engine = createOneClickEngine(options);
+        assert.deepEqual(engine.getSnapshot(),createOneClickEngine({...options,letterModel:'hybrid'}).getSnapshot());
+        const send = (type,fields={}) => engine.dispatch({time:0,type,...fields});
+        const reply = () => send('prediction-response',{data:{prefix:[{text:'zzzzzz',logprob:0}]}}).snapshot;
+        const check = (s,revision) => {
+            assert.equal(s.letter_model,'hybrid');
+            assert.equal(s.letter_phase,'shuffle');
+            assert.equal(s.phase_seed,'23');
+            assert.equal(s.phased_seq,s.press_seq);
+            assert.deepEqual(s.cscores,new HybridLetters(unigrams,0).scores(s.observations));
+            const ranked = s.cscores.map((_,i)=>i).sort((a,b)=>s.cscores[b]-s.cscores[a]);
+            shuffleLetterRanks(ranked,'23',revision);
+            assert.deepEqual(ranked.map(i=>s.letters.phases[i]),
+                new SpacedArray(s.letters.num_divs_time).arr.slice(0,27));
+        };
+        assert.deepEqual(send('initialize').effects.map(e=>e.type),['predict-words']);
+        const start = reply();
+        check(start,1);
+        for (let i=0;i<3;i++) {
+            const {effects,snapshot:s} = send('space');
+            assert.deepEqual(effects.map(e=>e.type),['predict-words']);
+            assert.equal(s.word_response_complete,false);
+            check(s,i+2);
+            send('speed-change',{index:5});
+            assert.deepEqual(send('speed-change',{index:2}).snapshot.letters.phases,s.letters.phases);
+            const moving = send('frame',{group:'letters',ticks:5}).snapshot.letters;
+            assert.deepEqual(reply().letters,moving);
+            assert.deepEqual(send('word-clock-reflow').snapshot.letters,moving);
+        }
+        for (const [id,revision] of [[CLOCK_IDS.literal,5],[CLOCK_IDS.undo,6]]) {
+            const w = engine.getSnapshot().words;
+            const {snapshot:s} = send('enter',{time:w.latest_time+w.period*(.5-w.phases[id]/w.num_divs_time)});
+            assert.equal(s.last_selection.id,id);
+            assert.deepEqual(s.cscores,start.cscores);
+            check(s,revision);
+            assert.deepEqual(reply().letters,s.letters);
+        }
+    }
+});
+
 test('Spin Hybrid advances once per press, independent of word replies and reflows', () => {
-    assert.throws(() => createOneClickEngine({letterModel:'hybrid',unigrams}),/letterModel/);
     const engine = createOneClickEngine({spin:true,phaseSeed:1});
     assert.deepEqual(engine.getSnapshot(),createOneClickEngine({spin:true,letterModel:'hybrid',phaseSeed:1}).getSnapshot());
     const send = (type,fields={}) => engine.dispatch({time:0,type,...fields});

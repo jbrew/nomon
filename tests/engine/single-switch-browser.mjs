@@ -112,7 +112,11 @@ export async function checkSingleSwitch(browser, origin, mockTextSlinger, aimAt)
             ['top5','&layout=top5&theme=bloom-dark'],['top6','&layout=top6'],['likely','&layout=likely']]) {
         console.log('Single switch',layout);
         const trial = layout==='top6' ? '&experiment=1&reference=can' : '';
-        await openKeyboard(origin + '/html/oneclick.html?switches=1' + query + trial);
+        await openKeyboard(origin + '/html/oneclick.html?switches=1&phaseSeed=23' + query + trial);
+        assert.deepEqual(await page.evaluate(() => {
+            const {letter_model,letter_phase,phase_seed} = testKeyboard.engine_snapshot;
+            return [letter_model,letter_phase,phase_seed];
+        }),['hybrid','shuffle','23']);
         if (layout === 'likely') {
             assert.deepEqual(await page.evaluate(() => testKeyboard.valid_word_indices),[0,1,2,85]);
         }

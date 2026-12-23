@@ -1,7 +1,7 @@
-import {localLetterScores} from './letter-model.mjs';
+import {defaultLetterModel, localLetterScores} from './letter-model.mjs';
 import {alphabet} from './letter-tables.mjs';
 
-export async function loadUnigrams(model = 'hybrid') {
+export async function loadUnigrams(model = defaultLetterModel) {
     if (model === 'hybrid') return (await import('./hybrid-words.mjs')).unigrams;
 }
 
@@ -42,8 +42,8 @@ function product(a, b) {
     return total;
 }
 
-// Predict the next Space press locally. Spin considers implicit restarts.
-// EOW handles explicit repeats itself and sets restartRate to zero.
+// Only Spin considers implicit restarts. All other layouts set restartRate
+// to zero, including EOW which handles explicit repeats itself.
 export class HybridLetters {
     constructor(layers, restartRate = .05) {
         if (!layers?.length || !(restartRate >= 0 && restartRate < 1)) throw new RangeError('Invalid hybrid model');

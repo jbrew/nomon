@@ -3,6 +3,8 @@ import {alphabet, probabilities} from './letter-tables.mjs';
 
 if (alphabet !== key_chars.join('')) throw new Error('Letter model alphabet does not match the keyboard');
 
+export const defaultLetterModel = 'hybrid';
+
 // Normalize the timing evidence before combining rows. A constant added to all
 // log likelihoods for a press must have no effect on its phase ranking.
 function weights(row) {
@@ -38,4 +40,26 @@ export function localLetterScores(observations, model) {
     }
     const total = result.reduce((a, b) => a + b, 0);
     return result.map(p => Math.log(p / total));
+}
+
+// Use the spelling revision so changing speed or redrawing never rolls a new
+// permutation. Keep the stream independent of any simulated timing noise.
+export function shuffleLetterRanks(ranks, seed, revision) {
+    // FNV-1a over the session key, then Mulberry32 for the Fisher-Yates draws.
+    const key = seed + ':' + revision;
+    let state = 0x811c9dc5;
+    for (let i = 0; i < key.length; i++) state = Math.imul(state ^ key.charCodeAt(i), 0x01000193);
+    function random() {
+        state = (state + 0x6d2b79f5) | 0;
+        let x = Math.imul(state ^ (state >>> 15), state | 1);
+        x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    }
+    // Leave rank 1 fixed. Shuffle only within ranks 2–4, 5–8, 9–16 and 17–27.
+    for (const [start, end] of [[1, 4], [4, 8], [8, 16], [16, ranks.length]]) {
+        for (let i = end - 1; i > start; i--) {
+            const j = start + Math.floor(random() * (i - start + 1));
+            [ranks[i], ranks[j]] = [ranks[j], ranks[i]];
+        }
+    }
 }

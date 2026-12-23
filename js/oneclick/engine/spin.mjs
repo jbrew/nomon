@@ -1,3 +1,5 @@
+import {defaultLetterModel} from './letter-model.mjs';
+
 // Length zero denotes the mixed search on the original observations. For each
 // proposed word length, fold *all* raw timing evidence onto that many slots.
 // Keep the absolute log likelihoods so scores remain comparable across lengths.
@@ -13,33 +15,13 @@ function fold(rows, length) {
 const wordStartSlots = 4;
 export const spinDefaults = Object.freeze({
     letterSpeed: 2, wordSpeed: 3, completions: 4, complete: 1, search: 'top2-half',
-    letterModel: 'hybrid', letterPhase: 'shuffle', uniformWeight: 0.01,
+    letterModel: defaultLetterModel, letterPhase: 'shuffle', uniformWeight: 0.01,
 });
 export {loadUnigrams as loadSpinUnigrams} from './hybrid.mjs';
 
 export const spinSearches = Object.freeze(['all', 'twice', 'three', 'timing20', 'top2-half', 'top2-16', 'top2-10']);
 
-// Use the spelling revision so changing speed or redrawing never rolls a new
-// permutation. Keep the stream independent of any simulated timing noise.
-export function shuffleSpinRanks(ranks, seed, revision) {
-    // FNV-1a over the session key, then Mulberry32 for the Fisher-Yates draws.
-    const key = seed + ':' + revision;
-    let state = 0x811c9dc5;
-    for (let i = 0; i < key.length; i++) state = Math.imul(state ^ key.charCodeAt(i), 0x01000193);
-    function random() {
-        state = (state + 0x6d2b79f5) | 0;
-        let x = Math.imul(state ^ (state >>> 15), state | 1);
-        x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-    }
-    // Leave rank 1 fixed. Shuffle only within ranks 2–4, 5–8, 9–16 and 17–27.
-    for (const [start, end] of [[1, 4], [4, 8], [8, 16], [16, ranks.length]]) {
-        for (let i = end - 1; i > start; i--) {
-            const j = start + Math.floor(random() * (i - start + 1));
-            [ranks[i], ranks[j]] = [ranks[j], ranks[i]];
-        }
-    }
-}
+export {shuffleLetterRanks as shuffleSpinRanks} from './letter-model.mjs';
 
 // Integrate an unknown letter under a uniform prior. Comparing the sum
 // before and after folding tests whether a repeat fits the press timings.

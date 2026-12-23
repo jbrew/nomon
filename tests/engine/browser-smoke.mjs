@@ -153,7 +153,9 @@ async function checkKeyboard(browser, mode, experiment = false) {
  const meanLatency = Number(await page.locator('#latency-mean').textContent());
  const maxLatency = Number(await page.locator('#latency-max').textContent());
  assert.ok(maxLatency >= meanLatency && maxLatency >= Number(firstLatency));
- assert.equal(one.letter_model, mode === 'ngram' ? 'trigram' : 'bigram');
+ assert.equal(one.letter_model, mode === 'ngram' ? 'trigram' : 'hybrid');
+ assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
+  .filter(r => r.name.includes('/hybrid-words.mjs')).length), mode === 'ngram' ? 0 : 1);
  assert.equal(one.formatted_observations[0].distrib.length,27);
  assert.ok(one.valid_word_indices.includes(81));assert.ok(one.valid_word_indices.includes(84));
  if (legacy) {
@@ -172,6 +174,12 @@ async function checkKeyboard(browser, mode, experiment = false) {
  const beforeEnter = await page.evaluate(()=>testKeyboard.engine_snapshot);
  await page.keyboard.press('Enter');
  await page.waitForFunction(()=>testKeyboard.engine_snapshot.typed==='a ' && testKeyboard.engine_snapshot.word_response_complete);
+ if (one.letter_model === 'hybrid') {
+  assert.ok(await page.evaluate(() => {
+   const {clockgrid,engine_snapshot:s} = testKeyboard;
+   return s.letters.clocks.every(c => clockgrid.clocks[clockgrid.get_letter_clock_index(c.id)].angle === c.angle);
+  }));
+ }
  if (experiment) {
   const report = await page.evaluate(()=>quickClickExperiment.report());
   assert.equal(report.output, 'a');
@@ -200,6 +208,7 @@ async function checkKeyboard(browser, mode, experiment = false) {
   assert.equal(report.summary.word_latency.count, 2);
   assert.equal(report.requests.filter(r=>r.action===0).length, 1);
   assert.equal(report.letter_model, one.letter_model);
+  if (one.letter_model === 'hybrid') assert.deepEqual([report.letter_phase,report.phase_seed],['shuffle','7']);
  }
  const messages = await page.consoleMessages();
  const committedRequest = messages.find(message => message.text().startsWith(`[QuickClick ${mode} #`) &&
