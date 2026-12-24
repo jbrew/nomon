@@ -34,7 +34,7 @@ export class NextWords {
         const {response} = await client.predict({
             operation: 'words', model: 'subword', lane: 'next', session_id: this.session, revision: id, request_id: String(id),
             left_context: left, nbest: 300, word_spelling_characters: [...alphabet], word_ending_characters: [' '],
-            input_channel: {complete_prior: 0}, word_config: {beam_best: 8, max_active_hypotheses: 160},
+            input_channel: {complete_prior: 0}, word_config: {beam_best: 8, max_active_hypotheses: 320},
         });
         if (response.status === 'replaced') return null;
         if (response.status !== 'ok') throw new Error(`TextSlinger: ${response.error ?? response.status}`);

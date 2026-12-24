@@ -32,6 +32,18 @@ for(const trace of traces)test(`original parity: ${trace.name}`,()=>{
  }
 });
 
+test('every QuickClick layout starts a word with 200 candidates and the same search budget', () => {
+ for (const layout of [{wordsPerLetter:1}, {wordsPerLetter:2}, {wordsPerLetter:3}, {likelyCount:3}, {top5:true}, {top6:true}, {eow:true}, {spin:true}]) {
+  const engine=createOneClickEngine(layout);
+  const [effect]=engine.dispatch({type:'initialize',time:0}).effects;
+  const request=wordRequest(effect);
+  assert.deepEqual(request.word_config,{beam_best:8,max_active_hypotheses:320});
+  assert.equal(request.nbest,200);
+  assert.equal(request.input_channel.complete_prior,layout.spin ? 0 : 0.5);
+  assert.deepEqual(request.input_events,[]);
+ }
+});
+
 test('uniformWeight mixes each QuickClick letter once and preserves per-layout defaults', () => {
  for (const uniformWeight of [-0.1, 1.01, NaN, Infinity, null, '0.01']) {
   assert.throws(() => createOneClickEngine({uniformWeight}), /uniformWeight/);
