@@ -10,7 +10,7 @@ function log_add_exp(a_1, a_2){
     return sum;
 }
 
-class Keyboard{
+export class Keyboard{
     constructor(user_id, first_load, emoji, partial_session, prev_data, params){
         this.user_id = user_id;
         this.prev_data = prev_data;
@@ -306,10 +306,10 @@ class Keyboard{
         this.keygrid.draw_layout();
         this.lm.predict(this.left_context, this.lm_prefix, this.word_count);
     }
-    on_word_load() {
+    on_word_load(now) {
         this.fetched_words = true;
         this.show_status();
-        this.update_scan_time(false);
+        this.update_scan_time(false, now);
     }
     init_locs(){
         var key_chars = kconfig.key_chars;
@@ -879,8 +879,7 @@ class Keyboard{
             this.keygrid.update_words(this.lm.word_predictions, this.row_scan, this.col_scan);
         }
     }
-    update_scan_time(press) {
-        const now = Date.now() / 1000;
+    update_scan_time(press, now = Date.now() / 1000) {
         const firstRow = !this.emoji_keyboard && !this.lm.word_predictions.length ? 1 : 0;
         if (press) {
             this.abs_click_times.push(now);
@@ -941,11 +940,12 @@ class Keyboard{
     }
 }
 
-const params = new URLSearchParams(document.location.search);
-const emoji = params.get("emoji") === 'true';
-
-
-export const keyboard = new Keyboard(null, false, emoji, false, null, params);
-export const animationTimer = setInterval(keyboard.animate.bind(keyboard), config.ideal_wait_s*1000);
+// The simulator imports the same scanning and editing logic without starting a page.
+export let keyboard, animationTimer;
+if (typeof document !== 'undefined') {
+    const params = new URLSearchParams(document.location.search);
+    keyboard = new Keyboard(null, false, params.get("emoji") === 'true', false, null, params);
+    animationTimer = setInterval(keyboard.animate.bind(keyboard), config.ideal_wait_s*1000);
+}
 
 

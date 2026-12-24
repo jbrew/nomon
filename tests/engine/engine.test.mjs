@@ -136,6 +136,51 @@ test('learned offset also applies to Undo; rollback restores learning and bootst
  loadOffsetWord(enabled);
  assert.equal(pressWithOffset(enabled, before.valid_word_indices[0], .23).last_selection.id, CLOCK_IDS.undo);
 });
+test('successive word Undos restore the exact calibration, including across a new branch', () => {
+ for (const options of [{wordsPerLetter:1}, {top5:true}, {spin:true}]) {
+  const engine=createOneClickEngine({...options,initialDelay:{mu:.03,sigma2:.0025,n_samples:2}});
+  const send = event => engine.dispatch({time:0,...event});
+  function reply({effects}) {
+   for (const {spin,wordRevision} of effects) send({type:'prediction-response',spin,wordRevision,
+    data:{prefix:[{text:'hello',logprob:0}],best:[]}});
+   return engine.getSnapshot().delay_model;
+  }
+  const start=reply(send({type:'initialize'}));
+  function press(id,offset) {
+   const {words:g}=engine.getSnapshot();
+   assert(g.clocks[id].active);
+   const time=g.latest_time+g.period*(.5-g.phases[id]/g.num_divs_time)+offset;
+   return reply(send({type:'enter',time}));
+  }
+  const word=engine.getSnapshot().valid_word_indices[0];
+  const first=press(word,.03);
+  const second=press(word,.22);
+  press(word,-.17);
+  assert.deepEqual(press(CLOCK_IDS.undo,.04),second);
+  assert.deepEqual(press(CLOCK_IDS.undo,.04),first);
+  const restore=engine.getSnapshot().restore_id;
+  assert.notDeepEqual(press(restore,-.12),second);
+  assert.deepEqual(press(CLOCK_IDS.undo,.04),first);
+  assert.deepEqual(press(CLOCK_IDS.undo,.04),start);
+  assert.equal(start.n_samples,2);
+  assert.equal(start.last_update,null);
+  assert.equal(engine.getSnapshot().typed,'');
+ }
+});
+
+test('initial calibration is detached, validates inputs and cannot import an old word history', () => {
+ const calibration={mu:.08,sigma2:.025,n_samples:5,last_update:{mu:0}};
+ const engine=createOneClickEngine({initialDelay:calibration});
+ calibration.mu=0;
+ engine.dispatch({type:'initialize',time:0});
+ loadOffsetWord(engine);
+ assert.equal(engine.getSnapshot().delay_model.mu,.08);
+ assert.equal(engine.getSnapshot().delay_model.last_update,null);
+ for(const initialDelay of [{mu:NaN},{sigma2:0},{n_samples:-1},{n_samples:1.5}]) {
+  assert.throws(()=>createOneClickEngine({initialDelay}),/calibration/);
+ }
+});
+
 test('negative learned offsets compensate early Enter clicks', () => {
  const enabled = offsetEngine(), disabled = offsetEngine({useClickOffset: false});
  trainOffset(enabled, 8, -.15); trainOffset(disabled, 8, -.15);

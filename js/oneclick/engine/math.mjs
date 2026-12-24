@@ -1,9 +1,14 @@
-// Extracted without algorithm changes from the original clock utilities.
 export class UserDelayModel {
-    constructor() {
-        this.mu = 0.05;
-        this.sigma2 = 0.0144;
-        this.n_samples = 0;
+    // Keep older checkpoints out of the public snapshot copied on every frame.
+    #older;
+
+    constructor({mu = 0.05, sigma2 = 0.0144, n_samples = 0} = {}, keepHistory = true) {
+        if (!Number.isFinite(mu) || !Number.isFinite(sigma2) || sigma2 <= 0 ||
+            !Number.isSafeInteger(n_samples) || n_samples < 0) throw new RangeError('Invalid initial delay calibration');
+        this.mu = mu;
+        this.sigma2 = sigma2;
+        this.n_samples = n_samples;
+        this.#older = keepHistory ? [] : null;
         this.lambda = 0.9;
         this.sigma2_min = 0.0025;
         this.bootstrap_n = 3;
@@ -11,6 +16,7 @@ export class UserDelayModel {
     }
 
     update(dt) {
+        if (this.last_update) this.#older?.push(this.last_update);
         this.last_update = { mu: this.mu, sigma2: this.sigma2, n_samples: this.n_samples };
         var mu_old = this.mu;
         this.mu = this.lambda * this.mu + (1 - this.lambda) * dt;
@@ -25,7 +31,7 @@ export class UserDelayModel {
             this.mu = this.last_update.mu;
             this.sigma2 = this.last_update.sigma2;
             this.n_samples = this.last_update.n_samples;
-            this.last_update = null;
+            this.last_update = this.#older?.pop() ?? null;
         }
     }
 

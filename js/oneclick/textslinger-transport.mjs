@@ -53,6 +53,10 @@ function wordSearch(lane, left, nbest) {
     };
 }
 
+export function completionRequest(left, count) {
+    return {...wordSearch('completion', left, count), input_channel: {complete_prior: 0}};
+}
+
 export function wordRequest(effect, completeOnly = false) {
     const {spin} = effect;
     const exact = completeOnly || spin?.length > 0;
@@ -227,9 +231,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
                 }
             } else if (effect.type === 'complete-words') {
                 // RCS supplies a fixed prefix in left_context and no noisy letter observations.
-                queue({...wordSearch('completion', effect.left, effect.count),
-                    input_channel: {complete_prior: 0},
-                }, data => wordResponse(data, 0), respond);
+                queue(completionRequest(effect.left, effect.count), data => wordResponse(data, 0), respond);
             }
         }
         if (!client && retryTimer === null) connect();

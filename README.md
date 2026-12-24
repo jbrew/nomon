@@ -46,6 +46,8 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 ### Restoring a deleted word
 
+QuickClick learns your click timing when you select a word. Each word you undo also reverses its timing update, even if you undo several words in succession. Clearing an unfinished spelling leaves the learned timing unchanged. Selecting Restore trains the model with the new press.
+
 When Undo removes a committed word, QuickClick offers it again in a word prediction slot. Select that clock to put the word back. For example, Original shows **↶ coffee** in the **C** box. The other layouts show **Restore “coffee”**. In two-switch mode choose the word with Enter. In single-switch mode press Space when the word clocks have focus.
 
 If the word is already in the main predictions, it keeps its position. Otherwise QuickClick uses a spare prediction slot or makes room within the layout’s limit.
