@@ -1,5 +1,5 @@
 import * as kconfig from './kconfig.js';
-import {theme, rounded_rect, topLayout, likelyCount, switchHeadings} from './theme.js';
+import {theme, rounded_rect, topLayout, likelyCount, switchHeadings, holdMode} from './theme.js';
 
 export function caption(ctx, text, x, y, size, width, colour = theme.text_secondary, align = 'left') {
     ctx.save();
@@ -30,7 +30,8 @@ export function switchHeading(ctx, key, title, colour, x, y, width, height) {
     ctx.font = 'bold ' + size + 'px ' + getFontFamily();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(key.toUpperCase(), x + w / 2, y, w * .84);
+    const label = holdMode ? (key === 'Enter' ? 'HOLD' : 'TAP') : key.toUpperCase();
+    ctx.fillText(label, x + w / 2, y, w * .84);
     ctx.restore();
     const inset = w + size * .65;
     caption(ctx, title, x + inset, y, size * .82, width - inset, theme.text);
@@ -1757,7 +1758,7 @@ export class WordGrid{
             outline_card(ctx, c, c.y - (theme.box_line_width || 1), bottom);
             var size = c.font * 0.6, family = getFontFamily(), mid = c.y + c.header * 0.55;
             // The Enter tip covers every green clock, not just this card's (the team, 28 Oct).
-            var title = "FINISH THE WORD", label = this.face_canvas.focus
+            var title = "FINISH THE WORD", label = holdMode ? "Hold Space to select" : this.face_canvas.focus
                 ? "Space selects active clocks" : "\u23CE Use Enter to select green clocks";
             ctx.save();
             ctx.textBaseline = 'middle';
@@ -1771,7 +1772,7 @@ export class WordGrid{
                 ctx.font = "600 " + s + "px " + family;
                 return w + s * 1.5 + ctx.measureText(label).width + s * 1.3;
             };
-            if (!this.face_canvas.focus && line_width(size) > c.width - 2 * c.pad) label = "\u23CE Enter selects green clocks";
+            if (!holdMode && !this.face_canvas.focus && line_width(size) > c.width - 2 * c.pad) label = "\u23CE Enter selects green clocks";
             size *= Math.min(1, (c.width - 2 * c.pad) / line_width(size));
             ctx.font = "500 " + size + "px " + family;
             ctx.fillStyle = theme.text_secondary;

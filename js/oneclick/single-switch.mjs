@@ -23,12 +23,62 @@ export function switchTiming(params, savedSpeed = default_rotate_ind) {
         wordSpeed: speed(params.get('wordSpeed'), spin ? spinDefaults.wordSpeed : default_rotate_ind),
     };
     if (!single) return speeds;
+    if (params.get('mode') === 'hold') {
+        const text = params.get('holdMs');
+        const ms = Number(text);
+        // Browser timers take a signed 32-bit delay in milliseconds.
+        return {...speeds, holdMs: /^\d+$/.test(text) && ms > 0 && ms <= 0x7fffffff ? ms : 400};
+    }
     const shared = rotations(params.get('rotations'), 1.5);
     return {
         ...speeds,
         letterRotations: rotations(params.get('letterRotations'), shared),
         wordRotations: rotations(params.get('wordRotations'), shared),
     };
+}
+
+// Keep the original aim until the gesture is known. A hold fires while the
+// key is down. Release still records its duration, without a second action.
+export class HoldSwitch {
+    constructor(holdMs, select, now = () => performance.now()) {
+        this.holdMs = holdMs;
+        this.select = select;
+        this.now = now;
+    }
+
+    start(aim) {
+        if (this.press) return;
+        const press = this.press = {aim, start: this.now(), gesture: {duration_ms: null}};
+        const check = () => {
+            if (this.press !== press) return;
+            const remaining = this.holdMs - (this.now() - press.start);
+            if (remaining > 0) {
+                this.timer = setTimeout(check, Math.ceil(remaining));
+                return;
+            }
+            press.gesture.type = 'hold';
+            this.select(true, press);
+        };
+        this.timer = setTimeout(check, this.holdMs);
+    }
+
+    release() {
+        const press = this.press;
+        if (!press) return;
+        this.cancel();
+        const elapsed = this.now() - press.start;
+        press.gesture.duration_ms = elapsed;
+        if (press.gesture.type) return;
+        // The event loop may have delivered keyup before an overdue timer.
+        const held = elapsed >= this.holdMs;
+        press.gesture.type = held ? 'hold' : 'tap';
+        this.select(held, press);
+    }
+
+    cancel() {
+        clearTimeout(this.timer);
+        this.press = null;
+    }
 }
 
 // Stop at the first frame that completes the requested number of turns.

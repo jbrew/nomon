@@ -308,9 +308,9 @@ export function createOneClickEngine({spin = false,
             spaceEowRow(letters, activeActions(actions()), 'action');
         }
     }
-    function selectAction(time) {
+    function selectAction(time, frame) {
         const choices = actions();
-        const selection = closest(letters, activeActions(choices), time);
+        const selection = closest(frame, activeActions(choices), time);
         const {command} = choices[selection.id];
         lastSelection = {...selection, command};
         end.view = 'typing';
@@ -494,15 +494,18 @@ export function createOneClickEngine({spin = false,
             }
             case 'space': {
                 if (!ready || end?.view === 'waiting') break;
-                if (end?.view === 'menu') {selectAction(event.time); break;}
+                // Tap/hold classification can span many frames, including a wrap
+                // through noon. Score the original frame without rewinding the UI.
+                const frame = event.pressFrame ?? letters;
+                if (end?.view === 'menu') {selectAction(event.time, frame); break;}
                 dismissIdle();
                 pressSeq++;
-                const row = letters.phases.map(phase => delay.log_likelihood(
-                    phase * letters.period / letters.num_divs_time + (event.time - letters.latest_time) - letters.period * config.frac_period));
+                const row = frame.phases.map(phase => delay.log_likelihood(
+                    phase * frame.period / frame.num_divs_time + (event.time - frame.latest_time) - frame.period * config.frac_period));
                 // Mix once per physical press, before local ranking and folding repeated spellings.
                 // The uniform component is a density over the current letter rotation.
                 if (uniformWeight) {
-                    const floor = uniformWeight / letters.period;
+                    const floor = uniformWeight / frame.period;
                     for (let i = 0; i < row.length; i++) {
                         row[i] = Math.log((1 - uniformWeight) * Math.exp(row[i]) + floor);
                     }
@@ -515,7 +518,7 @@ export function createOneClickEngine({spin = false,
             }
             case 'enter': {
                 if (!ready || !valid.length || (!replay && !wordComplete)) break;
-                lastSelection = closest(words, valid, event.time);
+                lastSelection = closest(event.pressFrame ?? words, valid, event.time);
                 const {id: winner, location} = lastSelection;
                 const selectedCommand = command;
                 let deleted = null;

@@ -126,6 +126,7 @@ export const letterModel = ['bigram', 'trigram', 'hybrid'].includes(requestedMod
 export const wordSpeedLabel = layout === 'eow' ? 'Word & menu speed' : 'Word speed';
 export const topLayout = layout !== 'inline';
 export const switchHeadings = layout === 'eow' || layout === 'spin';
+export const holdMode = params.get('switches') === '1' && params.get('mode') === 'hold';
 const search = params.get('spinSearch');
 export const spinSearch = spinSearches.includes(search) ? search : spinDefaults.search;
 const spinCount = (value, fallback) => /^[1-4]$/.test(value) ? Number(value) : fallback;

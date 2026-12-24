@@ -7,7 +7,7 @@ import {theme, wordsPerLetter, layout, letterModel, topLayout, rankedLayout, lik
 import {TopClockGrid} from './top-clock-grid.js';
 import {SwitchClockGrid} from './eow-clock-grid.js';
 import {Settings} from './settings.js';
-import {SwitchFocus, switchTiming} from './single-switch.mjs';
+import {HoldSwitch, SwitchFocus, switchTiming} from './single-switch.mjs';
 import {createPredictionTransport} from './prediction-transport.mjs?v=trial1';
 
 import {makeCorsRequest} from "../cors_request.js";
@@ -23,19 +23,26 @@ const settings_rest_s = 10;
 /**
  * A sign across the whole screen that a press registered (the team's notes, 28 Oct: "something that would
  * be visible across the whole screen (not specific to any letter)"): the screen's edge lights up in the
- * colour of the clocks that switch picks, blue for Space and green for Enter, then fades. Bloom themes only.
+ * colour of the clocks that switch picks, blue for Space and green for Enter, then fades.
  */
 class PressSign {
-    constructor() {
+    constructor(hold) {
         this.el = document.createElement('div');
         this.el.className = 'press-sign';
+        if (hold) {
+            this.label = document.createElement('span');
+            this.label.setAttribute('role', 'status');
+            this.el.append(this.label);
+        }
         document.body.append(this.el);
     }
 
-    show(is_enter) {
-        this.el.style.setProperty('--sign', is_enter ? theme.hand.word : theme.hand.letter);
+    show(is_enter, label = '') {
+        if (this.label) this.label.textContent = label;
+        this.el.style.setProperty('--sign', is_enter == null ? theme.hand.stale : is_enter ? theme.hand.word : theme.hand.letter);
         this.animation?.cancel();
-        this.animation = this.el.animate([{opacity: 1}, {opacity: 0}], {duration: 450, easing: 'ease-out'});
+        const frames = label ? [{opacity: 1}, {opacity: 1, offset: .4}, {opacity: 0}] : [{opacity: 1}, {opacity: 0}];
+        this.animation = this.el.animate(frames, {duration: is_enter == null ? 1300 : 450, easing: 'ease-out'});
     }
 }
 
@@ -62,7 +69,18 @@ export class Keyboard{
 
         const params = new URLSearchParams(location.search);
         const timing = switchTiming(params, prev_data?.rotate_index);
-        this.focus = params.get('switches') === '1' ? new SwitchFocus(timing.letterRotations, timing.wordRotations) : null;
+        this.focus = timing.letterRotations ? new SwitchFocus(timing.letterRotations, timing.wordRotations) : null;
+        this.hold = timing.holdMs ? new HoldSwitch(timing.holdMs, (words, press) => this.resolve_hold(words, press)) : null;
+        if (this.hold) {
+            document.getElementById('hold-threshold').textContent = timing.holdMs + ' ms';
+            window.addEventListener('keyup', e => {
+                if (e.key === ' ') this.hold.release();
+            });
+            const cancel = () => this.hold.cancel();
+            window.addEventListener('blur', cancel);
+            window.addEventListener('pagehide', cancel);
+            document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
+        }
         this.show_letter_ranks = layout === 'spin' && params.get('letterRanks') === '1';
         const phasePolicy = key => layout === 'eow' && !this.focus && params.get(key) === 'bonaker' ? 'bonaker' : null;
         const letterPhase = layout === 'spin' && params.get('letterPhase') === 'blend' ? 'blend' : phasePolicy('letterPhase');
@@ -84,6 +102,13 @@ export class Keyboard{
            e.preventDefault();
            if (this.focus && (e.key !== " " || e.repeat)) return;
            if ((e.repeat && (switchHeadings || e.key === 'Enter')) || this.engine_snapshot.eow?.view === 'waiting') return;
+           if (this.hold) {
+               if (e.key !== ' ' || e.repeat || !this.full_init || !document.hasFocus() ||
+                   this.in_info_screen || this.in_finished_screen || this.trial?.finished) return;
+               this.hold.start({time: this.now(), state: this.engine_snapshot, settings: !!this.settings?.open,
+                   settingTime: performance.now() / 1000, downMs: this.trial?.elapsed()});
+               return;
+           }
            if (this.focus?.loadingWords) return;
            const words = this.focus ? !this.settings?.open && this.focus.group === 'words' : e.key === "Enter";
            if (words && !this.settings?.open && !this.can_select_word()) return;
@@ -150,7 +175,7 @@ export class Keyboard{
             wordsPerLetter, top5: layout === 'top5', top6: layout === 'top6', likelyCount,
             eow: layout === 'eow', spin: layout === 'spin', spinSearch, spinCompletions, spinComplete,
             letterModel, unigrams, letterPhase, phaseSeed, wordPhase, uniformWeight,
-            commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus, label: 'Settings', name: 'settings'}] : []});
+            commands: hasSettings && layout !== 'eow' ? [{idle: true, preserveInput: topLayout || !!this.focus || !!this.hold, label: 'Settings', name: 'settings'}] : []});
         this.last_press_time = null;
         this.idle_offered = false;
         this.engine_snapshot = this.engine.getSnapshot();
@@ -166,19 +191,19 @@ export class Keyboard{
         this.init_ui();
         if (this.focus) this.focus_label.textContent = 'Loading clocks…';
         this.settings = hasSettings ? new Settings(this) : null;
-        this.press_sign = theme.finish_card ? new PressSign() : null;
+        this.press_sign = theme.finish_card || this.hold ? new PressSign(this.hold) : null;
         this.send_engine_event({type: "initialize", time: this.now()});
     }
 
     /**
      * Dispatches host events, renders engine state, and executes prediction effects.
      */
-    send_engine_event(event){
+    send_engine_event(event, aimedState = this.engine_snapshot){
         if (event.type === 'enter' && !this.can_select_word()) return this.engine_snapshot;
         if (this.trial?.finished && (event.type === 'space' || event.type === 'enter')) return this.engine_snapshot;
         const {snapshot, effects} = this.engine.dispatch(event);
         const previous = this.engine_snapshot;
-        this.trial?.observe(event, previous, snapshot,
+        this.trial?.observe(event, aimedState, snapshot,
             event.type === 'space' || event.type === 'enter' ? this.switch_timing() : null);
         this.engine_snapshot = snapshot;
         this.full_init = snapshot.ready;
@@ -240,7 +265,7 @@ export class Keyboard{
             }
             const selection = snapshot.last_selection;
             if (action && selection?.command === "settings" && this.settings) {
-                if (!topLayout && !this.focus) this.textbox.draw_text(snapshot.typed);
+                if (!topLayout && !this.focus && !this.hold) this.textbox.draw_text(snapshot.typed);
                 this.settings.show();
             }
             if (event.type === "frame") this.render_clock_hands(event.group);
@@ -321,6 +346,7 @@ export class Keyboard{
 
     switch_timing(){
         const speeds = {letterSpeed: this.rotate_index, wordSpeed: this.word_rotate_index};
+        if (this.hold) return {...speeds, holdMs: this.hold.holdMs};
         if (!this.focus) return speeds;
         return {...speeds, letterRotations: this.focus.letterRotations, wordRotations: this.focus.wordRotations};
     }
@@ -422,7 +448,8 @@ export class Keyboard{
 
         this.info_button = document.getElementById("help_button");
         this.info_button.onclick = function () {
-            if (this.focus || switchHeadings) {
+            if (this.focus || this.hold || switchHeadings) {
+                this.hold?.cancel();
                 this.last_press_time = null;
                 this.reset_focus();
                 document.getElementById('instructions-overlay').style.display = 'flex';
@@ -535,6 +562,7 @@ export class Keyboard{
      * @param {number} index - The index (1-20) of the clock period list for the speed change.
      */
     change_speed(index, group = 'letters'){
+        this.hold?.cancel();
         const speed = Number(index);
         if (!Number.isInteger(speed) || speed < 1 || !config.period_li[speed]) throw new RangeError('Invalid speed index');
         this.send_engine_event({type: 'speed-change', group, index: speed});
@@ -559,6 +587,28 @@ export class Keyboard{
             this.save_timing(url);
             history.replaceState(null, '', url);
         }
+    }
+
+    // Only the physical keydown determines which clock was at noon. Keep
+    // animating while deciding, and never select a newly arrived prediction.
+    resolve_hold(words, {aim, gesture}){
+        const {state, time, settings} = aim;
+        if (!document.hasFocus() || this.trial?.finished || settings !== !!this.settings?.open) return;
+        if (words && !settings && (!state.word_response_complete || !state.valid_word_indices.length ||
+            !this.can_select_word() || state.layout_revision !== this.engine_snapshot.layout_revision)) {
+            this.press_sign.show(null, 'Hold again when ready');
+            return;
+        }
+        this.press_sign.show(words, words ? 'Hold' : 'Tap');
+        if (settings) {
+            if (words) this.settings.on_enter();
+            else this.settings.on_press(aim.settingTime);
+            return;
+        }
+        if (!words) this.note_press();
+        this.play_audio(words);
+        this.send_engine_event({type: words ? 'enter' : 'space', time,
+            pressFrame: words ? state.words : state.letters, gesture, downMs: aim.downMs}, state);
     }
 
     /**
@@ -1050,7 +1100,7 @@ export class Keyboard{
         if (this.full_init) {
             this.send_engine_event({type: "frame", group: "letters", time: this.now()});
             this.send_engine_event({type: "frame", group: "words", time: this.now()});
-            if (this.settings?.open || this.in_info_screen || this.engine_snapshot.eow?.view === 'waiting') return;
+            if (this.settings?.open || this.in_info_screen || this.engine_snapshot.eow?.view === 'waiting' || this.hold?.press) return;
             if (this.last_press_time === null) {
                 // Reading the welcome screen does not count as a typing pause.
                 const intro = document.getElementById('instructions-overlay');
