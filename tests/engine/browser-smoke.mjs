@@ -304,23 +304,27 @@ async function checkSimulatedRetries(browser) {
  let fullAttempts = 0;
  let correctOn = Infinity;
  let empty = false;
+ let nextWords = ['cats'];
  await mockTextSlinger(page, 'subword', requests, request => {
   if (empty && !request.input_events.length) return [];
+  if (!request.input_events.length) return nextWords;
   if (request.input_events.length !== 2) return ['cats'];
   fullAttempts++;
   if (fullAttempts === correctOn) return ['an'];
   return empty ? [] : ['at', 'as'];
  });
  await page.route('https://code.jquery.com/**', route => route.fulfill({body:'', contentType:'text/javascript'}));
- async function run(reference, options) {
+ async function run(reference, options, layout = 'inline') {
   fullAttempts = 0;
   requests.length = 0;
-  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&theme=classic&reference=${encodeURIComponent(reference)}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&theme=classic&layout=${layout}&reference=${encodeURIComponent(reference)}`);
   return simulatePhrase(page, options);
  }
  // The literal is correct even though the model prefers "at". Commit it immediately.
  const exact = await run('an cats an');
  assert.equal(exact.simulation.selection_policy, 'prediction-then-literal');
+ assert.equal(exact.simulation.max_retries_per_word, 2);
+ assert.deepEqual(exact.simulation.words.map(w=>w.spelling_attempts), [1, 0, 1]);
  assert.equal(exact.output, 'an cats an');
  assert.equal(exact.summary.presses, 7);
  assert.deepEqual(exact.simulation.words.map(w=>w.outcome), ['target-literal','target-prediction','target-literal']);
@@ -335,7 +339,7 @@ async function checkSimulatedRetries(browser) {
  correctOn = Infinity;
  // Deliberately misspell the literal to exercise retries and fallback. Keep Enter precise.
  const misspell = {noiseMs:600, enterNoiseMs:0, seed:'7'};
- const exhausted = await run('an cats an', misspell);
+ const exhausted = await run('an cats an', {...misspell, retries:1});
  assert.equal(exhausted.output, 'at cats at');
  const times = [exhausted.simulation.clock_start_s, ...exhausted.actions.map(a => a.engine_time_s)];
  assert.ok(times.slice(1).every((t, i) => t > times[i]));
@@ -349,6 +353,11 @@ async function checkSimulatedRetries(browser) {
   if (a.key==='enter') assert.ok(a.enter_clocks.some(c=>c.id===a.intended_id));
  }
  assert.deepEqual(exhausted.actions.filter(a=>a.choice==='Undo').map(a=>a.pending_letters_before),[2,2]);
+ const threePasses = await run('an cats', misspell);
+ assert.equal(threePasses.output,'at cats');
+ assert.deepEqual(threePasses.simulation.words.map(w=>w.spelling_attempts), [3, 0]);
+ assert.deepEqual(threePasses.simulation.words.map(w=>w.retries), [2, 0]);
+ assert.ok(requests.some(r=>r.left_context === 'at '));
  correctOn = 2;
  const recovered = await run('an', {...misspell, retries: 2});
  assert.equal(recovered.output, 'an');
@@ -380,18 +389,40 @@ async function checkSimulatedRetries(browser) {
  assert.ok(presses.some(p => p.selected_id !== p.intended_id));
  assert.deepEqual(presses.map(p => p.selected_id), selections.map(a => a.clock_id));
  assert.deepEqual(presses.map(p => p.selected), selections.map(a => a.choice));
- assert.deepEqual(noisy.simulation.words.map(w => w.committed),
-  presses.filter(p => p.selected !== 'Undo').map(p => p.selected));
+ assert.equal(noisy.simulation.words.map(w=>w.committed).filter(Boolean).join(' '), noisy.output);
+ assert.ok(noisy.simulation.words.every(w=>w.spelling_attempts <= 3));
  const replay = await run('an cats an', {enterNoiseMs: 1000, seed: '7'});
  assert.deepEqual(replay.simulation.enter_presses, presses);
- // The second Enter accidentally deletes the first "cats". Restore costs
- // a separate timed press before the driver attempts the second word again.
+ // Twice the driver deletes the previous "cats". Each Restore costs
+ // a separate timed press and neither counts as a spelling attempt.
  const restored = await run('cats cats', {enterNoiseMs:750,seed:'156'});
- assert.deepEqual(restored.actions.map(a=>a.choice),['cats','Undo','cats','cats']);
- assert.equal(restored.actions[2].enter_clocks.find(c=>c.id===restored.actions[2].clock_id).kind,'restore');
- assert.deepEqual(restored.actions.map(a=>a.word_index),[0,1,1,1]);
+ assert.deepEqual(restored.actions.map(a=>a.choice),['cats','Undo','cats','Undo','cats','cats']);
+ for (const i of [2,4]) {
+  const action = restored.actions[i];
+  assert.equal(action.enter_clocks.find(c=>c.id===action.clock_id).kind,'restore');
+ }
+ assert.deepEqual(restored.actions.map(a=>a.word_index),[0,1,1,1,1,1]);
  assert.equal(restored.output,'cats cats');
- assert.equal(restored.summary.presses,4);
+ assert.equal(restored.summary.presses,6);
+ assert.deepEqual(restored.simulation.words.map(w=>w.undos),[0,2]);
+ assert.deepEqual(restored.simulation.words.map(w=>w.spelling_attempts),[0,0]);
+ assert.deepEqual(restored.simulation.words.map(w=>w.retries),[0,0]);
+ nextWords = ['cats', 'dogs'];
+ const chain = await run('cats', {enterNoiseMs:900,seed:'1580',retries:0});
+ assert.deepEqual(chain.actions.map(a=>a.choice),['dogs','dogs','Undo','Undo','cats']);
+ assert.deepEqual(chain.actions.map(a=>a.typed),['dogs ','dogs dogs ','dogs ','','cats ']);
+ assert.equal(chain.simulation.words[0].spelling_attempts,0);
+ assert.equal(chain.summary.presses,5);
+ assert.equal(chain.output,'cats');
+ nextWords = ['cats'];
+ for (const layout of ['spin','eow']) {
+  const report = await run('an cats', misspell, layout);
+  assert.equal(report.layout,layout);
+  assert.deepEqual(report.simulation.words.map(w=>w.spelling_attempts),[3,0]);
+  assert.deepEqual(report.actions.filter(a=>a.role==='letter').map(a=>a.attempt),[0,0,1,1,2,2]);
+  assert.equal(report.actions.filter(a=>a.role==='spell-again').length,layout==='eow' ? 2 : 0);
+  assert.equal(report.simulation.words[1].committed,'cats');
+ }
  // Simulate a rest before the trial. At sentence start only cats and Settings are active.
  await page.goto(`http://127.0.0.1:${server.address().port}/html/oneclick.html?experiment=1&layout=top&reference=cats`);
  await page.waitForFunction(() => window.quickClickExperiment?.state().ready);

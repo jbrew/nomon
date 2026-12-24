@@ -219,20 +219,24 @@ Simulated actions also record the zero-based `word_index`, `attempt`, intended c
 After installing Playwright and Chromium (see below), run one phrase against the deployed experiment page:
 
 ```sh
-node scripts/simulate-phrase.mjs --reference "cat dog" --model subword --retries 1 > trial.json
+node scripts/simulate-phrase.mjs --reference "cat dog" --model subword --retries 2 > trial.json
 ```
 
 The driver waits for each word response and selects the reference word as soon as it appears. A matching prediction takes priority (`target-prediction`). If only **As typed** matches, the driver aims Enter at that clock immediately (`target-literal`), even when a different whole word is available or the retry budget is zero. Both selections use the usual clock timing and Enter noise.
 
-After one letter press per reference character, the driver plans an **Undo** only if neither choice matches. The default allows **one Undo per reference word** (two attempts total). Set `--retries N` to any nonnegative integer. Use `--retries 0` to skip planned retries or `--retries 2` for up to three attempts per word. A mistimed Enter can still select Undo after the planned retry limit. If neither choice matches and no retries remain, the driver selects the highest-ranked displayed whole word (`top-whole-word`) or, if none is available, the literal clock (`literal-fallback`). The next word uses the actual committed text.
+The default allows **three spelling attempts per word**. A pass starts with its first letter. Choosing a prediction at word start uses zero attempts. Set `--retries N` to allow up to N additional passes, including zero. When the full spelling has no match, the driver clears it with Undo, uses Spell again in EOW, or continues from the first letter in Spin.
 
-If the simulator accidentally selects Undo at a word boundary, it aims at Restore before resuming the interrupted target. Restore takes its own timed press with independently sampled Enter noise. This applies even when two consecutive reference words are identical.
+If the driver selects a wrong word while another pass is available, it tries to undo that word. If it selects another word while aiming for Undo, it keeps pressing Undo until it removes all the extra words. Each correction costs a separately timed press with fresh noise.
 
-New trial reports record `simulation.selection_policy` as `prediction-then-literal`. Earlier runs, including Houston 4, could retry even when **As typed** was correct. Keep those results separate from new trials.
+An accidental deletion of a previous word triggers a timed Restore before the driver resumes the current target, even when the two words are identical. If the driver misses Restore and the clock disappears, it tries to re-enter the deleted word with its own spelling budget. The `restoring` field identifies these presses.
 
-The JSON includes the retry limit, each word’s actual Undo count, the selected word and how it was chosen. Every Undo, repeated letter and final selection counts as a press. Use `--noise-sd-ms 80 --seed 7` to apply Gaussian timing noise with an 80 ms standard deviation to both letter and Enter presses, including Undo. The default is 0 ms. Override either clock separately with `--noise-ms` for letters or `--enter-noise-ms` for Enter. For example, `--noise-sd-ms 80 --enter-noise-ms 0` keeps Enter precise. Each retry gets fresh offsets paired across conditions by reference position and attempt.
+After the last allowed pass, the driver keeps the word it selects and moves on using the actual committed text. When the target is unavailable it aims for the best whole word or the literal. Spin can fall back to a completion. If the final press clears the spelling without committing a word, the report records an omission.
 
-A mistimed word selection commits the selected word and advances to the next reference word. An actual Undo retries the current reference word from the resulting keyboard state. The report records the intended and selected clock and the sampled jitter for each Enter. Clock frames are advanced synthetically; API latency uses real elapsed time. Use `--url` to point the driver at a local experiment page.
+New trials identify this behavior with `simulation.retry_policy` set to `letter-bearing-passes`. The selection policy remains `prediction-then-literal`. Keep earlier trials separate when comparing retry policies.
+
+The JSON includes the retry limit, each word’s spelling attempts, retries and successful Undo count, the selected word and how it was chosen. Every Undo, repeated letter and final selection counts as a press. Use `--noise-sd-ms 80 --seed 7` to apply Gaussian timing noise with an 80 ms standard deviation to both letter and Enter presses, including Undo. The default is 0 ms. Override either clock separately with `--noise-ms` for letters or `--enter-noise-ms` for Enter. For example, `--noise-sd-ms 80 --enter-noise-ms 0` keeps Enter precise. Each retry gets fresh offsets paired across conditions by reference position and attempt.
+
+The report records the intended and selected clock and the sampled jitter for each Enter. The driver advances clock frames synthetically and measures actual API latency. Use `--url` to point the driver at a local experiment page.
 
 ### Houston Likely rerun with both models at 0 ms
 
