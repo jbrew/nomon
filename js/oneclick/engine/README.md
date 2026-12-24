@@ -33,6 +33,10 @@ Enter selects the active word clock closest to the learned click delay: `abs(cli
 
 Set `wordRotateIndex` (integer 0–20) to give the word group its own speed. If omitted, word clocks start at speed 3 in Spin. Other layouts use the letter speed at initialization. Both groups continue to receive frames regardless of which physical switch is active. The browser controls focus and routes presses. The engine applies the corresponding group's period to selection timing.
 
+## TextSlinger word searches
+
+The [TextSlinger transport](../textslinger-transport.mjs) sets `word_config: {beam_best: 8, max_active_hypotheses: 320}` on every word request, including word starts, the EOW menu and all shorter lengths in Spin. QuickClick requests up to 200 candidates for word starts and mixed searches, and seven for complete-input-only searches. If you implement your own host, use `wordRequest(effect)` for the main request and `wordRequest(effect, true)` for the additional EOW menu request.
+
 ## Letter click scoring
 
 Every QuickClick layout accepts `uniformWeight` in the browser URL and engine configuration. Pass a finite fraction in [0, 1]. The default is 0.01 for Spin and 0 elsewhere. Invalid URL values use the layout default. Invalid engine values throw a range error. The historical replay mode always uses the original Gaussian observations.
@@ -94,7 +98,7 @@ Both **More** and **End of word** use the word speed for every menu clock. While
 
 At word boundaries, `snapshot.eow.more_preview` lists the words available through More in menu order. The preview adds no clocks. It is empty while spelling, loading predictions or displaying the menu. The Undo action keeps its command ID when the clock label changes between **Clear spelling** and **Undo “word”**.
 
-Each `predict-words` effect carries an `eowRevision`. Include that value on both replies for the same input. Send the usual `prediction-response` for the mixed list using the server defaults. For a nonempty spelling, also request seven complete words with the same observations, `complete_prior: 1` and `word_config: {beam_best: 8, max_active_hypotheses: 320}`. Dispatch `{type: 'eow-response', eowRevision, time, data: {best}}` when ready or omit `data` on failure. These responses can arrive in either order. No second search is needed at word boundaries.
+Each `predict-words` effect carries an `eowRevision`. Include that value on both replies for the same input. Send the usual `prediction-response` for the mixed list. For a nonempty spelling, also request seven complete words with the same observations and `complete_prior: 1`. Dispatch `{type: 'eow-response', eowRevision, time, data: {best}}` when ready or omit `data` on failure. These responses can arrive in either order. No second search is needed at word boundaries.
 
 EOW uses the shared Hybrid placement during ordinary spelling. Once initialized, the engine keeps the hands rotating through both prediction replies.
 
@@ -124,8 +128,8 @@ The permutation depends on `phaseSeed` and `spin.revision`, so frame timing, spe
 
 Pass `{spin: true}` without other layouts or custom commands. Spin defaults to `rotateIndex: 2`, `wordRotateIndex: 3`, `spinSearch: 'top2-half'`, `spinCompletions: 4` and `spinComplete: 1`. The engine keeps one likelihood vector for each Space press. It sends a batch of `predict-words` effects with a shared `spin.revision`. Return the effect's `spin` object on each `prediction-response`. Each effect has its own `spin.length`.
 
-- Length zero uses the original N observations. For nonempty input, request a mixture with `complete_prior: 0.5`, `beam_best: 8`, `max_active_hypotheses: 320` and `nbest: 1000`. Return longer words in `prefix` and N-letter words in `best`. For longer words take the autocomplete component, and for exact words take the complete-input component. Add log(2) to the component log mass to remove the 0.5 prior before comparing against shorter lengths. At word start only, request autocomplete with `complete_prior: 0` and `nbest: 200`.
-- Each requested shorter length i from 1 through N−1 uses i observations. Fold press j (zero based) into position `j % i` by adding its log likelihoods to that position. Use `complete_prior: 1` with no insertions or deletions and return exact-length words in `best`. When i divides N, these words are complete. Otherwise they compete with the longer completions. Blended letter ranking uses position `N % i` for a partial repeat.
+- Length zero uses the original N observations. For nonempty input, request a mixture with `complete_prior: 0.5` and `nbest: 200`. Return longer words in `prefix` and N-letter words in `best`. For longer words take the autocomplete component, and for exact words take the complete-input component. Add log(2) to the component log mass to remove the 0.5 prior before comparing against shorter lengths. At word start only, request autocomplete with `complete_prior: 0` and `nbest: 200`.
+- Each requested shorter length i from 1 through N−1 uses i observations. Fold press j (zero based) into position `j % i` by adding its log likelihoods to that position. Use `complete_prior: 1` and `nbest: 7` with no insertions or deletions and return exact-length words in `best`. When i divides N, these words are complete. Otherwise they compete with the longer completions. Blended letter ranking uses position `N % i` for a partial repeat.
 
 TextSlinger removes a common factor from each event. The product of those factors can differ between the original and folded searches. Pass `data.words.evidence.removed_event_log_scale` as `removedEventLogScale` on each response's data alongside `prefix` and `best`. Spin adds it once to each retained joint log mass before comparing candidates across lengths. Keep the mixed endpoint adjustment described above. Direct engine callers that already supply absolute joint log scores should omit the scale. Each repeat has full weight.
 

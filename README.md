@@ -10,6 +10,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Open [the OneClick keyboard](http://127.0.0.1:8000/html/oneclick.html). The browser uses the shared JavaScript engine directly; Node is not needed to use the page. QuickClick opens a WebSocket to `wss://textslinger.imagineville.org:8443/api/v1/ws` and uses the `subword` model for word predictions. Open [QuickClick with ngram](http://127.0.0.1:8000/html/oneclick.html?model=ngram) to switch models, or [QuickClick with the legacy API](http://127.0.0.1:8000/html/oneclick.html?api=legacy) for comparison. These parameters also work at the PHP site root.
 
+Every QuickClick layout and predictive row-column scanning (RCS) use a beam of 8 and a limit of 320 active hypotheses for every TextSlinger word search. These settings control how many alternatives the search explores. The candidate limit (`nbest`) controls how many results the server returns.
+
 Outside Spin, the main word request uses the current word’s click likelihoods, a 0.5 mixture, up to 200 candidates and zero insertion and deletion probabilities. In the default layout, exact-length words appear in Finish the word and longer words appear under the next letter. Committing or undoing refreshes predictions for the resulting text.
 
 Set `?words=2` or `?words=3` to allow that many predictions in each letter box. The default is one, including when the value is invalid. The keyboard displays the top three eligible completions across the grid. In multi-word mode, each displayed completion has its own Enter clock to the right of the letter clock, or below it in narrow boxes. Combine options with `&`, for example `?model=ngram&words=2`. Experiment reports record the setting in `words_per_letter`.
@@ -91,7 +93,7 @@ At a word boundary, Spin has four word slots. During spelling, it shows up to fo
 
 Each pass adds evidence to the preceding ones. For example, after `catca`, **cat** can appear as a completion. After `catcat` or `catcatcat`, it can appear as a complete word. Repeated spellings compete at full weight. **Undo** clears all pending passes or removes the last committed word at a word boundary. It only appears when there is something to undo. Spin has no literal or Settings clock.
 
-The default `spinSearch=top2-half` sends at most five parallel requests per letter press. One mixed search uses the original spelling, equal autocomplete and complete-input priors, beam 8, up to 320 active hypotheses and an n-best limit of 1,000. For N presses, Spin also searches the two shorter word lengths that best fit the press timings, plus N/2 and N/3 when integral. Each distinct shorter length gets one complete-input search that combines all presses. Use `spinSearch=all` to search every length or `spinSearch=three` for all lengths consistent with up to three passes. See the [engine guide](js/oneclick/engine/README.md#spin) for the other options.
+The default `spinSearch=top2-half` sends at most five parallel requests per letter press. The mixed search uses the original spelling with equal autocomplete and complete-input priors and requests up to 200 candidates. For N presses, Spin also searches the two shorter word lengths that best fit the press timings, plus N/2 and N/3 when integral. For each distinct shorter length, Spin combines all presses and requests up to seven complete words. Use `spinSearch=all` to search every length or `spinSearch=three` for all lengths consistent with up to three passes. See the [engine guide](js/oneclick/engine/README.md#spin) for the other options.
 
 At word start Spin makes a single autocomplete request for up to 200 words. It displays the predictions together. The latency display measures the wait for the whole set. During a search you can keep spelling. QuickClick ignores Enter until the new choices appear.
 
@@ -124,9 +126,9 @@ After each press, QuickClick adds the letter log likelihoods from the two passes
 
 If you type more letters than on the previous pass, the two spellings may be out of alignment. On the first extra press, QuickClick discards the entire previous pass and uses only the new spelling for predictions and the quoted literal. If you know you skipped or inserted a letter, use **Undo** to start fresh.
 
-Each letter starts two TextSlinger searches in parallel. The main predictions use the server defaults. The End of word menu requests seven complete words with a beam of 8 and a limit of 320 active hypotheses. The menu excludes the three main predictions and any duplicate of the literal, then fills spare slots with exact-length words from the main response. After selecting End of word, the keyboard waits up to two seconds for any outstanding complete search. On failure or timeout it uses the available mixed results. The legacy API uses only its existing exact-length list. A late reply cannot move an open menu's clocks.
+Each letter starts two TextSlinger searches in parallel. The main search requests up to 200 mixed candidates. The End of word menu requests up to seven complete words. The menu excludes the three main predictions and any duplicate of the literal, then fills spare slots with exact-length words from the main response. After selecting End of word, the keyboard waits up to two seconds for any outstanding complete search. On failure or timeout it uses the available mixed results. The legacy API uses only its existing exact-length list. A late reply cannot move an open menu's clocks.
 
-With `switches=1`, Space alternates between the two groups. Word choices have focus first inside the menu when available. In human experiment reports, menu openings record `menu_wait_ms` and `menu_source`. Menu selections record the Space actions in `space_clocks` and their rotation period in `space_period_s`. Word requests identify their `lane` and any search overrides in `word_config`.
+With `switches=1`, Space alternates between the two groups. Word choices have focus first inside the menu when available. In human experiment reports, menu openings record `menu_wait_ms` and `menu_source`. Menu selections record the Space actions in `space_clocks` and their rotation period in `space_period_s`. Each TextSlinger word request records its `lane`, search settings (`word_config`) and candidate limit (`nbest`).
 
 ### Setting letter and word clock speeds
 
@@ -186,7 +188,7 @@ Press **Space** once to select the highlighted row and again to select an item i
 
 RCS uses QuickClick's TextSlinger WebSocket service with the subword model by default. Add `&model=ngram` for the n-gram model. The header shows the selected model and the mean and maximum round-trip times in milliseconds for accepted word predictions since page load. Failed and superseded requests are excluded.
 
-The scanner sends the typed text as fixed context for autocomplete, including any incomplete word. It requests up to the selected number of words on startup, after each selection and when the count changes. Scanning waits for the current response. A persistent connection error on a development machine may mean its exact origin is missing from `allowed_origins`.
+The scanner sends the typed text as fixed context for autocomplete, including any incomplete word. It uses the same 8/320 search settings as QuickClick. It requests up to the selected number of words on startup, after each selection and when the count changes. Scanning waits for the current response. A persistent connection error on a development machine may mean its exact origin is missing from `allowed_origins`.
 
 ## Measuring a reference phrase
 

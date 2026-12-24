@@ -44,16 +44,23 @@ export function wordResponse(data, clicks, spinMixed = false) {
         ...(removedEventLogScale !== undefined && {removedEventLogScale})}}];
 }
 
+// QuickClick and RCS share the search budget even when they request different list sizes.
+function wordSearch(lane, left, nbest) {
+    return {
+        operation: 'words', lane, left_context: left, nbest,
+        word_spelling_characters: alphabet, word_ending_characters: [' '],
+        word_config: {beam_best: 8, max_active_hypotheses: 320},
+    };
+}
+
 export function wordRequest(effect, completeOnly = false) {
     const {spin} = effect;
     const exact = completeOnly || spin?.length > 0;
-    const mixed = spin?.length === 0 && effect.distribs.length > 0;
+    const spinStart = spin && effect.distribs.length === 0;
     const lane = spin ? 'spin-' + spin.length : completeOnly ? 'eow-complete' : 'noisy-current';
     return {
-        operation: 'words', lane, left_context: effect.left,
-        nbest: exact ? 7 : mixed ? 1000 : 200, word_spelling_characters: alphabet, word_ending_characters: [' '],
-        ...(completeOnly || mixed ? {word_config: {beam_best: 8, max_active_hypotheses: 320}} : {}),
-        input_channel: {complete_prior: exact ? 1 : spin && !mixed ? 0 : 0.5, channel_insertion_probability: 0,
+        ...wordSearch(lane, effect.left, exact ? 7 : 200),
+        input_channel: {complete_prior: exact ? 1 : spinStart ? 0 : 0.5, channel_insertion_probability: 0,
             channel_deletion_probability: 0, uniform_mixture_probability: 0},
         input_events: effect.distribs.map(({distrib}) => ({
             // The protocol requires a background density even when insertion probability is zero.
@@ -96,7 +103,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
         if (isWordRequest && lane !== 'completion') console.log(label, 'left context', JSON.stringify(job.payload.left_context));
         const done = trial?.request({request_id: requestId, revision: job.payload.revision, lane, attempt: ++job.attempt,
             action: job.action, operation: job.payload.operation, left_context: job.payload.left_context ?? null,
-            ...(job.payload.word_config ? {word_config: job.payload.word_config} : {}),
+            word_config: job.payload.word_config, nbest: job.payload.nbest,
             clicks: job.payload.input_events?.length ?? null});
         const started = performance.now();
         let response;
@@ -220,8 +227,7 @@ export function createTextSlingerTransport({model = 'subword', server = DEFAULT_
                 }
             } else if (effect.type === 'complete-words') {
                 // RCS supplies a fixed prefix in left_context and no noisy letter observations.
-                queue({operation: 'words', lane: 'completion', left_context: effect.left,
-                    nbest: effect.count, word_spelling_characters: alphabet, word_ending_characters: [' '],
+                queue({...wordSearch('completion', effect.left, effect.count),
                     input_channel: {complete_prior: 0},
                 }, data => wordResponse(data, 0), respond);
             }

@@ -52,6 +52,7 @@ export async function checkRowColumn(browser, origin) {
     const check = async (n,text,words) => {
         const req = requests.at(-1);
         assert.equal(req.nbest,n);
+        assert.deepEqual(req.word_config,{beam_best:8,max_active_hypotheses:320});
         assert.equal(req.left_context,text);
         assert.equal(req.operation,'words');
         assert.equal(req.model,'subword');

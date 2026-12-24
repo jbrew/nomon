@@ -226,7 +226,7 @@ test('EOW falls back to the transition model with no usable continuation', () =>
     assert.deepEqual(state().cscores, localLetterScores(state().observations, 'trigram'));
 });
 
-test('EOW widens only the complete-word search and still requests seven results', () => {
+test('EOW uses the same search budget for 200 mixed and seven complete candidates', () => {
     const {space} = session();
     const effect = space(19).effects.find(e => e.type === 'predict-words');
     const complete = wordRequest(effect, true);
@@ -234,7 +234,7 @@ test('EOW widens only the complete-word search and still requests seven results'
     assert.equal(complete.nbest, 7);
     assert.equal(complete.input_channel.complete_prior, 1);
     const mixed = wordRequest(effect);
-    assert.ok(!('word_config' in mixed));
+    assert.deepEqual(mixed.word_config, complete.word_config);
     assert.equal(mixed.nbest, 200);
     assert.equal(mixed.input_channel.complete_prior, 0.5);
     assert.deepEqual(mixed.input_events, complete.input_events);

@@ -193,9 +193,12 @@ test('Spin waits for the full current batch, ignores duplicates and rejects stal
     const old = send('space').effects;
     const current = send('space').effects;
     const revision = state().layout_revision;
-    assert.deepEqual(current.map(effect => wordRequest(effect).lane), ['spin-0','spin-1']);
-    assert.deepEqual(current.map(effect => wordRequest(effect).input_channel.complete_prior), [0.5,1]);
-    assert.deepEqual(current.map(effect => wordRequest(effect).input_events.length), [2,1]);
+    const requests = current.map(effect => wordRequest(effect));
+    assert.deepEqual(requests.map(r => r.lane), ['spin-0','spin-1']);
+    assert.deepEqual(requests.map(r => r.input_channel.complete_prior), [0.5,1]);
+    assert.deepEqual(requests.map(r => r.input_events.length), [2,1]);
+    assert.deepEqual(requests.map(r => r.nbest), [200,7]);
+    for (const r of requests) assert.deepEqual(r.word_config,{beam_best:8,max_active_hypotheses:320});
     reply(current[0], {prefix:list('to','tree','Tree','there','three'),best:list('we','we','as','wrong')});
     reply(current[0], {best:list('no')});
     for (const job of old) reply(job, {best:list('i')});
@@ -320,7 +323,7 @@ test('Spin uses one wide mixed request and undoes endpoint priors for fair compa
     const {send,reply,state} = session();
     const [job] = send('space').effects;
     const req = wordRequest(job);
-    assert.equal(req.nbest,1000);
+    assert.equal(req.nbest,200);
     assert.deepEqual(req.word_config,{beam_best:8,max_active_hypotheses:320});
     assert.equal(req.input_channel.complete_prior,.5);
     const mass = v => ({log_retained_joint_mass:v});
