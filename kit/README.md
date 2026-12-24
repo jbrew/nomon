@@ -24,17 +24,22 @@ That short time, the lead, is different for each person. A clock that comes too 
 
 | Time to find a clock | Spread of the presses | As in QuickClick | Likely letters first |
 | ---: | ---: | ---: | ---: |
-| 0.5 s | 0.12 s | 7.2 words a minute, 3.5% wrong | 8.5 words a minute, 3.8% wrong |
-| 0.9 s | 0.12 s | 6.2 words a minute, 3.5% wrong | 7.1 words a minute, 3.8% wrong |
-| 0.5 s | 0.20 s | 6.6 words a minute, 13.8% wrong | 7.6 words a minute, 11.8% wrong |
+| 0.5 s | 0.12 s | 7.1 words a minute, 0.9% wrong | 8.2 words a minute, 0.8% wrong |
+| 0.9 s | 0.12 s | 6.2 words a minute, 0.9% wrong | 6.9 words a minute, 0.8% wrong |
+| 0.5 s | 0.20 s | 5.7 words a minute, 1.9% wrong | 6.3 words a minute, 2.7% wrong |
+| 0.9 s | 0.20 s | 5.0 words a minute, 1.9% wrong | 5.3 words a minute, 2.7% wrong |
 
-The simulated typists never lose their place when the clocks change order, and they don't correct wrong words. Whether people gain as much is an open question.
+Each number is the average of ten runs of 400 words. The typists undo a wrong word and spell it again, up to three spellings in all, which is the rule in the lab's simulator (`scripts/word-policy.mjs`). One detail is simpler here: a press that misses always writes a word, and never lands on Undo by accident. The script also prints the results without corrections. There, likely letters first is 9 to 18% faster in these four conditions and gets more words wrong, 13.7% against 10.3% with the wider spread.
+
+The advantage depends on accurate presses. When the clocks turn in 3 seconds, likely letters first is 25% faster for the most accurate typists and no faster for the least accurate, who also take 0.9 seconds to find a clock.
+
+The simulated typists never lose their place when the clocks change order. Whether people gain as much is an open question.
 
 ## One switch or two
 
-A long press for words, which is Owen McGirr's idea, is as fast in simulation as a second switch: 8.5 words a minute in the first row of that table, and 6.9 in the second. A long press takes time, but its word clocks start when it does, so the likeliest word is always 0.7 seconds away. The simulation lets go of the switch as accurately as it presses. The Noon game measures whether people do.
+A long press for words, which is Owen McGirr's idea, is about as fast in simulation as a second switch: 8.2 words a minute in the first row of that table, and 6.7 in the second. A long press takes time, but its word clocks start when it does, so the likeliest word is always 0.7 seconds away. The simulation lets go of the switch as accurately as it presses. The Noon game measures whether people do.
 
-We also simulated a design with no long press, in which the likely words reach noon first in each turn, 0.45 seconds apart, and then the letters, 0.16 seconds apart. It was slower and got more words wrong in every condition, so we didn't build it. With guesses from the context, 0.5 seconds to find a clock and a spread of 0.12 seconds, it had 11.1 words a minute and 5.9% wrong, and the long press had 14.9 and 0.6%. A letter pressed a little early or late writes a word, and thirty clocks take longer to go around.
+We also simulated a design with no long press, in which the likely words reach noon first in each turn, 0.45 seconds apart, and then the letters, 0.16 seconds apart. It was slower and got more words wrong in every condition, so we didn't build it. With guesses from the context, 0.5 seconds to find a clock and a spread of 0.12 seconds, it had 11.1 words a minute and 5.9% wrong, and the long press had 14.9 and 0.6%, both without corrections. A letter pressed a little early or late writes a word, and thirty clocks take longer to go around.
 
 ## Likely letters in a row
 
@@ -42,7 +47,7 @@ When the next few letters are very likely, their clocks could reach noon one aft
 
 It doesn't help a keyboard that offers words. If the likeliest word is the right one, it is already on offer, and one press for it is quicker than spelling the rest. A press for the next clock in a row happened for 1% of letters or fewer, and typing was up to 1.6 words a minute slower, because the row makes the other letters wait.
 
-It can help if every letter has to be spelled and the guesses are good. With TextSlinger's guesses, about three letters in ten came from a row:
+It can help if every letter has to be spelled and the guesses are good. With TextSlinger's guesses and no corrections, about three letters in ten came from a row:
 
 | Time to find a clock | No row | 0.45 s apart, none missed | 0.45 s apart, one in ten missed |
 | ---: | ---: | ---: | ---: |
@@ -57,18 +62,18 @@ With `?guesses=textslinger`, the keyboard asks the server once a word, at the st
 
 An answer took 0.19 seconds in the median and 0.25 seconds at the 95th percentile. The clocks of a new word move to their places for the context only if the answer comes within half a second, because after that someone may be reading them.
 
-We asked the server about each of the 179 words in 24 everyday sentences written for this test, and had the simulated typists type them. The clocks turned in 4.92 seconds and the presses had a spread of 0.12 seconds.
+We asked the server about each of the 179 words in 24 everyday sentences written for this test, and had the simulated typists type them. The clocks turned in 4.92 seconds, the presses had a spread of 0.12 seconds, and the typists corrected their words as above. Each number is the average of ten runs.
 
 | Time to find a clock | Placement | Word list | TextSlinger |
 | ---: | --- | ---: | ---: |
-| 0.5 s | As in QuickClick | 7.2 words a minute, 1.3% wrong | 11.6 words a minute, 0.6% wrong |
-| 0.5 s | Likely letters first | 8.4 words a minute, 2.8% wrong | 14.3 words a minute, 0.6% wrong |
-| 0.5 s | Likely letters first, one switch | 8.5 words a minute, 2.8% wrong | 14.9 words a minute, 0.6% wrong |
-| 0.9 s | As in QuickClick | 6.3 words a minute, 1.3% wrong | 10.2 words a minute, 0.6% wrong |
-| 0.9 s | Likely letters first | 7.0 words a minute, 2.8% wrong | 11.6 words a minute, 0.6% wrong |
-| 0.9 s | Likely letters first, one switch | 6.9 words a minute, 2.8% wrong | 11.6 words a minute, 0.6% wrong |
+| 0.5 s | As in QuickClick | 7.1 words a minute, 0.1% wrong | 11.7 words a minute, none wrong |
+| 0.5 s | Likely letters first | 8.1 words a minute, 0.4% wrong | 14.3 words a minute, none wrong |
+| 0.5 s | Likely letters first, one switch | 8.0 words a minute, 0.4% wrong | 14.8 words a minute, none wrong |
+| 0.9 s | As in QuickClick | 6.2 words a minute, 0.1% wrong | 10.1 words a minute, none wrong |
+| 0.9 s | Likely letters first | 6.7 words a minute, 0.4% wrong | 11.6 words a minute, none wrong |
+| 0.9 s | Likely letters first, one switch | 6.5 words a minute, 0.4% wrong | 11.4 words a minute, none wrong |
 
-A word took 1.8 presses with the server and 2.8 without. These sentences are short and ordinary, which suits a language model, and no person has been timed.
+A word took 1.8 presses with the server and 2.9 without. These sentences are short and ordinary, which suits a language model, and no person has been timed.
 
 ## The recording format
 

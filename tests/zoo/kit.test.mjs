@@ -156,6 +156,12 @@ test('simulated typists are faster with likely letters first, and not much less 
     assert.ok(soonest.wrong < spread.wrong + 0.03);
 });
 
+test('simulated typists who correct their words leave fewer wrong and are slower', () => {
+    const [left, corrected] = [0, 3].map(tries => simulate({order: 'soonest', sd: 0.2, words: 150, tries}));
+    assert.ok(corrected.wrong < left.wrong / 2);
+    assert.ok(corrected.wpm < left.wpm && corrected.presses > left.presses);
+});
+
 const lateFor = found => [...alphabet].map(letter => found[letter] ?? 1);
 
 test('a recording says how late each press was for the clock it was meant for', () => {
