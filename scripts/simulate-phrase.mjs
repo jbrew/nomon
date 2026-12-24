@@ -2,6 +2,7 @@
 import {parseArgs} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {CLOCK_IDS} from '../js/oneclick/engine/index.mjs';
+import {DEFAULT_RETRIES, RETRY_POLICY, WordPolicy} from './word-policy.mjs';
 import {use_click_offset} from '../js/oneclick/engine/keyboard-config.mjs';
 import {enterClockSnapshot, enterClockSummary} from '../js/oneclick/experiment.mjs';
 
@@ -41,13 +42,16 @@ async function pressClock(page, group, id, offset) {
         }
     }, {group, id, offset});
     await page.keyboard.press(group === 'letters' ? 'Space' : 'Enter');
-    await page.waitForFunction(() => window.trialDriver.keyboard.engine_snapshot.word_response_complete);
+    await page.waitForFunction(() => {
+        const state = window.trialDriver.keyboard.engine_snapshot;
+        return state.word_response_complete && state.eow?.view !== 'waiting';
+    });
     return before && enterClockSnapshot(before, before.time);
 }
 
 // Requires a fresh experiment page. A word-boundary Undo can delete a previous word.
 export async function simulatePhrase(page, {
-    retries = 1, noiseSdMs = 0, noiseMs = noiseSdMs, enterNoiseMs = noiseSdMs, seed = '0'
+    retries = DEFAULT_RETRIES, noiseSdMs = 0, noiseMs = noiseSdMs, enterNoiseMs = noiseSdMs, seed = '0'
 } = {}) {
     if (!Number.isFinite(noiseSdMs) || noiseSdMs < 0) throw new Error('noise-sd-ms must be a nonnegative number');
     if (!Number.isSafeInteger(retries) || retries < 0) throw new Error('retries must be a nonnegative integer');
@@ -76,77 +80,49 @@ export async function simulatePhrase(page, {
     const enterPresses = [];
     const presses = [];
     let settingsExits = 0;
+    let state = await page.evaluate(() => window.quickClickExperiment.state());
     for (const [wordIndex, target] of reference.split(' ').entries()) {
-        let undos = 0, reopened = 0, recoverDeletion = false;
+        const policy = new WordPolicy(target, retries);
         while (true) {
-            const state = await page.evaluate(() => window.quickClickExperiment.state());
-            const count = state.observations.length;
-            // Prediction clocks precede As typed in ID order. Use either exact match before Undo.
-            // Recover a deleted word before resuming the current target, even
-            // when the two words have the same spelling.
-            const restoreId = recoverDeletion ? state.restore_id ?? state.spin?.restore_id : undefined;
-            const match = restoreId !== undefined ? state.words.clocks[restoreId]
-                : state.words.clocks.find(c => c.active && c.id <= CLOCK_IDS.literal && c.label === target);
-            if (!match && count < target.length) {
-                const letter = state.letters.clocks.find(c => c.label === target[count]);
-                const offset = timingError(seed, wordIndex, undos, count, noiseMs);
-                const menu = await pressClock(page, 'letters', letter.id, state.delay_model.mu + offset);
-                presses.push({...menu, word_index: wordIndex, attempt: undos, intended_id: letter.id, jitter_ms: offset * 1000});
-                continue;
-            }
+            const before = state;
+            const action = policy.next(before);
+            const {group, id, role, attempt, draw} = action;
+            const letter = role === 'letter';
+            const delay = before.delay_model;
+            const offset = letter || (use_click_offset && delay.n_samples >= delay.bootstrap_n) ? delay.mu : 0;
+            const jitter = timingError(seed, wordIndex, attempt, draw, letter ? noiseMs : enterNoiseMs);
+            const menu = await pressClock(page, group, id, offset + jitter);
+            const press = {word_index: wordIndex, attempt, role, draw, intended_id: id, jitter_ms: jitter * 1000,
+                ...(action.restoring && {restoring: action.restoring})};
+            presses.push({...menu, ...press});
+            state = await page.evaluate(() => window.trialDriver.keyboard.engine_snapshot);
+            if (letter) continue;
 
-            let id, outcome;
-            if (match) {
-                id = match.id;
-                outcome = id === CLOCK_IDS.literal ? 'target-literal' : 'target-prediction';
-            } else if (undos < retries) {
-                id = CLOCK_IDS.undo;
-                outcome = 'retry';
-            } else if (state.best_words.length) {
-                id = state.best_words[0].clock_id ?? CLOCK_IDS.best;
-                outcome = 'top-whole-word';
-            } else {
-                id = CLOCK_IDS.literal;
-                outcome = 'literal-fallback';
+            const {id: selected, command} = state.last_selection;
+            const clocks = before[group].clocks;
+            if (!clocks[selected]?.active) throw new Error('Unexpected clock selection');
+            if (!enterNoiseMs && selected !== id) throw new Error('Simulated selection missed its intended clock');
+            if (group === 'words') {
+                enterPresses.push({...press, selected_id: selected, intended: clocks[id].label,
+                    selected: clocks[selected].label});
             }
-            const delay = state.delay_model;
-            const offset = use_click_offset && delay.n_samples >= delay.bootstrap_n ? delay.mu : 0;
-            // One Enter ends each attempt. A separate seed key pairs the jitter across
-            // conditions even when they need different numbers of letter presses.
-            const key = reopened ? `enter-after-settings-${reopened}` : restoreId !== undefined ? 'restore' : 'enter';
-            const jitter = timingError(seed, wordIndex, undos, key, enterNoiseMs);
-            const menu = await pressClock(page, 'words', id, offset + jitter);
-            presses.push({...menu, word_index: wordIndex, attempt: undos, intended_id: id, jitter_ms: jitter * 1000});
-            const selected = await page.evaluate(() => window.trialDriver.keyboard.engine_snapshot.last_selection?.id);
-            if (!state.valid_word_indices.includes(selected)) {
-                throw new Error('Unexpected non-text clock selection');
-            }
-            if (!enterNoiseMs && selected !== id) throw new Error('Simulated Enter missed its intended clock');
-            enterPresses.push({word_index: wordIndex, attempt: undos, jitter_ms: jitter * 1000,
-                intended_id: id, selected_id: selected, intended: state.words.clocks[id].label,
-                selected: state.words.clocks[selected].label});
-            if (selected === CLOCK_IDS.command) {
+            if (command === 'settings') {
                 // Settings intercepts the exit Enter before the trial recorder sees it.
                 if (!await page.evaluate(() => window.trialDriver.keyboard.settings?.open)) {
-                    throw new Error('Unexpected command selection');
+                    throw new Error('Settings did not open');
                 }
                 await page.keyboard.press('Enter');
                 settingsExits++;
-                if (++reopened > 20) throw new Error('Repeated Settings selections');
-                continue;
+                state = await page.evaluate(() => window.trialDriver.keyboard.engine_snapshot);
             }
-            reopened = 0;
-            if (selected === CLOCK_IDS.undo) {
-                recoverDeletion = !count && !!state.typed && selected !== id;
-                undos++;
-                continue;
-            }
-            if (restoreId !== undefined) {
-                recoverDeletion = false;
-                continue;
-            }
-            words.push({target, undos, outcome: selected === id ? outcome : 'mistimed-enter',
-                committed: state.words.clocks[selected].label});
+            if (!policy.accept(before, state, action)) continue;
+
+            const {committed} = policy;
+            const outcome = !committed ? 'omission' : selected !== id ? 'mistimed-enter'
+                : role === 'fallback' ? (id === CLOCK_IDS.literal ? 'literal-fallback' : 'top-whole-word')
+                : role === 'literal' ? 'target-literal' : 'target-prediction';
+            words.push({target, undos: policy.undos, spelling_attempts: policy.spellings,
+                retries: policy.retries, outcome, committed});
             break;
         }
     }
@@ -169,7 +145,7 @@ export async function simulatePhrase(page, {
         report.summary.keystroke_savings_pct = 100 * (1 - report.summary.presses / report.summary.baseline_presses);
     }
     report.simulation = {selection_policy: 'prediction-then-literal', clock_start_s: clockStart, settings_exits: settingsExits,
-        max_retries_per_word: retries, noise_ms: noiseMs, enter_noise_ms: enterNoiseMs,
+        retry_policy: RETRY_POLICY, max_retries_per_word: retries, noise_ms: noiseMs, enter_noise_ms: enterNoiseMs,
         enter_presses: enterPresses, seed: String(seed), words};
     return report;
 }
@@ -178,7 +154,7 @@ async function main() {
     const {values} = parseArgs({options: {
         url: {type: 'string', default: 'https://quickclick.imagineville.org/'},
         reference: {type: 'string'}, model: {type: 'string', default: 'subword'},
-        retries: {type: 'string', default: '1'}, seed: {type: 'string', default: '0'},
+        retries: {type: 'string', default: String(DEFAULT_RETRIES)}, seed: {type: 'string', default: '0'},
         'noise-sd-ms': {type: 'string', default: '0'},
         'noise-ms': {type: 'string'},
         'enter-noise-ms': {type: 'string'},
