@@ -41,11 +41,10 @@ export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, lo
     let time = 0, chars = 0, wrong = 0, presses = 0, letterTime = 0, letters = 0, turn = 0;
     // One press for a word clock, by its place among the slots. Returns whether it was the clock they meant.
     const pressWord = (slot, slots) => {
-        const ready = looking(), place = slot / slots * wordPeriod;
+        const ready = looking(), place = slot / slots * wordPeriod, first = switches === 1 ? Math.max(0.7, lead.seconds) : lead.seconds;
         // With one switch the word clocks start when the long press does
-        let noon = switches === 1 ? ready + Math.max(0.7, lead.seconds) + place
-            : order === 'soonest' ? lead.seconds + place : random.uniform() * wordPeriod;
-        while (noon < ready) noon += wordPeriod;
+        let noon = switches === 1 ? ready + first + place : order === 'soonest' ? first + place : random.uniform() * wordPeriod;
+        while (noon < ready) noon += order === 'soonest' ? wordPeriod + first : wordPeriod;
         time += noon;
         presses++;
         return Math.abs(off()) <= wordPeriod / slots / 2;

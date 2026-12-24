@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>About the Nomon prototypes</title>
+    <link rel="icon" href="../icon.png">
+    <link rel="stylesheet" href="../kit/kit.css">
+    <style>
+        main { max-width: 700px; padding: 4px 20px 60vh; }
+        section { padding: 16px 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 20%, var(--page)); scroll-margin-top: 8px; }
+        section:target h2 { text-decoration: underline; text-decoration-color: var(--noon); text-decoration-thickness: 3px; text-underline-offset: 4px; }
+        h2 { font-size: 20px; margin: 0; }
+        p { margin: 4px 0; }
+        body { -webkit-user-select: auto; user-select: auto; }
+    </style>
+</head>
+<body>
+    <header class="bar">
+        <a class="button back" href="../" aria-label="Keyboards">←</a>
+        <h1>About</h1>
+    </header>
+    <main></main>
+    <script type="module">
+        const prototypes = await (await fetch('../prototypes.json')).json(), make = (parent, name, properties) => parent.appendChild(Object.assign(document.createElement(name), properties));
+        for (const {id, name, by, source} of prototypes) {
+            if (!by) continue;
+            const section = make(document.querySelector('main'), 'section', {id});
+            make(section, 'h2', {textContent: name});
+            make(section, 'p', {textContent: by});
+            make(section, 'a', {href: source, textContent: 'Source', ariaLabel: `Source of ${name}`});
+        }
+        // The sections weren't there when the browser looked for the one in the address
+        if (location.hash) location.replace(location.hash);
+    </script>
+</body>
+</html>

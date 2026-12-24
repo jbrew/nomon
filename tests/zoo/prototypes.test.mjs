@@ -6,20 +6,32 @@ const root = new URL('../../', import.meta.url), has = path => existsSync(new UR
 const prototypes = JSON.parse(readFileSync(new URL('prototypes.json', root)));
 
 for (const p of prototypes) test(`${p.name}: complete, and its pages and picture are there`, () => {
-    for (const key of ['name', 'by', 'idea', 'source', 'picture']) assert.ok(typeof p[key] === 'string' && p[key], key);
+    for (const key of ['id', 'name', 'open', 'source']) assert.ok(typeof p[key] === 'string' && p[key], key);
     assert.ok(['keyboard', 'game'].includes(p.kind));
-    assert.ok(Object.keys(p.open).length && Object.keys(p.open).every(count => ['1', '2'].includes(count)));
-    assert.ok(has(`pictures/${p.picture}.webp`), 'run node scripts/pictures.mjs ' + p.picture);
-    for (const address of Object.values(p.open)) {
-        if (address.startsWith('https://')) continue;
-        const path = address.split('?')[0];
-        if (p.branch) assert.ok(path.startsWith(`branches/${p.branch.folder}/`) && /^[0-9a-f]{40}$/.test(p.branch.commit));
-        else assert.ok(has(path.endsWith('/') ? path + 'index.html' : path), path);
+    assert.ok(has(`pictures/${p.id}.webp`), 'run node scripts/pictures.mjs ' + p.id);
+    const path = p.open.split('?')[0];
+    assert.ok(has(path.endsWith('/') ? path + 'index.html' : path), path);
+    assert.equal(p.open.startsWith('try/'), 'address' in p);
+    if (!p.address) return;
+    assert.equal(p.open, `try/?name=${p.id}`);
+    for (const {id, name, options} of p.settings) {
+        assert.ok(id && name && options.length > 1);
+        assert.equal(new Set(options.map(({value}) => value)).size, options.length);
+        for (const option of options) assert.ok(option.value && option.name && !(option.query && option.address));
+    }
+    // Every page here that isn't on another site is in a branch that the site includes a copy of
+    const addresses = [p.address, ...p.settings.flatMap(({options}) => options.flatMap(({address}) => address ?? []))];
+    for (const address of addresses.filter(address => !address.startsWith('https://'))) {
+        assert.ok(address.startsWith(`branches/${p.branch.folder}/`) && /^[0-9a-f]{40}$/.test(p.branch.commit), address);
     }
 });
 
+test('names in addresses are different', () => {
+    assert.equal(new Set(prototypes.map(({id}) => id)).size, prototypes.length);
+});
+
 test('every folder in prototypes/ is in prototypes.json', () => {
-    const listed = prototypes.flatMap(p => Object.values(p.open)).join('\n');
+    const listed = prototypes.map(p => p.open).join('\n');
     for (const entry of readdirSync(new URL('prototypes/', root), {withFileTypes: true})) {
         if (entry.isDirectory()) assert.ok(listed.includes(`prototypes/${entry.name}/`), entry.name);
     }

@@ -56,7 +56,11 @@ export function buttonRow(parent, choices) {
     return new ClockMenu(items);
 }
 
-export const leave = () => {location.href = new URL('../', import.meta.url).href;};
+// The choice that leaves the page, by its back link
+export function leaving() {
+    const back = document.querySelector('.bar .back');
+    return [back.getAttribute('aria-label'), () => {location.href = back.href;}];
+}
 
 // After a rest, a bar of choices comes up at the bottom of the page, so that everything can be reached with one switch.
 // It goes away after a press or a longer rest. choices: [[label, what it does], ...]
@@ -65,7 +69,7 @@ export class RestMenu {
         this.bar = document.body.appendChild(document.createElement('div'));
         this.bar.className = 'rest';
         this.bar.hidden = true;
-        this.menu = buttonRow(this.bar, [['Go on', () => {}], ...choices, ['All prototypes', leave]].map(([label, choose]) => [label, button => {
+        this.menu = buttonRow(this.bar, [['Go on', () => {}], ...choices, leaving()].map(([label, choose]) => [label, button => {
             this.close();
             choose(button);
         }]));

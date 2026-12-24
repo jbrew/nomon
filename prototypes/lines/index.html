@@ -11,9 +11,10 @@
         body { display: flex; flex-direction: column; height: 100dvh; }
         main { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr; cursor: pointer; }
         #line { padding: 16px; font-size: clamp(20px, min(4.4vw, 7vh), 44px); line-height: 1.75; font-weight: 600; min-height: 5em; border-bottom: 1px solid var(--line); }
-        #line span { color: color-mix(in srgb, var(--ink) 28%, var(--page)); }
-        #line .done { color: var(--ink); }
-        #line .now { position: relative; color: var(--faint); }
+        #line > span { color: color-mix(in srgb, var(--ink) 28%, var(--page)); }
+        #line > .done { color: var(--ink); }
+        [hidden] { display: none !important; }
+        #line > .now { position: relative; color: var(--faint); }
         #line .now b { color: var(--letter); }
         #line .now u { text-decoration-color: var(--letter); text-underline-offset: .15em; color: var(--letter); }
         #line .now i { position: absolute; left: 0; top: 82%; font: 600 .5em/1 system-ui; font-style: normal; color: var(--word); white-space: nowrap; }
@@ -40,9 +41,10 @@
 </head>
 <body>
     <header class="bar">
-        <a class="button" href="../../" aria-label="All prototypes">←</a>
+        <a class="button back" href="../../games/" aria-label="Games">←</a>
         <h1>Opening lines</h1>
         <label>Switches <select id="switches"><option value="1">1</option><option value="long">1, long press</option><option value="2">2</option></select></label>
+        <label>Letters <select id="order"><option value="likely">likely first</option><option value="row">in a row</option></select></label>
         <button id="undo" aria-label="Clear the word">⌫</button>
         <a class="button" href="../../presses/" target="presses">Presses</a>
     </header>
@@ -54,6 +56,7 @@
             <p id="from"></p>
             <p id="presses"></p>
             <p id="speed"></p>
+            <p id="gap"></p>
             <div id="after"></div>
         </div>
     </main>

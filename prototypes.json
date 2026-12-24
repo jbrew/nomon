@@ -1,138 +1,87 @@
 [
     {
+        "id": "nomon",
         "name": "Nomon",
+        "kind": "keyboard",
+        "open": "try/?name=nomon",
+        "source": "https://github.com/nbonaker/NomonWeb",
         "by": "Tamara Broderick, David MacKay, Nick Bonaker, Emli-Mari Nel, Keith Vertanen",
-        "kind": "keyboard",
-        "idea": "Press for the same choice until it is sure",
-        "open": {"1": "https://demo.nomon.app/html/keyboard_demo.html"},
-        "source": "https://github.com/nbonaker/NomonWeb",
-        "picture": "nomon"
+        "address": "https://demo.nomon.app/html/keyboard_demo.html",
+        "settings": [
+            {"id": "keys", "name": "Keys", "options": [
+                {"value": "letters", "name": "letters"},
+                {"value": "emoji", "name": "emoji", "query": "emoji=true"}
+            ]}
+        ]
     },
     {
-        "name": "Nomon, emoji",
-        "by": "Nick Bonaker",
-        "kind": "keyboard",
-        "idea": "Sixty pictures instead of letters",
-        "open": {"1": "https://demo.nomon.app/html/keyboard_demo.html?emoji=true"},
-        "source": "https://github.com/nbonaker/NomonWeb",
-        "picture": "emoji"
-    },
-    {
+        "id": "quickclick",
         "name": "QuickClick",
-        "by": "Nick Bonaker, Malik Harris Ahmed, Paulius Karvelis and the Nomon team",
         "kind": "keyboard",
-        "idea": "One press a letter, and guesses at the word",
-        "open": {"2": "https://oneclick.dev.nomon.app/html/oneclick.html"},
-        "source": "https://github.com/nbonaker/Nomon-Quick-Click/tree/dev",
-        "picture": "quickclick"
-    },
-    {
-        "name": "Likely",
-        "by": "Keith Vertanen",
-        "kind": "keyboard",
-        "idea": "All the guesses in one row above the letters",
-        "open": {
-            "1": "https://quickclick.imagineville.org/?layout=likely&words=3&switches=1",
-            "2": "https://quickclick.imagineville.org/?layout=likely&words=3"
-        },
+        "open": "try/?name=quickclick",
         "source": "https://github.com/nbonaker/Nomon-Quick-Click/tree/keith/textslinger-websocket",
-        "picture": "likely"
+        "by": "Nick Bonaker, Malik Harris Ahmed, Paulius Karvelis, Keith Vertanen and the Nomon team. Group clocks by Owen McGirr.",
+        "address": "https://quickclick.imagineville.org/html/oneclick.html",
+        "settings": [
+            {"id": "layout", "name": "Layout", "options": [
+                {"value": "original", "name": "Original"},
+                {"value": "top", "name": "Top", "query": "layout=top"},
+                {"value": "top5", "name": "Top5", "query": "layout=top5"},
+                {"value": "top6", "name": "Top6", "query": "layout=top6"},
+                {"value": "likely", "name": "Likely", "query": "layout=likely&words=3"},
+                {"value": "eow", "name": "End of word", "query": "layout=eow&letterSpeed=2&wordSpeed=5"},
+                {"value": "spin", "name": "Spin", "query": "layout=spin"}
+            ]},
+            {"id": "switches", "name": "Switches", "options": [
+                {"value": "2", "name": "2"},
+                {"value": "1", "name": "1, taking turns", "query": "switches=1"},
+                {"value": "groups", "name": "1, group clocks", "address": "branches/owen/html/oneclick.html?switch=single"}
+            ]}
+        ],
+        "branch": {"folder": "owen", "commit": "74f551a018a4f19309510d1c71c79829a41b8c62"}
     },
     {
-        "name": "End of word",
-        "by": "Keith Vertanen",
-        "kind": "keyboard",
-        "idea": "Three guesses, and a menu for the rest",
-        "open": {
-            "1": "https://quickclick.imagineville.org/?layout=eow&letterSpeed=2&wordSpeed=5&switches=1",
-            "2": "https://quickclick.imagineville.org/?layout=eow&letterSpeed=2&wordSpeed=5"
-        },
-        "source": "https://github.com/nbonaker/Nomon-Quick-Click/tree/keith/textslinger-websocket",
-        "picture": "eow"
-    },
-    {
-        "name": "Spin",
-        "by": "Keith Vertanen",
-        "kind": "keyboard",
-        "idea": "Spell the word again until it shows up",
-        "open": {
-            "1": "https://quickclick.imagineville.org/?layout=spin&switches=1",
-            "2": "https://quickclick.imagineville.org/?layout=spin"
-        },
-        "source": "https://github.com/nbonaker/Nomon-Quick-Click/tree/keith/textslinger-websocket",
-        "picture": "spin"
-    },
-    {
-        "name": "Alphabet or words",
-        "by": "Owen McGirr",
-        "kind": "keyboard",
-        "idea": "Two clocks choose between the letters and the words",
-        "open": {"1": "branches/owen/html/oneclick.html?switch=single"},
-        "branch": {"folder": "owen", "commit": "74f551a018a4f19309510d1c71c79829a41b8c62"},
-        "source": "https://github.com/nbonaker/Nomon-Quick-Click/tree/spike/4-single-switch-group-selection",
-        "picture": "owen"
-    },
-    {
+        "id": "long-press",
         "name": "Long press",
-        "by": "Jamie Brew, after an idea by Owen McGirr",
         "kind": "keyboard",
-        "idea": "A short press is a letter, and letting go of a long one picks a word",
-        "open": {"1": "prototypes/keyboard/?switches=1"},
+        "open": "prototypes/keyboard/",
         "source": "https://github.com/jbrew/nomon/tree/main/prototypes/keyboard",
-        "picture": "long-press"
+        "by": "After an idea by Owen McGirr"
     },
     {
-        "name": "Likely letters first",
-        "by": "Jamie Brew",
-        "kind": "keyboard",
-        "idea": "The next letter's clock is the next to reach noon",
-        "open": {"2": "prototypes/keyboard/?switches=2&order=soonest"},
-        "source": "https://github.com/jbrew/nomon/tree/main/prototypes/keyboard",
-        "picture": "soonest"
-    },
-    {
+        "id": "rowcol",
         "name": "Row and column scanning",
-        "by": "Keith Vertanen, Nick Bonaker",
         "kind": "keyboard",
-        "idea": "The usual way to type with one switch",
-        "open": {"1": "https://quickclick.imagineville.org/html/rowcol.html?words=3"},
+        "open": "try/?name=rowcol",
         "source": "https://github.com/nbonaker/Nomon-Quick-Click/tree/keith/textslinger-websocket",
-        "picture": "rowcol"
+        "by": "Keith Vertanen, Nick Bonaker",
+        "address": "https://quickclick.imagineville.org/html/rowcol.html?words=3",
+        "settings": [
+            {"id": "keys", "name": "Keys", "options": [
+                {"value": "letters", "name": "letters"},
+                {"value": "emoji", "name": "emoji", "query": "emoji=true"}
+            ]}
+        ]
     },
     {
-        "name": "Noon",
-        "by": "Jamie Brew",
-        "kind": "game",
-        "idea": "How close to noon can you press, and let go?",
-        "open": {"1": "prototypes/noon/"},
-        "source": "https://github.com/jbrew/nomon/tree/main/prototypes/noon",
-        "picture": "noon"
-    },
-    {
-        "name": "Opening lines",
-        "by": "Jamie Brew",
-        "kind": "game",
-        "idea": "Type how a novel begins",
-        "open": {"1": "prototypes/lines/", "2": "prototypes/lines/?switches=2"},
-        "source": "https://github.com/jbrew/nomon/tree/main/prototypes/lines",
-        "picture": "lines"
-    },
-    {
+        "id": "hop",
         "name": "Hop",
-        "by": "Jamie Brew",
         "kind": "game",
-        "idea": "A frog, flies, and a clock on every pad",
-        "open": {"1": "prototypes/hop/"},
-        "source": "https://github.com/jbrew/nomon/tree/main/prototypes/hop",
-        "picture": "hop"
+        "open": "prototypes/hop/",
+        "source": "https://github.com/jbrew/nomon/tree/main/prototypes/hop"
     },
     {
-        "name": "Runs",
-        "by": "Jamie Brew",
+        "id": "lines",
+        "name": "Opening lines",
         "kind": "game",
-        "idea": "The letters of a word reach noon one after another, closer each time",
-        "open": {"1": "prototypes/runs/"},
-        "source": "https://github.com/jbrew/nomon/tree/main/prototypes/runs",
-        "picture": "runs"
+        "open": "prototypes/lines/",
+        "source": "https://github.com/jbrew/nomon/tree/main/prototypes/lines"
+    },
+    {
+        "id": "noon",
+        "name": "Noon",
+        "kind": "game",
+        "open": "prototypes/noon/",
+        "source": "https://github.com/jbrew/nomon/tree/main/prototypes/noon"
     }
 ]

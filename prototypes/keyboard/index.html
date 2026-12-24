@@ -4,18 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>Nomon keyboard</title>
+    <title>Long press</title>
     <link rel="icon" href="../../icon.png">
     <link rel="stylesheet" href="../../kit/kit.css">
     <link rel="stylesheet" href="keyboard.css">
 </head>
 <body>
     <header class="bar">
-        <a class="button" href="../../" aria-label="All prototypes">←</a>
-        <h1 id="name"></h1>
+        <a class="button back" href="../../" aria-label="Keyboards">←</a>
+        <h1>Long press</h1>
         <label>Switches <select id="switches"><option value="1">1</option><option value="2">2</option></select></label>
         <label>Likely letters <select id="order"><option value="soonest">first</option><option value="spread">far apart</option></select></label>
         <label>Guesses <select id="guesses"><option value="list">word list</option><option value="textslinger">TextSlinger</option></select></label>
+        <label>Double tap deletes <select id="double"><option value="off">off</option><option value="0.3">0.3 s</option><option value="0.5">0.5 s</option><option value="0.8">0.8 s</option></select></label>
         <output id="trouble" role="status"></output>
         <span class="stepper" role="group" aria-label="Speed">Speed <button id="slower" aria-label="Slower">−</button><output id="speed"></output><button id="faster" aria-label="Faster">+</button></span>
         <a class="button" href="../../presses/" target="presses">Presses</a>

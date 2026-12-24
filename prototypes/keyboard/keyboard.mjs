@@ -1,5 +1,5 @@
 // A keyboard for one switch or two. With two, one is for letters and the other for words. With one, a short press
-// is a letter, and a long one is a word, chosen by letting go.
+// is a letter, and a long one is a word, chosen by letting go. Two quick taps for letters can take back what was written.
 import {period_li} from '../../js/oneclick/engine/config.mjs';
 import {WordGuesser, alphabet} from '../../kit/words.mjs';
 import {Typer, UNDO} from '../../kit/typer.mjs';
@@ -9,20 +9,21 @@ import {Recorder, ms} from '../../kit/record.mjs';
 import {RestMenu} from '../../kit/menu.mjs';
 import {NextWords} from '../../kit/context.mjs';
 
-const LONG = 0.35;
+const LONG = 0.35, AFTER_DOUBLE = 0.15; // how long after a second tap could come the first letter clock reaches noon
 
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search);
 const choose = (name, options) => options.includes(params.get(name)) ? params.get(name) : options[0];
 const switches = Number(choose('switches', ['1', '2'])), order = choose('order', ['soonest', 'spread']);
-const guesses = choose('guesses', ['list', 'textslinger']);
+const guesses = choose('guesses', ['list', 'textslinger']), double = choose('double', ['off', '0.3', '0.5', '0.8']);
+const within = double === 'off' ? null : Number(double); // seconds from one tap to the next
 let speed = /^([1-9]|1\d|20)$/.test(params.get('speed')) ? Number(params.get('speed')) : 2;
 
 const {unigrams} = await import('../../js/oneclick/engine/hybrid-words.mjs');
 const typer = new Typer(new WordGuesser(unigrams), {order, period: period_li[speed], parked: switches === 1,
-    onWord: guesses === 'textslinger' ? lookAhead : null});
-const recorder = new Recorder('keyboard', {switches, order, guesses, long_press_s: switches === 1 ? LONG : null});
+    wait: within === null ? 0 : within + AFTER_DOUBLE, onWord: guesses === 'textslinger' ? lookAhead : null});
+const recorder = new Recorder('keyboard', {switches, order, guesses, long_press_s: switches === 1 ? LONG : null, double_tap_s: within});
 const letters = [...alphabet].map(label => new Clock($('letters'), {label}));
-let words = [], pressed = null;
+let words = [], pressed = null, tapped = null; // when the last letter was pressed, if nothing came after it
 const server = new NextWords();
 
 async function lookAhead(text) {
@@ -53,6 +54,8 @@ function showWords() {
 }
 
 function letter(time) {
+    if (within !== null && tapped !== null && time - tapped <= within) return takeBack(time);
+    tapped = time;
     const wanted = {lead_s: ms(typer.lead.seconds), chances: typer.chances.map(p => Math.round(p * 1e4) / 1e4)};
     const {late, fit} = typer.pressLetter(time);
     recorder.add('letter', {at: ms(time), period_s: typer.period, late_s: late.map(ms), ...wanted});
@@ -60,11 +63,20 @@ function letter(time) {
     showWords();
 }
 
+function takeBack(time) {
+    recorder.add('double', {at: ms(time), gap_s: ms(time - tapped)});
+    tapped = null;
+    typer.unpress(time);
+    typer.undo(time);
+    showWords();
+}
+
 function word(time, seconds) {
-    const offered = typer.choices.map(({text, kind}) => ({text, kind}));
+    tapped = null;
+    const period = typer.wordTurn, offered = typer.choices.map(({text, kind}) => ({text, kind}));
     const made = typer.pressWord(time);
     if (!made) return;
-    recorder.add('word', {at: ms(time), period_s: typer.wordPeriod, pressed_s: ms(seconds), offered, late_s: made.late.map(ms), chosen: made.id});
+    recorder.add('word', {at: ms(time), period_s: ms(period), pressed_s: ms(seconds), offered, late_s: made.late.map(ms), chosen: made.id});
     showWords();
 }
 
@@ -100,8 +112,8 @@ function setSpeed(value) {
     showWords();
 }
 
-for (const id of ['switches', 'order', 'guesses']) {
-    $(id).value = {switches, order, guesses}[id];
+for (const id of ['switches', 'order', 'guesses', 'double']) {
+    $(id).value = {switches, order, guesses, double}[id];
     $(id).onchange = () => {
         params.set(id, $(id).value);
         location.search = params;
@@ -109,7 +121,6 @@ for (const id of ['switches', 'order', 'guesses']) {
 }
 $('slower').onclick = () => setSpeed(speed - 1);
 $('faster').onclick = () => setSpeed(speed + 1);
-$('name').textContent = switches === 1 ? 'Long press' : 'Two switches';
 
 typer.start(now());
 setSpeed(speed);

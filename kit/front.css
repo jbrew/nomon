@@ -1,0 +1,24 @@
+/* The lists of keyboards and of games */
+.bar nav { display: inline-flex; margin-right: auto; }
+.bar nav a + a { border-left: 0; }
+.bar h1 { margin-right: 12px; }
+#list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 28px 24px; padding: 20px; margin: 0; list-style: none; max-width: 1200px; }
+#list img { display: block; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; object-position: top; border: 1px solid var(--line); background: #fff; }
+#list h2 { font-size: 20px; margin: 0 auto 0 0; }
+#list h2 a { text-decoration: none; }
+#list li:hover h2 a { text-decoration: underline; }
+#list .name { display: flex; align-items: baseline; gap: 14px; margin-top: 8px; }
+#list .name > a { font-size: 14px; color: var(--faint); }
+#list p { margin: 4px 0 0; }
+#presses .clock, .bar nav .clock { width: 42px; height: 42px; margin-left: 10px; }
+
+/* With a switch, everything is on one screen, and each prototype has a clock */
+.switching { display: flex; flex-direction: column; height: 100dvh; }
+.switching #list { flex: 1; min-height: 0; width: 100%; max-width: none; gap: 10px; padding: 10px; grid-template-columns: repeat(var(--columns), 1fr); grid-auto-rows: 1fr; }
+.switching #list li { position: relative; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); }
+.switching #list li > a { flex: 1; min-height: 0; }
+.switching #list img { height: 100%; aspect-ratio: auto; border: 0; opacity: .35; }
+.switching #list .name { padding: 2px 8px; margin: 0; border-top: 1px solid var(--line); }
+.switching #list :is(p, .name > a) { display: none; }
+#list li > .clock { position: absolute; inset: 0 0 36px; }
+#list li > .clock svg { background: var(--page); border-radius: 50%; width: min(84cqw, 84cqh); height: min(84cqw, 84cqh); }

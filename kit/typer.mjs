@@ -7,10 +7,11 @@ export const UNDO = 'undo';
 
 export class Typer {
     // letters: which of the alphabet are on screen. words: how many guesses are offered. parked: the word clocks
-    // stand still until startWords. onWord: called with the text at the start of each word.
+    // stand still until startWords. onWord: called with the text at the start of each word. wait: the least time from a
+    // press to the first letter clock's noon.
     constructor(guesser, {order = 'soonest', period = 4.92, wordPeriod = 3.64, words = 4, parked = false,
-        letters = alphabet, seed = Math.floor(Math.random() * 1e6), onWord = null} = {}) {
-        Object.assign(this, {guesser, order, period, wordPeriod, count: words, parked, seed, onWord});
+        letters = alphabet, seed = Math.floor(Math.random() * 1e6), onWord = null, wait = 0} = {}) {
+        Object.assign(this, {guesser, order, period, wordPeriod, count: words, parked, seed, onWord, wait});
         this.shown = [...alphabet].map(letter => letters.includes(letter));
         this.timing = new Timing();
         this.wordTiming = new Timing({mean: 0.03});
@@ -53,7 +54,7 @@ export class Typer {
         this.placedAt = time;
         this.chances = this.guesser.nextLetters().map((p, i) => this.shown[i] ? p : 0);
         const ids = this.chances.flatMap((p, i) => p ? [i] : []);
-        const wait = orders[this.order](ids.map(i => this.chances[i]), {period: this.period, lead: this.lead.seconds, turn: this.turn, seed: this.seed});
+        const wait = orders[this.order](ids.map(i => this.chances[i]), {period: this.period, lead: Math.max(this.wait, this.lead.seconds), turn: this.turn, seed: this.seed});
         this.noon = this.chances.map(() => null);
         ids.forEach((id, k) => {this.noon[id] = time + wait[k];});
 
@@ -66,19 +67,26 @@ export class Typer {
         this.running = !this.parked;
     }
 
-    // The word clocks reach noon in order, the likeliest first
+    // The word clocks reach noon in order, the likeliest first and Undo last
     startWords(time) {
-        const lead = this.parked ? Math.max(0.7, this.lead.seconds) : this.lead.seconds;
-        this.choices.forEach((choice, i) => {choice.noon = time + lead + i / this.choices.length * this.wordPeriod;});
+        this.wordLead = this.parked ? Math.max(0.7, this.lead.seconds) : this.lead.seconds;
+        this.choices.forEach((choice, i) => {choice.noon = time + this.wordLead + i / this.choices.length * this.wordPeriod;});
         this.wordsFrom = time;
         this.running = true;
     }
 
     stopWords() { if (this.parked) this.startWords(0), this.running = false; }
 
+    // The time a word clock takes to go round. It has room for the lead, so Undo's hand starts well past noon.
+    get wordTurn() { return this.wordPeriod + this.wordLead; }
+
+    // How far each word clock is from noon. None counts before its first noon, so a press that comes too soon is for the
+    // first word and never for Undo.
+    wordLateness(time) { return this.choices.map(({noon}) => time < noon ? time - noon : lateness(time, noon, this.wordTurn)); }
+
     // How far round a clock's hand is, from 0 at noon to 1. Parked clocks show where their hands start.
     turnOf(clock, time) {
-        const period = clock.noon === undefined ? this.period : this.wordPeriod, noon = clock.noon ?? clock;
+        const period = clock.noon === undefined ? this.period : this.wordTurn, noon = clock.noon ?? clock;
         const at = clock.noon !== undefined && !this.running ? this.wordsFrom : time, turns = (at - noon) / period;
         return turns - Math.floor(turns);
     }
@@ -95,16 +103,29 @@ export class Typer {
     // The word whose clock is nearest to noon. Returns {choice, late} with the choice made.
     pressWord(time) {
         if (!this.choices.length) return null;
-        const late = this.choices.map(choice => lateness(time, choice.noon, this.wordPeriod));
-        const id = this.nearest(late, this.wordTiming.mean), choice = this.choices[id];
-        if (choice.kind !== UNDO) {
+        const late = this.wordLateness(time), id = this.nearest(late, this.wordTiming.mean), choice = this.choices[id];
+        if (choice.kind === UNDO) this.undo(time);
+        else {
             this.write(choice.text, time);
-            this.wordTiming.learn(late[id]);
-        } else {
-            if (!this.presses.length) this.unwrite();
-            this.start(time);
+            this.learnWord(late[id]);
         }
         return {choice, late, id};
+    }
+
+    // A press far from noon came too soon, and says nothing about how late this person presses
+    learnWord(late) { if (Math.abs(late) < 0.3) this.wordTiming.learn(late); }
+
+    // Clear the spelling, or remove the last word if there is none
+    undo(time) {
+        if (!this.presses.length && this.written.length) this.unwrite();
+        this.start(time);
+    }
+
+    // Take back the last letter press
+    unpress(time) {
+        this.presses.pop();
+        this.guesser.unpress();
+        this.place(time);
     }
 
     // Remove the last word and what its presses taught

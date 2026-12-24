@@ -4,7 +4,7 @@ import {listen, now} from '../../kit/switches.mjs';
 import {lateness} from '../../kit/timing.mjs';
 import {Recorder, ms} from '../../kit/record.mjs';
 import {today, randomFrom, shuffled} from '../../kit/chance.mjs';
-import {buttonRow, leave} from '../../kit/menu.mjs';
+import {buttonRow, leaving} from '../../kit/menu.mjs';
 
 const EACH = 8, REST = 0.9, EDGE = 0.3;
 
@@ -123,7 +123,7 @@ const after = buttonRow($('after'), [['Again', () => {begin(true); plot();}], ['
     await navigator.clipboard.writeText(`Noon ${date}\npress ${typical('press')} ms, let go ${typical('release')} ms\n${location.origin}${location.pathname}`);
     button.querySelector('span').textContent = 'Copied';
     after.start();
-}], ['All prototypes', leave]]);
+}], leaving()]);
 addEventListener('resize', plot);
 
 begin();

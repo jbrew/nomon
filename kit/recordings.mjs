@@ -13,7 +13,7 @@ export function read(text) {
 
 // The presses whose clock is known, as {prototype, kind, late, period}. kind is 'letter', 'word', or, in Noon, 'press' or
 // 'release'. In Noon and Opening lines the page asks for a clock. In the keyboard, the word someone chooses says what the
-// presses before it were for, unless they undo it. Hop and Runs don't say which clock a press was for.
+// presses before it were for, unless they undo it. Hop, and letters in a row, don't say which clock a press was for.
 export function aimed(lines) {
     const out = [];
     let prototype, letters = [], words = []; // words: where in out each word of the keyboard begins
@@ -28,6 +28,11 @@ export function aimed(lines) {
         else if (type === 'letter') {
             if ('wanted' in line) add('letter', late[alphabet.indexOf(line.wanted)], period);
             else letters.push(line);
+        } else if (type === 'double') {
+            // The first tap was recorded as a letter
+            letters.pop();
+            if (!letters.length && words.length) out.length = words.pop();
+            letters = [];
         } else if (type === 'choice') add('word', late[line.offered.findIndex(({text, kind}) => text === line.word && kind !== 'undo')], period);
         else if (type === 'word' && line.offered) {
             const {text, kind} = line.offered[line.chosen];

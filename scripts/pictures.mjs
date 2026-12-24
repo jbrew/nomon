@@ -12,12 +12,12 @@ const server = spawn('python3', ['-m', 'http.server', '8493', '--bind', '127.0.0
 await new Promise(done => setTimeout(done, 800));
 const browser = await chromium.launch();
 try {
-    const wanted = JSON.parse(readFileSync('prototypes.json', 'utf8')).filter(p => !only.length || only.includes(p.picture));
+    const wanted = JSON.parse(readFileSync('prototypes.json', 'utf8')).filter(p => !only.length || only.includes(p.id));
     // Four at a time
     await Promise.all([0, 1, 2, 3].map(async lane => {
-        for (const {name, picture, open} of wanted.filter((_, i) => i % 4 === lane)) {
-            const page = await browser.newPage({viewport: {width: 1120, height: 700}}), file = join(tmpdir(), `${picture}.png`);
-            await page.goto(new URL(Object.values(open).at(-1), here).href);
+        for (const {id, name, open} of wanted.filter((_, i) => i % 4 === lane)) {
+            const page = await browser.newPage({viewport: {width: 1120, height: 700}}), file = join(tmpdir(), `${id}.png`);
+            await page.goto(new URL(open, here).href);
             await page.waitForTimeout(3500);
             // The first press closes a welcome, and the next ones are letters
             for (let i = 0; i < 3; i++) {
@@ -25,7 +25,7 @@ try {
                 await page.waitForTimeout(1600);
             }
             await page.screenshot({path: file});
-            execFileSync('cwebp', ['-quiet', '-q', '80', '-resize', '640', '0', file, '-o', `pictures/${picture}.webp`]);
+            execFileSync('cwebp', ['-quiet', '-q', '80', '-resize', '640', '0', file, '-o', `pictures/${id}.webp`]);
             rmSync(file);
             await page.close();
             console.log(name);

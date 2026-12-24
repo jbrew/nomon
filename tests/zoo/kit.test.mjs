@@ -5,6 +5,7 @@ import {unigrams} from '../../js/oneclick/engine/hybrid-words.mjs';
 import {WordGuesser, alphabet} from '../../kit/words.mjs';
 import {Timing, Lead, orders, inARow, lateness} from '../../kit/timing.mjs';
 import {Typer, UNDO} from '../../kit/typer.mjs';
+import {Rows} from '../../prototypes/lines/rows.mjs';
 import {simulate} from '../../kit/simulate.mjs';
 import {aimed, read, summary, written} from '../../kit/recordings.mjs';
 
@@ -129,6 +130,53 @@ for (const parked of [false, true]) test(`types a word, takes it back, and clear
     assert.equal(typer.text, '');
 });
 
+for (const parked of [false, true]) for (const lead of [0.3, 0.8, 2.5]) test(`a press that comes too soon is for the first word and never for Undo (word clocks ${parked ? 'parked' : 'moving'}, lead ${lead} s)`, () => {
+    const typer = new Typer(guesser, {parked, seed: 1});
+    typer.start(0);
+    for (const letters of ['', 'h', 'hel']) {
+        typer.written = [];
+        typer.learned = [];
+        typer.lead.seconds = lead;
+        typer.write('one', 10);
+        typer.lead.seconds = lead;
+        typer.place(20);
+        for (const letter of letters) typer.pressLetter(typer.noon[alphabet.indexOf(letter)]);
+        const start = 500;
+        typer.startWords(start);
+        assert.equal(typer.choices.at(-1).kind, UNDO);
+        const turn = typer.turnOf(typer.choices.at(-1), start);
+        assert.ok(turn > 0.08 && turn < 0.5, `Undo's hand starts ${turn} of a turn past noon`);
+        for (let after = 0; after <= typer.choices[0].noon - start; after += 0.02) {
+            assert.equal(typer.nearest(typer.wordLateness(start + after), typer.wordTiming.mean), 0, `${after} s`);
+        }
+    }
+});
+
+test('taking back a letter leaves everything as it was, and undo clears a spelling before it removes a word', () => {
+    const typer = new Typer(guesser, {seed: 1});
+    typer.start(0);
+    typer.write('one', 10);
+    typer.write('two', 20);
+    for (const letter of 'he') typer.pressLetter(typer.noon[alphabet.indexOf(letter)]);
+    const chances = typer.chances;
+    typer.pressLetter(typer.noon[0]);
+    typer.unpress(60);
+    assert.equal(typer.literal, 'he');
+    assert.deepEqual(typer.chances, chances);
+    typer.undo(61);
+    assert.equal(typer.literal + typer.text, 'one two ');
+    typer.undo(62);
+    typer.undo(63);
+    typer.undo(64);
+    assert.equal(typer.text, '');
+});
+
+test('the first letter clock waits long enough for a double tap', () => {
+    const typer = new Typer(guesser, {wait: 0.95});
+    typer.start(10);
+    assert.ok(Math.abs(Math.min(...typer.noon) - 10.95) < 1e-9);
+});
+
 test('undoing words takes back what their presses taught, one word at a time', () => {
     const typer = new Typer(guesser), knows = () => structuredClone([typer.timing, typer.wordTiming, typer.lead]);
     let time = 100;
@@ -162,10 +210,42 @@ test('every opening line can be typed: all its words are in the list', () => {
     }
 });
 
-test('every word in Runs has five different letters, so that no clock is needed twice', () => {
-    const words = JSON.parse(readFileSync(new URL('../../prototypes/runs/words.json', import.meta.url)));
-    for (const word of words) assert.ok(/^[a-z]{5}$/.test(word) && new Set(word).size === 5, word);
-    assert.equal(new Set(words).size, words.length);
+const all = [...alphabet].map(() => true);
+const playRow = (rows, timing, letters = rows.letters) => {
+    for (const letter of letters) rows.press(rows.noon[alphabet.indexOf(letter)] + 0.03, timing);
+    return rows.finish();
+};
+
+test('a word is spelled in rows, and no row needs a clock twice', () => {
+    const spell = word => {
+        const rows = new Rows(), timing = new Timing(), found = [];
+        for (let from = 0; from < word.length;) {
+            rows.start(word, from, all, 0);
+            found.push(rows.letters);
+            from += playRow(rows, timing);
+        }
+        return found;
+    };
+    assert.deepEqual(spell('happy'), ['hap', 'py']);
+    assert.deepEqual(spell('i'), ['i']);
+    assert.deepEqual(spell('acknowledged'), ['ackno', 'wledg', 'ed']);
+});
+
+test('letters in a row get closer when all are pressed for, and further apart when one is missed', () => {
+    const rows = new Rows(), timing = new Timing(), first = rows.gap;
+    rows.start('bread', 0, all, 0);
+    assert.equal(playRow(rows, timing), 5);
+    assert.ok(rows.gap < first && rows.kept[0] === first);
+    const closer = rows.gap;
+    rows.start('bread', 0, all, 0);
+    assert.equal(playRow(rows, timing, 'brad'), 2, 'spelled up to the letter that was missed');
+    assert.ok(rows.gap > closer && rows.kept.length === 1);
+    rows.start('bread', 0, all, 0);
+    assert.equal(playRow(rows, timing, 'bbrreeaadd'), 0, 'hammering spells nothing');
+    rows.start('i', 0, all, 0);
+    const before = rows.gap;
+    playRow(rows, timing);
+    assert.equal(rows.gap, before, 'one letter has no gap');
 });
 
 test('simulated typists are faster with likely letters first, and not much less accurate', () => {
@@ -205,6 +285,9 @@ test('a recording says how late each press was for the clock it was meant for', 
     ]);
     const undo = {type: 'word', period_s: 4, offered, late_s: [1, 1, 0], chosen: 2};
     assert.equal(aimed([...lines, undo]).length, 3, 'an undone word says nothing about its presses');
+    const double = {type: 'double', gap_s: 0.3};
+    assert.equal(aimed([...lines, lines[8], double]).length, 3, 'a double tap undoes a word, and its first tap was no letter');
+    assert.equal(aimed([...lines, lines[8], lines[9], double]).length, 6, 'or clears the spelling');
     assert.equal(aimed([...lines, lines[8], undo]).length, 6, 'clearing a word leaves the one before it');
 });
 
