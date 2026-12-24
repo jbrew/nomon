@@ -3,7 +3,7 @@ import * as infoscreen from './info_screens.js';
 import * as kconfig from './kconfig.js';
 import * as config from './config.js';
 import {createOneClickEngine, CLOCK_IDS} from './engine/session.mjs';
-import {theme, wordsPerLetter, layout, letterModel, topLayout, rankedLayout, likelyCount, switchHeadings, spinSearch, spinCompletions, spinComplete} from './theme.js';
+import {theme, wordsPerLetter, layout, letterModel, topLayout, predictionPosition, rankedLayout, likelyCount, switchHeadings, spinSearch, spinCompletions, spinComplete} from './theme.js';
 import {TopClockGrid} from './top-clock-grid.js';
 import {SwitchClockGrid} from './eow-clock-grid.js';
 import {Settings} from './settings.js';
@@ -150,6 +150,7 @@ export class Keyboard{
         if (trial) {
             trial.theme = theme.name;
             trial.layout = layout;
+            trial.predictionPosition = predictionPosition;
             trial.initialSpeed = this.rotate_index;
             trial.wordsPerLetter = rankedLayout ? null : wordsPerLetter;
             trial.likelyCount = likelyCount;

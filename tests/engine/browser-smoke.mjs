@@ -2,6 +2,7 @@ import {checkRowColumn} from './rowcol-browser.mjs';
 // Real page, real Keyboard, fixed WebSocket and legacy HTTP prediction responses. No live LM required.
 import {checkSingleSwitch} from './single-switch-browser.mjs';
 import {checkHoldSwitch} from './hold-switch-browser.mjs';
+import {checkLeftPredictions} from './left-predictions-browser.mjs';
 import {checkEow} from './eow-browser.mjs';
 import {checkSpin} from './spin-browser.mjs';
 import assert from 'node:assert/strict';
@@ -771,6 +772,7 @@ try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
  await checkRowColumn(browser, `http://127.0.0.1:${server.address().port}`);
  await checkModuleURLs('rowcol.html');
+ await checkLeftPredictions(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkSwitchCues(browser);
  await checkSpin(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkEow(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);

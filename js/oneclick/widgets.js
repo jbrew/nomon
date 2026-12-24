@@ -1,5 +1,5 @@
 import * as kconfig from './kconfig.js';
-import {theme, rounded_rect, topLayout, likelyCount, switchHeadings, holdMode} from './theme.js';
+import {theme, rounded_rect, topLayout, predictionPosition, likelyCount, switchHeadings, holdMode} from './theme.js';
 
 export function caption(ctx, text, x, y, size, width, colour = theme.text_secondary, align = 'left') {
     ctx.save();
@@ -227,28 +227,39 @@ export class KeyGrid {
             this.predictionRows = Math.min(3, Math.ceil((likelyCount + 1) / (narrow ? 4 : 7)));
         }
         const predictionShare = [0, 0.32, 0.46, 0.55][this.predictionRows];
-        this.predictionHeight = topLayout ? this.keygrid_canvas.screen_height * predictionShare : 0;
+        const {screen_width: width, screen_height: height} = this.keygrid_canvas;
+        this.predictionHeight = predictionPosition === 'top' ? height * predictionShare : 0;
+        // Reserve a fixed width for this configuration, including the literal.
+        // A short reply or a newly available control must never move the letters.
+        this.predictionWidth = 0;
+        this.predictionColumns = likelyCount > 8 ? 2 : 1;
+        if (predictionPosition === 'left') {
+            const single = Math.min(width * .38, Math.max(width * .25, height * .66));
+            this.predictionWidth = this.predictionColumns === 1 ? single : Math.min(width * .48, single * 1.6);
+        }
+        const letterWidth = width - this.predictionWidth;
         // Two-switch layouts reserve a stable band above the letters. EOW
         // and Spin also use this space for single-switch group names.
         const share = switchHeadings ? .14 : this.keygrid_canvas.focus ? 0 :
             topLayout ? Math.min(.1, predictionShare / this.predictionRows / 3) : .11;
-        this.groupHeaderHeight = Math.min(100, this.keygrid_canvas.screen_height * share);
+        this.groupHeaderHeight = this.predictionWidth ? Math.min(100, height * .11, this.predictionWidth * .16)
+            : Math.min(100, height * share);
         const letterTop = this.predictionHeight + this.groupHeaderHeight;
         const letterHeight = this.keygrid_canvas.screen_height - letterTop;
         var y_height = letterHeight / this.target_layout.length * 0.95;
         var y_spacing = letterHeight / (this.target_layout.length + 1) * 0.05;
         var x_width;
-        var x_spacing;
+        const x_spacing = this.predictionWidth ? Math.min(y_spacing, letterWidth * .009) : y_spacing;
 
         this.x_positions = [];
         for (var row in this.target_layout) {
             var row_x_positions = [];
 
             var layout_row = this.target_layout[row];
-            x_width = (this.keygrid_canvas.screen_width - y_spacing * (layout_row.length + 1)) / layout_row.length;
+            x_width = (letterWidth - x_spacing * (layout_row.length + 1)) / layout_row.length;
 
             for (var col in layout_row) {
-                var x_start = col * y_spacing + col * x_width + y_spacing;
+                var x_start = this.predictionWidth + col * x_spacing + col * x_width + x_spacing;
                 var x_end = x_start + x_width;
                 row_x_positions.push([x_start, x_end]);
             }
@@ -301,7 +312,13 @@ export class KeyGrid {
         this.keygrid_canvas.ctx.rect(0, 0, this.keygrid_canvas.screen_width, this.keygrid_canvas.screen_height);
         this.keygrid_canvas.ctx.fill();
 
-        if (!switchHeadings && this.groupHeaderHeight) {
+        if (this.predictionWidth) {
+            const {ctx, screen_width: width, focus} = this.keygrid_canvas;
+            const header = this.groupHeaderHeight;
+            const x = this.x_positions[0][0][0];
+            if (focus) caption(ctx, 'LETTERS', x, header / 2, header * .4, width - x);
+            else switchHeading(ctx, 'Space', 'Letters', theme.hand.letter, x, header / 2, width - x, header);
+        } else if (!switchHeadings && this.groupHeaderHeight) {
             const {ctx, screen_width: width} = this.keygrid_canvas;
             const header = this.groupHeaderHeight;
             const x = Math.min(24, width * .015);
@@ -994,7 +1011,9 @@ export class Clock{
                 ctx.restore();
             } else {
                 var text_x = this.x_pos + this.radius * (this.text_gap || 1.25);
-                ctx.fillText(rendered_text, text_x, this.y_pos + font_height / 3);
+                if (this.card_label && this.text_max_width) {
+                    ctx.fillText(rendered_text, text_x, this.y_pos + font_height / 3, this.text_max_width);
+                } else ctx.fillText(rendered_text, text_x, this.y_pos + font_height / 3);
                 if (hint && rendered_text) {
                     var hint_x = text_x + ctx.measureText(rendered_text).width + font_height * 0.4;
                     ctx.font = (font_height * 0.68).toString() + "px " + getFontFamily();

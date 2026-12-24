@@ -28,9 +28,15 @@ Top5, Top6 and Likely rank completions and whole words together using the same 0
 
 For **Likely**, `words` sets the total number of predictions from sentence start through every word, including after a commit or Undo. Choose an integer from 1 to 18. [`?layout=likely`](http://127.0.0.1:8000/html/oneclick.html?layout=likely) shows three predictions when `words` is omitted or invalid. Top5 and Top6 ignore `words`.
 
-The highest-scoring distinct words appear in descending order, left to right and then down the rows. All predictions can share the same next letter. If the predictor returns fewer eligible words than requested, the keyboard shows all available choices. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction.
+The highest-scoring distinct words appear in descending order, left to right and then down the rows by default. All predictions can share the same next letter. If the predictor returns fewer eligible words than requested, the keyboard shows all available choices. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction.
 
 Experiment reports set `words_per_letter` to `null` for all three ranked layouts. The `likely_count` field records the configured total for Likely and is `null` for other layouts. Each action's `enter_clocks` lists the actual choices, including controls.
+
+### Predictions on the left
+
+Add `&predictionPosition=left` to Top, Top5, Top6, Likely, EOW or Spin. Try [Spin with tap and hold](http://127.0.0.1:8000/html/oneclick.html?layout=spin&switches=1&mode=hold&predictionPosition=left) or [EOW with two switches](http://127.0.0.1:8000/html/oneclick.html?layout=eow&predictionPosition=left). The option works with all switch modes. Omit it or use `predictionPosition=top` to return to the default. Original keeps its predictions in the letter boxes.
+
+Read predictions from top to bottom. Likely uses a second column for lists longer than nine choices, counting the quoted spelling. The letter grid stays fixed as choices change. In the EOW menu, word choices appear on the left and actions on the right. Placement leaves prediction ranking, clock speeds and selection timing unchanged. Human trial reports record `prediction_position` as `left`, `top` or `inline`.
 
 ### Switches and Undo
 
