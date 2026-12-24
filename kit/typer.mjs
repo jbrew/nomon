@@ -16,6 +16,7 @@ export class Typer {
         this.wordTiming = new Timing({mean: 0.03});
         this.lead = new Lead();
         this.written = [];
+        this.learned = []; // the timing before each written word
         this.turn = 0;
     }
 
@@ -97,18 +98,24 @@ export class Typer {
         const late = this.choices.map(choice => lateness(time, choice.noon, this.wordPeriod));
         const id = this.nearest(late, this.wordTiming.mean), choice = this.choices[id];
         if (choice.kind !== UNDO) {
-            this.wordTiming.learn(late[id]);
             this.write(choice.text, time);
-        } else if (this.presses.length) this.start(time);
-        else {
-            this.written.pop();
+            this.wordTiming.learn(late[id]);
+        } else {
+            if (!this.presses.length) this.unwrite();
             this.start(time);
         }
         return {choice, late, id};
     }
 
+    // Remove the last word and what its presses taught
+    unwrite() {
+        this.written.pop();
+        for (const [name, before] of Object.entries(this.learned.pop())) Object.assign(this[name], before);
+    }
+
     // Take the word as meant, and learn from the presses that spelled it
     write(word, time) {
+        this.learned.push(structuredClone({timing: this.timing, wordTiming: this.wordTiming, lead: this.lead}));
         this.presses.forEach(({late, due, waited}, k) => {
             const id = alphabet.indexOf(word[k]);
             if (id < 0 || late[id] === null || Math.abs(late[id] - this.timing.mean) > 4 * this.timing.sd) return;

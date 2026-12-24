@@ -129,6 +129,24 @@ for (const parked of [false, true]) test(`types a word, takes it back, and clear
     assert.equal(typer.text, '');
 });
 
+test('undoing words takes back what their presses taught, one word at a time', () => {
+    const typer = new Typer(guesser), knows = () => structuredClone([typer.timing, typer.wordTiming, typer.lead]);
+    let time = 100;
+    typer.start(time);
+    const steps = [knows()];
+    for (const word of ['hello', 'there']) {
+        for (const letter of word.slice(0, 3)) typer.pressLetter(time = typer.noon[alphabet.indexOf(letter)] + 0.1);
+        typer.pressWord(time = typer.choices.find(c => c.text === word).noon + 0.1);
+        assert.notDeepEqual(knows(), steps.at(-1));
+        steps.push(knows());
+    }
+    while (steps.length) {
+        assert.deepEqual(knows(), steps.pop());
+        if (steps.length) typer.pressWord(time = typer.choices.find(c => c.kind === UNDO).noon);
+    }
+    assert.equal(typer.text, '');
+});
+
 test('letters that are not on screen have no clock and are never spelled', () => {
     const typer = new Typer(guesser, {letters: 'catx'});
     typer.start(0);

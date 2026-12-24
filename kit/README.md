@@ -5,7 +5,7 @@
 | `words.mjs` | Guesses words from press timings in the browser, from the engine's list of 100,000 words. A guess takes a few milliseconds and needs no server. It knows how common each word is but not what came before it, unless `expect()` tells it which words are likely next. |
 | `context.mjs` | Asks the lab's TextSlinger server which words are likely next. The server answers only pages at addresses on its list, so this works on the published site and not on `localhost`. |
 | `timing.mjs` | When each clock reaches noon, how late a person usually presses, and what a press says about which clock was meant. |
-| `typer.mjs` | A typing session: letter clocks, word clocks, undo, and learning from the words that were chosen. It draws nothing. |
+| `typer.mjs` | A typing session: letter clocks, word clocks, undo, and learning from the words that were chosen. Undoing a word also takes back what it taught, as in QuickClick. It draws nothing. |
 | `clock.mjs`, `kit.css` | Drawing. Blue is for letters, green for words and orange for noon, as in QuickClick. |
 | `switches.mjs` | One or two switches: Space and Enter, or touches on parts of the page. It uses the time the browser gives each press, which drawing doesn't delay. |
 | `menu.mjs` | Menus with a clock on each choice, so that one switch can reach everything on a page. `RestMenu` comes up when nobody has pressed for 12 seconds. |
