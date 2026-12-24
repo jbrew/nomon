@@ -31,6 +31,8 @@ Configuration supports `rotateIndex` (integer 0–20, default 2 in Spin and 5 el
 
 Enter selects the active word clock closest to the learned click delay: `abs(clickResidual - offset)`. This applies to prefix, BEST, literal, and Undo clocks. The offset is zero until three non-Undo commits have trained the model, then it is the model's current mean (`delay_model.mu`). Training still uses the original, uncompensated residual, so compensation does not get subtracted twice. Between-word Undo restores the previous model update; if that drops the sample count below three, compensation becomes zero again. The browser and Node engine share this default. Set `useClickOffset: false` explicitly to reproduce the original uncompensated Enter behavior. Space likelihood calculations are unchanged.
 
+Simulators can carry calibration into a new phrase by passing `initialDelay: {mu, sigma2, n_samples}` to `createOneClickEngine`. The engine copies the mean in seconds, positive variance in seconds squared and nonnegative integer sample count. The new phrase starts with empty text and Undo history. Undo can return the model to this starting calibration. A fresh session defaults to 50 ms mean, 120 ms standard deviation and zero learned clicks.
+
 Set `wordRotateIndex` (integer 0–20) to give the word group its own speed. If omitted, word clocks start at speed 3 in Spin. Other layouts use the letter speed at initialization. Both groups continue to receive frames regardless of which physical switch is active. The browser controls focus and routes presses. The engine applies the corresponding group's period to selection timing.
 
 ## TextSlinger word searches
@@ -210,7 +212,7 @@ Snapshots describe logical phase angles. Existing canvas widgets may retain thei
 ## Preserved behavior and boundaries
 
 - With default placement, word clocks are ordered by alphabet slot, then BEST, literal, and Undo. Word candidates are deduplicated case-insensitively with the first occurrence kept before sorting.
-- Midword Undo discards the click attempt; between-word Undo removes the last text commit. Every non-Undo commit trains the delay model, with no simulator correctness oracle. Rollback stores only one prior model update, so repeated text Undo does not repeatedly undo learning.
+- Midword Undo discards the spelling and preserves timing calibration. Each between-word Undo removes the last text commit and restores its prior mean, variance and sample count. The private history stays aligned with committed words through repeated Undo and Restore. A Restore trains the model with its own click. Historical `letterModel: 'replay'` sessions retain their original single checkpoint.
 - During ordinary spelling, EOW with bigram or trigram and Spin with blended phases wait for the main word predictions before placing letters. All default layouts update letter clocks at each press.
 - Browser audio, focus/intro handling, fonts, widgets, and timers remain outside the engine. Old inference/LM files remain for legacy/reference purposes but are no longer imported by the active OneClick page. Unrelated tutorial code and the Python simulator are unchanged.
 

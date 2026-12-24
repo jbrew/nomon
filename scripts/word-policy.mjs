@@ -5,6 +5,10 @@ import {CLOCK_IDS as I} from '../js/oneclick/engine/index.mjs';
 export const DEFAULT_RETRIES = 2;
 export const RETRY_POLICY = 'letter-bearing-passes';
 
+// A nonterminating correction has no valid entry rate. Keep it distinct
+// from both an ordinary word error and a failure of the simulation code.
+export class UnresolvedWordError extends Error {}
+
 export class WordPolicy {
     spellings = 0;
     spins = 0;
@@ -30,7 +34,7 @@ export class WordPolicy {
     next(state) {
         // Surface a stuck run as a simulation error, never as a completed word.
         if (++this.presses > 150 + this.maxSpellings * (this.target.length + 2)) {
-            throw new Error(`Unresolved target ${this.target} after ${this.presses - 1} presses`);
+            throw new UnresolvedWordError(`Unresolved target ${this.target} after ${this.presses - 1} presses`);
         }
         const {role, id, group = 'words'} = this.choose(state);
         if (!state[group].clocks[id]?.active) throw new Error(`Inactive ${role} clock for ${this.target}`);

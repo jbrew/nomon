@@ -39,6 +39,23 @@ function session(letterPhase = null, wordPhase = null, letterModel, phaseSeed = 
     return {state,send,predict,complete,labels,enter,space,open};
 }
 
+test('successive EOW menu Undos roll back word learning without undoing a cleared spelling', () => {
+    const {state,enter,space,open,predict,complete} = session();
+    const start = state().delay_model;
+    enter(0); predict(next);
+    const first = state().delay_model;
+    enter(0); predict(next);
+    const second = state().delay_model;
+    space(1); predict(next); complete([]);
+    const undo = () => {open(); space(0); predict(next);};
+    undo();
+    assert.deepEqual(state().delay_model,second);
+    undo();
+    assert.deepEqual(state().delay_model,first);
+    undo();
+    assert.deepEqual(state().delay_model,start);
+});
+
 function checkPhaseOrder({letters}, leading) {
     const spaced = new SpacedArray(letters.num_divs_time).arr;
     const labels = spaced.slice(0, leading.length).map(phase => letters.clocks.find(c => c.phase === phase).label);

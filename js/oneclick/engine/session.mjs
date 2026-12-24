@@ -99,7 +99,7 @@ export function createOneClickEngine({spin = false,
     useClickOffset = keys.use_click_offset, wordsPerLetter = keys.n_pred, top5 = false, top6 = false,
     likelyCount = null, eow = false, spinSearch, spinCompletions, spinComplete,
     letterModel = defaultLetterModel, unigrams, letterPhase = null, phaseSeed = 0,
-    uniformWeight, spinUniformWeight, wordPhase = null, commands = []} = {}) {
+    uniformWeight, spinUniformWeight, wordPhase = null, commands = [], initialDelay} = {}) {
     const replay = letterModel === 'replay';
     // Old Spin configurations used a layout-specific option. An explicit
     // uniformWeight, including zero, always takes precedence.
@@ -157,6 +157,9 @@ export function createOneClickEngine({spin = false,
     const localOnly = !replay && (shuffle || (!end && !cycle));
     const matrix = replay ? [] : null;
     let initialized = false, ready = false, responseGate = !replay, wordComplete = false;
+    // Carry only learned parameters across phrases. Historical recordings
+    // expect the original single checkpoint on Undo.
+    const calibration = new UserDelayModel(initialDelay, !replay);
     let letters = null, words = null, delay = null;
     let typed = '', history = [], observations = [], prefix = [], best = [], rankedWords = [];
     let restoreWord = null, restoreId = null;
@@ -386,7 +389,7 @@ export function createOneClickEngine({spin = false,
         if (initial) {
             letters = createClocks(alphabet.length, config.period_li[rotateIndex], time);
             words = createClocks(CLOCK_IDS.undo + (end || commands.length ? 2 : 1), config.period_li[wordRotateIndex ?? rotateIndex], time);
-            delay = new UserDelayModel(); scores = alphabet.map(() => 0); ready = true;
+            delay = calibration; scores = alphabet.map(() => 0); ready = true;
         }
         placeWords();
         // Locally ranked clocks and EOW repeat clocks started moving at the press.
