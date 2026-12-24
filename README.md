@@ -1,7 +1,5 @@
 # Nomon-One-Click
 
-This fork adds a [list of Nomon prototypes](https://jamiebrew.com/nomon/). See [prototypes/README.md](prototypes/README.md).
-
 ## Run locally
 
 From this directory:
