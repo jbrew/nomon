@@ -8,6 +8,7 @@ import {Typer, UNDO} from '../../kit/typer.mjs';
 import {Rows} from '../../prototypes/lines/rows.mjs';
 import {simulate} from '../../kit/simulate.mjs';
 import {aimed, read, summary, written} from '../../kit/recordings.mjs';
+import {Tokens} from '../../kit/smollm2.mjs';
 
 const guesser = new WordGuesser(unigrams);
 const sure = letter => [...alphabet].map(a => a === letter ? 1 : 1e-6);
@@ -294,4 +295,14 @@ test('a recording says how late each press was for the clock it was meant for', 
 test('the summary has the middle press, and how near it nine of ten are', () => {
     assert.deepEqual(summary([0.3, 0.1, 0.2, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), {count: 10, middle: 0.1, within: 0.3 - 0.1});
     assert.throws(() => read('{"a": 1}'));
+});
+
+test('a language model\'s tokens become words, with capitals and small letters together', () => {
+    const vocab = Object.fromEntries(['<start>', 'c', 'a', 't', 's', 'Ġ', 'at', 'cat', 'Ġc', 'Ġcat', 'ĠCat', 'The', '.'].map((token, id) => [token, id]));
+    const tokens = new Tokens({vocab, merges: [['a', 't'], ['Ġ', 'c'], ['Ġc', 'at'], ['c', 'at']]});
+    assert.deepEqual(tokens.read('cat cats '), [0, vocab.cat, vocab['Ġcat'], vocab.s]);
+    const logits = Float32Array.from(Object.keys(vocab), token => ({Ġcat: Math.log(3), ĠCat: 0, Ġc: 0, The: 5, '.': 9})[token] ?? -50);
+    const [[first, chance], [second]] = tokens.rate(logits);
+    assert.deepEqual([first, second], ['cat', 'c']);
+    assert.ok(Math.abs(chance - 4 / 5) < 1e-6);
 });
