@@ -1,12 +1,15 @@
-// What is likely to come next after a text, from SmolLM2-135M, a small language model that runs in the browser on the
-// graphics card. The text stays on the computer. The first use downloads 118 MB, which the browser keeps.
+// How likely each word is to come next after a text, from SmolLM2-135M, a small language model that runs in the browser on
+// the graphics card. The text stays on the computer. The first use downloads 118 MB, which the browser keeps.
+import {alphabet} from '../js/oneclick/engine/letter-tables.mjs';
+
 const RUNTIME = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.bundle.min.mjs';
 const MODEL = 'https://huggingface.co/onnx-community/SmolLM2-135M-ONNX/resolve/d0ae6834f1df45e0e95b5fdae95e536f9ca7cd3f';
 const WEIGHTS = 'model_q4f16.onnx_data', WEIGHT_BYTES = 117_461_632;
 const [LAYERS, HEADS, WIDTH] = [30, 3, 64];
 const START = 0; // the token that begins every text
+const OPENING = ['"', 'What', 'Ġdo', 'Ġyou', 'Ġwant', '?"', 'Ġ"']; // read before the text, so that the model expects someone to speak
 const RECENT = 60; // words of the text to read
-const MOST = 300; // words to answer with
+const MOST = 300; // words in a list of the likeliest
 const SPACE = 'Ġ'; // as the tokenizer writes it
 
 // A file, from the browser's cache once it has been downloaded
@@ -26,17 +29,35 @@ async function read(path, onBytes = () => {}) {
     return new Response(file);
 }
 
-// Cuts words into the model's tokens, and knows which tokens are words
+const capital = word => word[0].toUpperCase() + word.slice(1);
+
+// A text in small letters, with the capitals that the model expects
+export const capitals = text => text && capital(text).replace(/(?<![^\s])i(?=$|[\s'])/g, 'I');
+
+// The words of the trie from compileUnigrams, and how common each is
+export function listWords(layers) {
+    const words = [], common = [];
+    let before = [''];
+    layers.forEach(({parent, letter, mass}, depth) => {
+        const here = Array.from(parent, (up, i) => before[up] + alphabet[letter[i]]), end = Float64Array.from(mass);
+        layers[depth + 1]?.parent.forEach((up, i) => {end[up] -= layers[depth + 1].mass[i];});
+        // What is left after subtracting longer words is rounding error unless a word ends here
+        here.forEach((word, i) => {if (end[i] > mass[i] * 1e-9) {words.push(word); common.push(end[i]);}});
+        before = here;
+    });
+    return {words, common: Float64Array.from(common)};
+}
+
+// Cuts words into the model's tokens
 export class Tokens {
-    // model: from the tokenizer's file, with vocab {token: number} and merges [[left, right], ...], the first to apply first
+    // model: from the tokenizer's file, with vocab {token: number} and merges, the first to apply first
     constructor({vocab, merges}) {
         this.vocab = vocab;
-        this.rank = new Map(merges.map((pair, i) => [(Array.isArray(pair) ? pair : pair.split(' ')).join(' '), i]));
-        this.words = Object.entries(vocab).filter(([token]) => /^Ġ[A-Za-z]+$/.test(token))
-            .map(([token, id]) => ({id, word: token.slice(1).toLowerCase()}));
+        this.rank = new Map(merges.map((pair, i) => [Array.isArray(pair) ? pair.join(' ') : pair, i]));
     }
 
     cut(word) {
+        if (this.vocab[word] !== undefined) return [this.vocab[word]];
         const parts = [...word];
         for (;;) {
             let best = -1, least = Infinity;
@@ -52,28 +73,46 @@ export class Tokens {
     // The tokens of a text's last words
     read(text) {
         const words = text.split(/\s+/).filter(Boolean), recent = words.slice(-RECENT);
-        return [START, ...recent.flatMap((word, i) => this.cut(i || words.length > RECENT ? SPACE + word : word))];
+        return recent.flatMap((word, i) => this.cut(i || words.length > RECENT ? SPACE + word : word));
+    }
+}
+
+// The chance of each word, from the chance of the token it begins with. Words that begin with the same token share its
+// chance by how common they are. A word counts with a capital and without.
+export class Rater {
+    // before: what the tokenizer writes in front of the word, a space or nothing
+    constructor(tokens, {words, common}, before) {
+        this.common = common;
+        this.firsts = [word => word, capital].map(form => Int32Array.from(words, word => tokens.cut(before + form(word))[0]));
+        const [small, large] = this.firsts, totals = this.totals = new Map();
+        words.forEach((_, i) => {
+            for (const id of new Set([small[i], large[i]])) totals.set(id, (totals.get(id) ?? 0) + common[i]);
+        });
     }
 
-    // [[word, chance], ...], the likeliest first, from how likely the model finds each token (logits)
+    // logits: how likely the model finds each token
     rate(logits) {
-        const chances = new Map(), most = this.words.reduce((top, {id}) => Math.max(top, logits[id]), -Infinity);
-        let total = 0;
-        for (const {id, word} of this.words) {
-            const chance = Math.exp(logits[id] - most);
-            total += chance;
-            chances.set(word, (chances.get(word) ?? 0) + chance);
-        }
-        return [...chances].sort(([, a], [, b]) => b - a).slice(0, MOST).map(([word, chance]) => [word, chance / total]);
+        const {common, firsts: [small, large], totals} = this, share = new Float64Array(logits.length);
+        let most = -Infinity, sum = 0;
+        for (const id of totals.keys()) most = Math.max(most, logits[id]);
+        for (const [id, total] of totals) share[id] = Math.exp(logits[id] - most) / total;
+        const chances = Float64Array.from(common, (c, i) => c * (share[small[i]] + (large[i] === small[i] ? 0 : share[large[i]])));
+        for (const chance of chances) sum += chance;
+        return chances.map(chance => chance / sum);
     }
 }
 
 export class SmolLM2 {
-    // onProgress gets the part of the download that is done
-    constructor(onProgress = () => {}) {
+    // layers: the trie from compileUnigrams, which has the words to choose from. onProgress gets the part of the download
+    // that is done.
+    constructor(layers, onProgress = () => {}) {
+        this.list = listWords(layers);
         this.onProgress = onProgress;
         this.known = new Map();
     }
+
+    get words() { return this.list.words; }
+    get common() { return this.list.common; } // how common each word is
 
     open() {
         this.opening ??= (async () => {
@@ -88,7 +127,8 @@ export class SmolLM2 {
             const session = await ort.InferenceSession.create(new Uint8Array(graph), {
                 executionProviders: ['webgpu'], externalData: [{path: WEIGHTS, data: new Uint8Array(weights)}],
             });
-            return {ort, session, tokens: new Tokens(tokenizer.model)};
+            const tokens = new Tokens(tokenizer.model);
+            return {ort, session, tokens, first: new Rater(tokens, this.list, ''), next: new Rater(tokens, this.list, SPACE)};
         })().catch(error => {
             this.opening = null;
             throw error;
@@ -96,19 +136,34 @@ export class SmolLM2 {
         return this.opening;
     }
 
-    // [[word, chance], ...], the likeliest first. It has nothing to say about the first word of a text.
-    async after(text) {
-        if (!text.trim()) return this.open().then(() => []);
-        if (this.known.has(text)) return this.known.get(text);
-        const {ort: {Tensor}, session, tokens} = await this.open(), ids = tokens.read(text);
+    // The chance of each of this.words, after a text of whole words
+    chances(text) {
+        const left = text.trim();
+        if (!this.known.has(left)) {
+            this.known.set(left, this.run(left).catch(error => {
+                this.known.delete(left);
+                throw error;
+            }));
+        }
+        return this.known.get(left);
+    }
+
+    async run(left) {
+        const {ort: {Tensor}, session, tokens, first, next} = await this.open();
+        const ids = [START, ...OPENING.map(token => tokens.vocab[token]), ...tokens.read(capitals(left))];
         const nothing = () => new Tensor('float16', new Uint16Array(0), [1, HEADS, 0, WIDTH]);
         const {logits} = await session.run({
             input_ids: new Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
             attention_mask: new Tensor('int64', new BigInt64Array(ids.length).fill(1n), [1, ids.length]),
             ...Object.fromEntries(Array.from({length: LAYERS}, (_, i) => [[`past_key_values.${i}.key`, nothing()], [`past_key_values.${i}.value`, nothing()]]).flat()),
         }, ['logits']);
-        const words = tokens.rate(logits.data.subarray(-logits.dims[2]));
-        this.known.set(text, words);
-        return words;
+        return (left ? next : first).rate(logits.data.subarray(-logits.dims[2]));
+    }
+
+    // [[word, chance], ...], the likeliest first
+    async after(text) {
+        const chances = await this.chances(text);
+        const order = Array.from(chances.keys()).sort((a, b) => chances[b] - chances[a]);
+        return order.slice(0, MOST).map(i => [this.words[i], chances[i]]);
     }
 }

@@ -8,7 +8,8 @@ import {Typer, UNDO} from '../../kit/typer.mjs';
 import {Rows} from '../../prototypes/lines/rows.mjs';
 import {simulate} from '../../kit/simulate.mjs';
 import {aimed, read, summary, written} from '../../kit/recordings.mjs';
-import {Tokens} from '../../kit/smollm2.mjs';
+import {capitals, listWords, Rater, Tokens} from '../../kit/smollm2.mjs';
+import {Search} from '../../kit/search.mjs';
 
 const guesser = new WordGuesser(unigrams);
 const sure = letter => [...alphabet].map(a => a === letter ? 1 : 1e-6);
@@ -297,12 +298,37 @@ test('the summary has the middle press, and how near it nine of ten are', () => 
     assert.throws(() => read('{"a": 1}'));
 });
 
-test('a language model\'s tokens become words, with capitals and small letters together', () => {
-    const vocab = Object.fromEntries(['<start>', 'c', 'a', 't', 's', 'Ġ', 'at', 'cat', 'Ġc', 'Ġcat', 'ĠCat', 'The', '.'].map((token, id) => [token, id]));
-    const tokens = new Tokens({vocab, merges: [['a', 't'], ['Ġ', 'c'], ['Ġc', 'at'], ['c', 'at']]});
-    assert.deepEqual(tokens.read('cat cats '), [0, vocab.cat, vocab['Ġcat'], vocab.s]);
-    const logits = Float32Array.from(Object.keys(vocab), token => ({Ġcat: Math.log(3), ĠCat: 0, Ġc: 0, The: 5, '.': 9})[token] ?? -50);
-    const [[first, chance], [second]] = tokens.rate(logits);
-    assert.deepEqual([first, second], ['cat', 'c']);
-    assert.ok(Math.abs(chance - 4 / 5) < 1e-6);
+const vocab = Object.fromEntries(['<start>', 'c', 'a', 't', 's', 'Ġ', 'at', 'cat', 'Ġc', 'Ġcat', 'ĠCat', 'Ġa', '.'].map((token, id) => [token, id]));
+const tokens = new Tokens({vocab, merges: [['a', 't'], ['Ġ', 'c'], ['Ġc', 'at'], ['c', 'at'], ['Ġ', 'a']]});
+
+test('a language model reads words as its tokens', () => {
+    assert.deepEqual(tokens.read('cat cats '), [vocab.cat, vocab['Ġcat'], vocab.s]);
+    assert.equal(capitals("i think i'm in, i said"), "I think I'm in, I said");
+    assert.equal(capitals(''), '');
+});
+
+test('words that begin with the same token share its chance by how common they are, and a capital counts too', () => {
+    const list = {words: ['a', 'at', 'cat', 'cats'], common: Float64Array.of(0.6, 0.2, 0.15, 0.05)};
+    const logits = Float32Array.from(Object.keys(vocab), token => ({Ġa: Math.log(4), Ġcat: Math.log(3), ĠCat: 0, '.': 9})[token] ?? -50);
+    const chances = new Rater(tokens, list, 'Ġ').rate(logits);
+    [0.5, 0, 0.40625, 0.09375].forEach((chance, i) => assert.ok(Math.abs(chances[i] - chance) < 1e-6, `${list.words[i]} ${chances[i]}`));
+});
+
+test('the list of words has each word of the trie once', () => {
+    const {words, common} = listWords(unigrams);
+    assert.equal(new Set(words).size, 100000);
+    assert.ok(['a', 'the', "don't", 'zzz'].every(word => words.includes(word)) && common.every(c => c > 0));
+});
+
+test('words are searched by presses, as whole words and as beginnings', () => {
+    const search = new Search(['a', 'at', 'cat', 'cats']), chances = [0.4, 0.1, 0.3, 0.2];
+    const press = letter => [...alphabet].map(a => a === letter ? -1 : a === 'b' ? -2 : -Infinity);
+    const all = search.find({chances, events: [], complete: 0.5, most: 3});
+    assert.deepEqual(all.predictions.map(({word}) => word), ['a', 'cat', 'cats']);
+    const {evidence, predictions: [first, second, ...rest]} = search.find({chances, events: [...'cat'].map(press), complete: 0.5, most: 9});
+    assert.deepEqual([first.word, second.word, rest.length, evidence.removed_event_log_scale], ['cat', 'cats', 0, -3]);
+    assert.ok(Math.abs(first.probability.log_retained_joint_mass - Math.log(0.3)) < 1e-9 && Math.abs(second.probability.log_retained_joint_mass - Math.log(0.1)) < 1e-9);
+    assert.equal(second.complete_input_probability.log_retained_joint_mass, '-inf');
+    assert.deepEqual(search.find({chances, events: [...'cat'].map(press), complete: 1, most: 9}).predictions.map(({word}) => word), ['cat']);
+    assert.deepEqual(search.find({chances, events: [], complete: 0, most: 9, begin: 'ca'}).predictions.map(({word}) => word), ['cat', 'cats']);
 });

@@ -27,7 +27,7 @@ const letters = [...alphabet].map(label => new Clock($('letters'), {label}));
 let words = [], pressed = null, tapped = null; // when the last letter was pressed, if nothing came after it
 const model = {
     textslinger: () => new NextWords(),
-    smollm2: () => new SmolLM2(done => {$('trouble').textContent = `Downloading SmolLM2, ${Math.round(100 * done)}%`;}),
+    smollm2: () => new SmolLM2(unigrams, done => {$('trouble').textContent = `Downloading SmolLM2, ${Math.round(100 * done)}%`;}),
 }[guesses]?.();
 
 async function lookAhead(text) {

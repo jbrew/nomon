@@ -1,5 +1,5 @@
 // Shows a keyboard from another site, or from a teammate's branch, with its settings above it. The settings are in
-// prototypes.json: each option adds to the keyboard's address or replaces it.
+// prototypes.json: each option adds to the keyboard's address, or gives another page to add to, or replaces it.
 const params = new URLSearchParams(location.search), root = new URL('../', location.href);
 const {name, address, settings} = (await (await fetch(new URL('prototypes.json', root))).json()).find(p => p.id === params.get('name'));
 const frame = document.querySelector('iframe');
@@ -25,7 +25,7 @@ function show() {
         select.disabled = other >= 0 && i !== other;
         select.value = (select.disabled ? settings[i].options[0] : chosen[i]).value;
     });
-    const url = new URL(other >= 0 ? chosen[other].address : address, root);
+    const url = new URL(other >= 0 ? chosen[other].address : chosen.find(({page}) => page)?.page ?? address, root);
     if (other < 0) for (const {query} of chosen) for (const [key, value] of new URLSearchParams(query)) url.searchParams.set(key, value);
     // Replaced, so that the browser's Back button leaves this page
     frame.contentWindow.location.replace(url);

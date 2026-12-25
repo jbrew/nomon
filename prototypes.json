@@ -35,7 +35,12 @@
             {"id": "switches", "name": "Switches", "options": [
                 {"value": "2", "name": "2"},
                 {"value": "1", "name": "1, taking turns", "query": "switches=1"},
+                {"value": "hold", "name": "1, long press", "query": "switches=1&mode=hold"},
                 {"value": "groups", "name": "1, group clocks", "address": "branches/owen/html/oneclick.html?switch=single"}
+            ]},
+            {"id": "guesses", "name": "Guesses", "options": [
+                {"value": "textslinger", "name": "TextSlinger"},
+                {"value": "smollm2", "name": "SmolLM2", "page": "html/oneclick-smollm2.html", "query": "model=SmolLM2"}
             ]}
         ],
         "branch": {"folder": "owen", "commit": "74f551a018a4f19309510d1c71c79829a41b8c62"}
@@ -60,6 +65,10 @@
             {"id": "keys", "name": "Keys", "options": [
                 {"value": "letters", "name": "letters"},
                 {"value": "emoji", "name": "emoji", "query": "emoji=true"}
+            ]},
+            {"id": "guesses", "name": "Guesses", "options": [
+                {"value": "textslinger", "name": "TextSlinger"},
+                {"value": "smollm2", "name": "SmolLM2", "page": "html/rowcol-smollm2.html", "query": "words=3&model=SmolLM2"}
             ]}
         ]
     },
