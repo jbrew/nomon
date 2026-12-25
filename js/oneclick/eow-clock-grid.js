@@ -45,18 +45,46 @@ export class SwitchClockGrid extends TopClockGrid {
                 return;
             }
         }
-        const rowHeight = menu ? height / 2 : keygrid.predictionHeight;
         const prefixSlots = state.spin && midWord ? state.spin.completions : 2;
         const slots = state.spin && midWord ? prefixSlots + state.spin.complete : 4;
         const ids = state.spin ? [...Array.from({length: slots}, (_, i) => i), CLOCK_IDS.undo]
             : [0, 1, 2, !menu ? CLOCK_IDS.command : midWord ? CLOCK_IDS.literal : 3];
-        const pitch = width / ids.length;
-        const gap = Math.min(12, rowHeight * 0.045, pitch * 0.04);
         const header = keygrid.groupHeaderHeight;
-        const labelSize = Math.min(27, header * 0.54, pitch * 0.14);
         const words = state.spin ? (midWord ? 'Completions' : 'Next words')
             : !menu ? 'Predictions' : midWord ? 'Complete words' : 'More predictions';
         const letters = menu ? 'Actions' : 'Letters';
+        const rowHeight = menu ? height / 2 : keygrid.predictionHeight;
+        const pitch = width / ids.length;
+        const gap = Math.min(12, rowHeight * 0.045, pitch * 0.04);
+        const labelSize = Math.min(27, header * 0.54, pitch * 0.14);
+        const previous = state.eow?.repeat_length;
+        if (!menu && previous) {
+            const n = state.observations.length;
+            const hint = n > previous ? 'Using new spelling only' : 'Spell again  ·  ' + n + ' of ' + previous + ' combined';
+            const margin = keygrid.predictionWidth ? header * .2 : 2 * gap;
+            caption(ctx, hint, width - margin, rowHeight + header / 2, labelSize,
+                (width - keygrid.predictionWidth) * .45, theme.text_secondary, 'right');
+        }
+        if (keygrid.predictionWidth) {
+            const loading = state.spin && !state.word_response_complete;
+            const groups = [{title: words, ids: loading ? [] : ids}];
+            if (!loading && state.spin && midWord) {
+                groups[0].ids = ids.slice(0, prefixSlots);
+                groups.push({title: 'Complete words', ids: ids.slice(prefixSlots, slots)}, {ids: [CLOCK_IDS.undo]});
+            } else if (state.eow && (!menu || midWord)) {
+                groups[0].ids = ids.slice(0, 3);
+                groups.push({ids: [ids[3]], title: menu ? 'As typed' : 'Menu',
+                    preview: state.eow.more_preview.length ? morePreview : null});
+            }
+            this.drawColumn(state, groups);
+            if (menu) this.drawColumn(state, [{title: letters, ids: state.letters.clocks.map(c => c.id)}], true);
+            if (loading || (menu && !state.words.clocks[0].active)) {
+                const w = menu ? width / 2 : keygrid.predictionWidth;
+                const message = loading ? 'Finding words…' : midWord ? 'No other complete words' : 'No more predictions';
+                caption(ctx, message, w / 2, height / 2, header * .42, w * .9, theme.text_secondary, 'center');
+            }
+            return;
+        }
         const secondY = rowHeight + header / 2;
         const titleWidth = pitch * (state.spin ? Math.min(prefixSlots, 2) - .1 : 2.8);
         if (focus) {
@@ -65,12 +93,6 @@ export class SwitchClockGrid extends TopClockGrid {
         } else {
             switchHeading(ctx, 'Enter', words, theme.hand.word, 2 * gap, header / 2, titleWidth, header);
             switchHeading(ctx, 'Space', letters, theme.hand.letter, 2 * gap, secondY, titleWidth, header);
-        }
-        const previous = state.eow?.repeat_length;
-        if (!menu && previous) {
-            const n = state.observations.length;
-            const hint = n > previous ? 'Using new spelling only' : 'Spell again  ·  ' + n + ' of ' + previous + ' combined';
-            caption(ctx, hint, width - 2 * gap, secondY, labelSize, width * .45, theme.text_secondary, 'right');
         }
         if (state.spin && midWord) {
             caption(ctx, 'Complete words', prefixSlots * pitch + 2 * gap, header / 2,
@@ -110,12 +132,7 @@ export class SwitchClockGrid extends TopClockGrid {
                 clock.text_max_width = w * (preview ? .42 : .91);
                 clock.stale = !row && this.stale;
                 if (preview) morePreview(ctx, state.eow.more_preview, x, y, w, h, clock.label_colour);
-                if (row) {
-                    this.clocks[col] = clock;
-                    clock.angle = item.angle;
-                    clock.draw_face();
-                    clock.draw_hand();
-                } else this.drawWord(clock, item);
+                this.drawChoice(clock, item);
             }
         }
     }

@@ -1,5 +1,5 @@
-// The keyboard offers Settings after a skipped word window with one switch,
-// or ten seconds of rest with two. Space selects an option at noon. Done
+// The keyboard offers Settings after a skipped word window in alternating
+// mode or ten seconds of rest otherwise. Space selects an option at noon. Done
 // saves changes and a 20-second rest cancels them. The option clocks always
 // turn at speed 3. Only the samples turn at the chosen speeds.
 import {Clock, setFont, getFont} from './widgets.js';
@@ -110,6 +110,7 @@ export class Settings {
         head.append(make('span', 'ts-title', 'Settings'),
             make('span', 'ts-help', this.keyboard.focus
                 ? 'Press Space at noon to change a setting or select Done.'
+                : this.keyboard.hold ? 'Tap Space at noon to change a setting. Hold Space for Done.'
                 : 'Press Space as a hand reaches its line to change that setting. Enter selects Done.'));
         const grid = make('div', 'ts-grid');
         this.panel.append(head, grid);
@@ -140,7 +141,8 @@ export class Settings {
 
         this.leave = make('div', 'ts-leave');
         const top = make('div', 'ts-leave-head');
-        top.append(make('span', 'ts-title', 'Leave settings'), make('span', 'ts-badge', this.keyboard.focus ? 'Space' : '⏎ Enter'));
+        top.append(make('span', 'ts-title', 'Leave settings'), make('span', 'ts-badge',
+            this.keyboard.focus ? 'Space' : this.keyboard.hold ? 'Hold Space' : '⏎ Enter'));
         const done = make('div', 'ts-done');
         this.done_surface = new Surface(make('canvas'));
         this.done_clock = new Clock(this.done_surface, this.done_surface, 0, 0, 10, '', true);
@@ -256,8 +258,8 @@ export class Settings {
             this.done_clock.draw_face();
             this.done_clock.draw_hand(false);
         }
-        const left = REST_S - (t - this.last_press);
-        if (left <= 0) {
+        const left = Math.max(0, REST_S - (t - this.last_press));
+        if (left <= 0 && !this.keyboard.hold?.press) {
             this.close(false);
             return;
         }
@@ -268,11 +270,11 @@ export class Settings {
     /**
      * Space: the option whose hand is nearest its line, allowing for the user's usual delay, changes.
      */
-    on_press() {
+    on_press(t = performance.now() / 1000) {
         this.keyboard.play_audio(false);
-        const t = performance.now() / 1000, model = this.keyboard.engine_snapshot?.delay_model;
+        const model = this.keyboard.engine_snapshot?.delay_model;
         const delay = model && model.n_samples >= 3 ? model.mu : DEFAULT_DELAY;
-        this.last_press = t;
+        this.last_press = performance.now() / 1000;
         let chosen = null, distance = Infinity;
         this.options.forEach((option, i) => {
             const f = this.frac(i, t), late = (f < 0.5 ? f : f - 1) * this.period;

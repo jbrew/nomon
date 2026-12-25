@@ -124,6 +124,13 @@ export class Experiment {
         }
         // Keep key as the logical engine action so existing word metrics still work.
         if (timing) action.word_speed_index = timing.wordSpeed;
+        if (event.gesture) {
+            action.physical_key = 'space';
+            action.key_down_ms = event.downMs;
+            // A hold takes effect at the threshold. Its duration becomes
+            // available at keyup, possibly after a prediction reply.
+            action.gesture = event.gesture;
+        }
         if (timing?.letterRotations !== undefined) {
             action.physical_key = 'space';
             action.focus = event.type === 'enter' ? 'words' : 'letters';
@@ -155,13 +162,15 @@ export class Experiment {
         return structuredClone({schema_version: 2, started_at: this.startedAt, duration_ms: this.elapsed(),
             model: this.model, letter_model: state.letter_model, theme: this.theme, initial_speed_index: this.initialSpeed,
             layout: this.layout, words_per_letter: this.wordsPerLetter, likely_count: this.likelyCount,
+            prediction_position: this.predictionPosition,
             uniform_weight: state.uniform_weight,
             ...(this.layout === 'spin' && {spin_search: this.spinSearch, spin_uniform_weight: state.spin.uniform_weight,
                 spin_completions: this.spinCompletions, spin_complete: this.spinComplete}),
             ...(state.phase_seed !== undefined && {phase_seed: state.phase_seed}),
             ...(letterPhase && {letter_phase: letterPhase}),
             ...(this.wordPhase && {word_phase: this.wordPhase}),
-            ...(timing ? {switches: timing.letterRotations === undefined ? 2 : 1, initial_word_speed_index: timing.wordSpeed} : {}),
+            ...(timing ? {switches: timing.letterRotations || timing.holdMs ? 1 : 2, initial_word_speed_index: timing.wordSpeed} : {}),
+            ...(timing?.holdMs && {switch_mode: 'hold', hold_ms: timing.holdMs}),
             ...(timing?.letterRotations !== undefined ? {
                 letter_rotations: timing.letterRotations, word_rotations: timing.wordRotations,
                 rotations: timing.letterRotations === timing.wordRotations ? timing.letterRotations : null} : {}),

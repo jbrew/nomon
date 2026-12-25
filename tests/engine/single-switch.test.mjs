@@ -1,6 +1,64 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {focusFrames, SwitchFocus, switchTiming} from '../../js/oneclick/single-switch.mjs';
+import {focusFrames, HoldSwitch, SwitchFocus, switchTiming} from '../../js/oneclick/single-switch.mjs';
+
+test('hold requires one switch, ignores rotations and supports a custom threshold', () => {
+    const read = query => switchTiming(new URLSearchParams(query));
+    assert.deepEqual(read('mode=hold&holdMs=250'), {letterSpeed:5, wordSpeed:5});
+    assert.equal(read('switches=1&holdMs=250').letterRotations, 1.5);
+    const hold = 'switches=1&mode=hold';
+    assert.deepEqual(read(hold + '&layout=spin&rotations=1'), {letterSpeed:2, wordSpeed:3, holdMs:400});
+    for (const ms of [250, 400, 600]) {
+        assert.deepEqual(read(hold + '&wordSpeed=6&holdMs=' + ms), {letterSpeed:5, wordSpeed:6, holdMs:ms});
+    }
+    for (const value of ['', '0', '-1', '3.5', '20ms', '2147483648']) {
+        assert.equal(read(hold + '&holdMs=' + value).holdMs, 400);
+    }
+});
+
+test('hold fires once at the threshold and keeps the original aim until release', t => {
+    t.mock.timers.enable({apis:['setTimeout']});
+    let now = 0;
+    const choices = [];
+    const input = new HoldSwitch(400, (held, {aim, gesture}) => choices.push({held, aim, gesture}), () => now);
+    input.start('first');
+    input.start('repeat');
+    now = 399;
+    t.mock.timers.tick(400); // An early timer needs another tick.
+    assert.equal(choices.length, 0);
+    now++;
+    t.mock.timers.tick(1);
+    assert.deepEqual(choices, [{held:true, aim:'first', gesture:{type:'hold', duration_ms:null}}]);
+    input.start('still down');
+    now = 700;
+    input.release();
+    input.release();
+    t.mock.timers.tick(1000);
+    assert.equal(choices.length, 1);
+    assert.equal(choices[0].gesture.duration_ms, 700);
+});
+
+test('release handles taps, a delayed threshold callback and cancelled presses', t => {
+    t.mock.timers.enable({apis:['setTimeout']});
+    let now = 0;
+    const choices = [];
+    const input = new HoldSwitch(400, (held, {gesture}) => choices.push([held, gesture]), () => now);
+    input.start();
+    now += 399;
+    input.release();
+    input.start();
+    now += 400;
+    input.release();
+    input.start();
+    input.cancel();
+    now += 500;
+    t.mock.timers.tick(500);
+    input.release();
+    assert.deepEqual(choices, [
+        [false, {type:'tap', duration_ms:399}],
+        [true, {type:'hold', duration_ms:400}],
+    ]);
+});
 
 test('one switch is opt-in and both rotation counts default to 1.5', () => {
     const read = query => switchTiming(new URLSearchParams(query));

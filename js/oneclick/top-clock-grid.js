@@ -1,7 +1,7 @@
 import {CLOCK_IDS} from './engine/session.mjs';
 import {key_chars, n_pred} from './kconfig.js';
 import {theme, rankedLayout} from './theme.js';
-import {Clock, draw_card, getFontFamily, switchHeading} from './widgets.js';
+import {Clock, caption, draw_card, getFontFamily, switchHeading} from './widgets.js';
 
 // The clock label in the engine remains the exact text to commit.
 export function predictionLabel(state, item) {
@@ -75,12 +75,17 @@ export class TopClockGrid {
 
     update(state) {
         const {keygrid, clockface_canvas, clockhand_canvas} = this.keyboard;
-        const width = clockface_canvas.screen_width;
-        const height = keygrid.predictionHeight;
+        const width = keygrid.predictionWidth || clockface_canvas.screen_width;
+        const height = keygrid.predictionWidth ? clockface_canvas.screen_height : keygrid.predictionHeight;
         for (const layer of [clockface_canvas, clockhand_canvas]) {
             layer.ctx.clearRect(0, 0, width, height);
         }
         this.wordClocks.clear();
+        if (keygrid.predictionWidth) {
+            this.drawColumn(state, predictionRows(state, 1)[0]);
+            this.drawActions(state);
+            return;
+        }
         const rows = predictionRows(state, keygrid.predictionRows);
         const rowHeight = height / rows.length;
         const header = keygrid.groupHeaderHeight;
@@ -99,6 +104,59 @@ export class TopClockGrid {
             }
         }
         this.drawActions(state);
+    }
+
+    // Lay out the same logical clocks vertically. The EOW menu pairs two
+    // equal columns, one for words and one for the Space actions.
+    drawColumn(state, groups, actions = false) {
+        const {keygrid, clockface_canvas: face, clockhand_canvas: hand, focus} = this.keyboard;
+        const {ctx, screen_height: height} = face;
+        const width = state.eow?.view === 'menu' ? face.screen_width / 2 : keygrid.predictionWidth;
+        const left = actions ? width : 0;
+        const header = keygrid.groupHeaderHeight;
+        const gap = keygrid.y_positions[0][0] - header;
+        const title = groups[0]?.title ?? 'Words';
+        if (focus) caption(ctx, title.toUpperCase(), left + gap, header / 2, header * .4, width - 2 * gap);
+        else switchHeading(ctx, actions ? 'Space' : 'Enter', title, actions ? theme.hand.letter : theme.hand.word,
+            left + gap, header / 2, width - 2 * gap, header);
+
+        const count = groups.reduce((n, group) => n + group.ids.length, 0);
+        if (!count) return;
+        // Large Likely lists read down the first column, then the second.
+        const columns = Math.min(keygrid.predictionColumns, Math.ceil(count / 9));
+        const rows = Math.ceil(count / columns);
+        const section = Math.min(header * .6, height / rows * .5);
+        const labels = columns === 1 ? groups.slice(1).filter(g => g.title).length : 0;
+        const pitch = (height - header - gap - labels * section) / rows;
+        const h = pitch - gap, w = (width - gap) / columns - gap;
+        const radius = Math.min(h * .3, w * .104);
+        let offset = header + gap, slot = 0;
+        for (const group of groups) {
+            if (slot && group.title && columns === 1) {
+                const y = offset + slot * pitch + (section - gap) / 2;
+                caption(ctx, group.title.toUpperCase(), left + gap, y, section * .56, w);
+                offset += section;
+            }
+            for (const id of group.ids) {
+                const x = left + gap + Math.floor(slot / rows) * (w + gap);
+                const y = offset + (slot % rows) * pitch;
+                slot++;
+                const item = (actions ? state.letters : state.words).clocks[id];
+                if (!item.active) continue;
+                draw_card(ctx, x, y, w, h);
+                const label = actions ? item.label : predictionLabel(state, item);
+                const r = group.preview ? Math.min(radius, w * .075) : radius;
+                const clock = new Clock(face, hand, x + r * 1.8, y + h / 2, r, label, !actions);
+                clock.card_label = true;
+                clock.text_gap = 1.72;
+                // Keep small, dense lists readable without shrinking the clocks.
+                clock.text_scale = Math.max(1.08, Math.min(32, h * .48, w * .11) / r);
+                clock.text_max_width = w * (group.preview ? .45 : .96) - r * (1.8 + clock.text_gap);
+                clock.stale = !actions && this.stale;
+                if (group.preview) group.preview(ctx, state.eow.more_preview, x, y, w, h, clock.label_colour);
+                this.drawChoice(clock, item);
+            }
+        }
     }
 
     drawGroup(state, group, left, top, pitch, height) {
@@ -133,7 +191,7 @@ export class TopClockGrid {
             clock.text_scale = 0.94;
             clock.text_max_width = w * 0.92;
             clock.stale = this.stale;
-            this.drawWord(clock, item);
+            this.drawChoice(clock, item);
         }
     }
 
@@ -153,14 +211,15 @@ export class TopClockGrid {
             clock.text_gap = 1.65;
             clock.text_max_width = width - radius * 4;
             clock.stale = this.stale;
-            this.drawWord(clock, item);
+            this.drawChoice(clock, item);
         }
     }
 
-    drawWord(clock, item) {
+    drawChoice(clock, item) {
         clock.angle = item.angle;
         clock.draw_face();
         clock.draw_hand();
-        this.wordClocks.set(item.id, clock);
+        if (clock.is_word_clock) this.wordClocks.set(item.id, clock);
+        else this.clocks[item.id] = clock;
     }
 }

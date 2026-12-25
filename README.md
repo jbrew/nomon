@@ -28,13 +28,19 @@ Top5, Top6 and Likely rank completions and whole words together using the same 0
 
 For **Likely**, `words` sets the total number of predictions from sentence start through every word, including after a commit or Undo. Choose an integer from 1 to 18. [`?layout=likely`](http://127.0.0.1:8000/html/oneclick.html?layout=likely) shows three predictions when `words` is omitted or invalid. Top5 and Top6 ignore `words`.
 
-The highest-scoring distinct words appear in descending order, left to right and then down the rows. All predictions can share the same next letter. If the predictor returns fewer eligible words than requested, the keyboard shows all available choices. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction.
+The highest-scoring distinct words appear in descending order, left to right and then down the rows by default. All predictions can share the same next letter. If the predictor returns fewer eligible words than requested, the keyboard shows all available choices. After the first letter press, **As typed** shows the quoted literal spelling separately, even when it matches a prediction.
 
 Experiment reports set `words_per_letter` to `null` for all three ranked layouts. The `likely_count` field records the configured total for Likely and is `null` for other layouts. Each action's `enter_clocks` lists the actual choices, including controls.
 
+### Predictions on the left
+
+Add `&predictionPosition=left` to Top, Top5, Top6, Likely, EOW or Spin. Try [Spin with tap and hold](http://127.0.0.1:8000/html/oneclick.html?layout=spin&switches=1&mode=hold&predictionPosition=left) or [EOW with two switches](http://127.0.0.1:8000/html/oneclick.html?layout=eow&predictionPosition=left). The option works with all switch modes. Omit it or use `predictionPosition=top` to return to the default. Original keeps its predictions in the letter boxes.
+
+Read predictions from top to bottom. Likely uses a second column for lists longer than nine choices, counting the quoted spelling. The letter grid stays fixed as choices change. In the EOW menu, word choices appear on the left and actions on the right. Placement leaves prediction ranking, clock speeds and selection timing unchanged. Human trial reports record `prediction_position` as `left`, `top` or `inline`.
+
 ### Switches and Undo
 
-In two-switch mode, the blue **Space** and green **Enter** headings match the default clock colors. Original shows both headings above its mixed grid. The other layouts show each heading above its group. In single-switch mode, use Space for the group with orange targets.
+In two-switch mode, the blue **Space** and green **Enter** headings match the default clock colors. Original shows both headings above its mixed grid. The other layouts show each heading above its group. With one switch you can [alternate focus or use taps and holds](#using-space-as-the-only-switch).
 
 While QuickClick is updating predictions, you can keep spelling. Word choices are unavailable until the current predictions arrive. Any old choices still visible turn grey immediately. QuickClick ignores Enter during this wait and discards replies for earlier input. A held Enter key cannot select the next word automatically.
 
@@ -48,7 +54,7 @@ In Top, Top5, Top6 and Likely, **Undo** stays in the lower right. In two-switch 
 
 QuickClick learns your click timing when you select a word. Each word you undo also reverses its timing update, even if you undo several words in succession. Clearing an unfinished spelling leaves the learned timing unchanged. Selecting Restore trains the model with the new press.
 
-When Undo removes a committed word, QuickClick offers it again in a word prediction slot. Select that clock to put the word back. For example, Original shows **↶ coffee** in the **C** box. The other layouts show **Restore “coffee”**. In two-switch mode choose the word with Enter. In single-switch mode press Space when the word clocks have focus.
+When Undo removes a committed word, QuickClick offers it again in a word prediction slot. Select that clock to put the word back. For example, Original shows **↶ coffee** in the **C** box. The other layouts show **Restore “coffee”**. Choose it like any other prediction with Enter, a hold, or a press during word focus.
 
 If the word is already in the main predictions, it keeps its position. Otherwise QuickClick uses a spare prediction slot or makes room within the layout’s limit.
 
@@ -81,7 +87,7 @@ See [local letter models](js/oneclick/engine/README.md#local-letter-models) for 
 
 ### Letter click scoring
 
-Use `uniformWeight` on any QuickClick layout in either switch mode. For example, [Likely with 1% uniform weight](https://quickclick.imagineville.org/?layout=likely&words=3&uniformWeight=0.01) scores each letter press with 99% of the learned Gaussian timing model and 1% uniform probability over the rotation. This limits the effect of a very early or late press. It applies before combining repeated spellings. Enter and menu selections are unchanged.
+Use `uniformWeight` on any QuickClick layout in every switch mode. For example, [Likely with 1% uniform weight](https://quickclick.imagineville.org/?layout=likely&words=3&uniformWeight=0.01) scores each letter press with 99% of the learned Gaussian timing model and 1% uniform probability over the rotation. This limits the effect of a very early or late press. It applies before combining repeated spellings. Enter and menu selections are unchanged.
 
 Use a fraction from 0 to 1. Zero uses Gaussian timing alone. At 1, all letters receive equal likelihood. Missing, empty or invalid values use the layout default, 0.01 for Spin and 0 elsewhere. Try [Spin with Gaussian scoring](https://quickclick.imagineville.org/?layout=spin&uniformWeight=0) or [EOW with 1% uniform weight](https://quickclick.imagineville.org/?layout=eow&uniformWeight=0.01).
 
@@ -111,9 +117,9 @@ At a word boundary, the list beside **More** previews up to four additional pred
 
 [EOW](https://quickclick.imagineville.org/?layout=eow) uses Local Hybrid to place the letter hands as soon as you press Space. TextSlinger still uses the sentence and your presses to predict words. To try [the previous EOW letter placement](https://quickclick.imagineville.org/?layout=eow&letterModel=bigram), add `letterModel=bigram`.
 
-To try the experimental [Bonaker letter timing at speeds 2 and 5](https://quickclick.imagineville.org/?layout=eow&switches=2&letterSpeed=2&wordSpeed=5&letterPhase=bonaker) after deployment, add `letterPhase=bonaker` to two-switch EOW at letter speed 2. This gives the most likely letter more time to reach noon. All letter hands move together, keeping their relative spacing. The first noon crossing for the highest-ranked letter is 3.98 seconds after placement at word start, 4.18 seconds during spelling and 3.54 seconds during **Spell again**. You can press on any crossing. Other letter speeds, one-switch mode and URLs without this option retain the original phases.
+To try the experimental [Bonaker letter timing at speeds 2 and 5](https://quickclick.imagineville.org/?layout=eow&switches=2&letterSpeed=2&wordSpeed=5&letterPhase=bonaker) after deployment, add `letterPhase=bonaker` to EOW at letter speed 2 with two switches or tap and hold. This gives the most likely letter more time to reach noon. All letter hands move together, keeping their relative spacing. The first noon crossing for the highest-ranked letter is 3.98 seconds after placement at word start, 4.18 seconds during spelling and 3.54 seconds during **Spell again**. You can press on any crossing. Other letter speeds, alternating focus and URLs without this option retain the original phases.
 
-For [combined Bonaker timing](https://quickclick.imagineville.org/?layout=eow&switches=2&letterSpeed=2&wordSpeed=5&letterPhase=bonaker&wordPhase=bonaker), also add `wordPhase=bonaker`. At word speed 5 this shifts the Enter clocks and both menu rows in two-switch EOW. Each row keeps the spacing between its clocks. You can use either option independently. The combined schedule assumes menu choices take about as long to prepare as word predictions. The standard layout remains the default.
+For [combined Bonaker timing](https://quickclick.imagineville.org/?layout=eow&switches=2&letterSpeed=2&wordSpeed=5&letterPhase=bonaker&wordPhase=bonaker), also add `wordPhase=bonaker`. At word speed 5 this shifts the Enter clocks and both menu rows in EOW with two switches or tap and hold. Each row keeps the spacing between its clocks. You can use either option independently. The combined schedule assumes menu choices take about as long to prepare as word predictions. The standard layout remains the default.
 
 | Menu | Enter selects | Space selects |
 | --- | --- | --- |
@@ -130,17 +136,33 @@ If you type more letters than on the previous pass, the two spellings may be out
 
 Each letter starts two TextSlinger searches in parallel. The main search requests up to 200 mixed candidates. The End of word menu requests up to seven complete words. The menu excludes the three main predictions and any duplicate of the literal, then fills spare slots with exact-length words from the main response. After selecting End of word, the keyboard waits up to two seconds for any outstanding complete search. On failure or timeout it uses the available mixed results. The legacy API uses only its existing exact-length list. A late reply cannot move an open menu's clocks.
 
-With `switches=1`, Space alternates between the two groups. Word choices have focus first inside the menu when available. In human experiment reports, menu openings record `menu_wait_ms` and `menu_source`. Menu selections record the Space actions in `space_clocks` and their rotation period in `space_period_s`. Each TextSlinger word request records its `lane`, search settings (`word_config`) and candidate limit (`nbest`).
+With alternating focus, word choices have focus first inside the menu when available. In human experiment reports, menu openings record `menu_wait_ms` and `menu_source`. Menu selections record the Space actions in `space_clocks` and their rotation period in `space_period_s`. Each TextSlinger word request records its `lane`, search settings (`word_config`) and candidate limit (`nbest`).
 
 ### Setting letter and word clock speeds
 
 Use [Likely with three predictions at speeds 2 and 5](http://127.0.0.1:8000/html/oneclick.html?layout=likely&words=3&switches=2&letterSpeed=2&wordSpeed=5) to try the two-switch experiment settings. Space selects letters (4.92 seconds per rotation). Enter selects predictions, the literal, Undo or Settings (3.64 seconds per rotation).
 
-All layouts accept `letterSpeed` and `wordSpeed` in either switch mode. Use integers from 1 to 20. Higher values turn faster. The toolbar always shows both speeds. Omitted or invalid speeds fall back independently to 2 for letters and 3 for words in Spin, or 5 for both in other layouts. Only `switches=1` enables timed focus changes.
+All layouts accept `letterSpeed` and `wordSpeed` in every switch mode. Use integers from 1 to 20. Higher values turn faster. The toolbar always shows both speeds. Omitted or invalid speeds fall back independently to 2 for letters and 3 for words in Spin, or 5 for both in other layouts.
 
 The toolbar updates the URL as you adjust each speed. In Settings, select **Done** to keep the changes or rest for 20 seconds to cancel. Human trials record the starting speeds as `initial_speed_index` and `initial_word_speed_index`, and each action records `speed_index` and `word_speed_index`.
 
 ### Using Space as the only switch
+
+#### Tap and hold
+
+Add `switches=1&mode=hold` to any QuickClick layout. Try [Spin](http://127.0.0.1:8000/html/oneclick.html?layout=spin&switches=1&mode=hold) or [EOW](http://127.0.0.1:8000/html/oneclick.html?layout=eow&switches=1&mode=hold). Press and release Space once to dismiss the welcome screen.
+
+Both groups keep turning. **Start every press at noon.** QuickClick scores the clock positions at the start of the press, even if the hands move past noon before the action registers.
+
+- **Tap** Space for a letter or an EOW menu action. Release before the threshold to make the selection.
+- **Hold** Space for a word or any other Enter clock. The choice registers at **400 ms** by default. Release when **Hold** flashes. Releasing or continuing to hold adds no extra press.
+- In EOW, hold for **More** or **End of word**, then tap for an action or hold for a word. In layouts with an idle Settings clock, hold for **Settings** after ten seconds of rest. Inside Settings, tap to change an option and hold for **Done**.
+
+Set `holdMs` to a positive whole number of milliseconds, for example `holdMs=250` or `holdMs=600`. Rotation counts have no effect in this mode. Physical Enter and key repeats are ignored. Losing focus cancels a pending press. If predictions are grey at the start of a hold, wait for the new choices and hold again.
+
+Human trials record `switches: 1`, `switch_mode: "hold"` and `hold_ms`. Each action records the logical `key`, `physical_key: "space"`, `key_down_ms` and `at_ms` (when the action registered). The `gesture` object contains `type` and `duration_ms`. A hold's duration is null until release.
+
+#### Alternating focus
 
 Add `switches=1` to any layout. Try [Likely with three predictions](http://127.0.0.1:8000/html/oneclick.html?layout=likely&switches=1) or [Original with two predictions per letter](http://127.0.0.1:8000/html/oneclick.html?words=2&switches=1). The same setting works with `layout=top`, `layout=top5` and `layout=top6`. Omitting `switches` or using `switches=2` keeps the usual Space and Enter controls.
 
@@ -149,7 +171,7 @@ Add `switches=1` to any layout. Try [Likely with three predictions](http://127.0
 3. After a prediction or **As typed**, focus stays on words. While the next menu loads, the targets turn grey and Space is ignored. Each new menu gets a full word window, so you can select consecutive words.
 4. Wait through a word window to resume spelling. Undo returns to letters immediately. Enter and key repeats are ignored in single-switch mode.
 
-#### Timing the two groups
+##### Timing the two groups
 
 Each group gets 1½ rotations of focus by default. Spin starts at speeds 2 and 3. Other layouts start both groups at speed 5 (5.48 seconds of focus each). Over the active group's last quarter-turn, its clocks fade toward grey as the other group's clocks brighten. The noon targets switch instantly when Space changes groups. Both groups keep turning at their own speeds. For windows shorter than a quarter-turn, the fade lasts the whole window. The keyboard keeps old predictions grey until the new ones arrive.
 
@@ -164,7 +186,7 @@ Higher speeds give shorter rotations. Each rotation count accepts positive decim
 
 Try [Likely with faster words and extra time for letters](http://127.0.0.1:8000/html/oneclick.html?layout=likely&switches=1&letterSpeed=5&wordSpeed=10&letterRotations=1.5&wordRotations=1). The letter window lasts 137 frames (5.48 seconds) and the word window lasts 56 frames (2.24 seconds) at the normal 40 ms frame interval.
 
-#### Opening Settings with Space
+##### Opening Settings with Space
 
 In EOW, open **More** or **End of word** and select **Settings** when the action clocks are active. Spin has no Settings clock. In the other layouts with Settings, let a full word window pass without pressing Space. When focus returns to letters, **Settings** appears in grey even if Undo is hidden. The keyboard redistributes the word clocks while they are inactive. The next time the word targets turn orange, press Space at noon on Settings. It stays available on subsequent word windows until you press Space.
 
@@ -174,7 +196,7 @@ From the start of letter focus at the default speeds, Settings appears after abo
 
 In Bloom, use Space to change either speed or adjust either rotation count in quarter turns. Sample clocks show the new speeds and the rotation cards show the resulting focus durations. The adjustment clocks always run at speed 3. Select **Done** to save the settings in the URL or rest for 20 seconds to cancel. Both paths resume letter entry. You can also adjust either speed directly in the toolbar.
 
-Single-switch human trials record `switches`, `initial_speed_index` (letters), `initial_word_speed_index`, `letter_rotations` and `word_rotations`. The shared `rotations` field is null when the two starting counts differ. Each press records `physical_key`, `focus`, `speed_index` (letters), `word_speed_index` and both current rotation counts. The `key` field retains its logical meaning for analysis, with `space` for letter actions and `enter` for word actions. The automated phrase driver still assumes two switches.
+Human trials with alternating focus record `switches`, `initial_speed_index` (letters), `initial_word_speed_index`, `letter_rotations` and `word_rotations`. The shared `rotations` field is null when the two starting counts differ. Each press records `physical_key`, `focus`, `speed_index` (letters), `word_speed_index` and both current rotation counts. The `key` field retains its logical meaning for analysis, with `space` for letter actions and `enter` for word actions. The automated phrase driver still assumes two switches.
 
 ### Prediction server
 

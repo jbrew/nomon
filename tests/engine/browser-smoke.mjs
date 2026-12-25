@@ -1,6 +1,8 @@
 import {checkRowColumn} from './rowcol-browser.mjs';
 // Real page, real Keyboard, fixed WebSocket and legacy HTTP prediction responses. No live LM required.
 import {checkSingleSwitch} from './single-switch-browser.mjs';
+import {checkHoldSwitch} from './hold-switch-browser.mjs';
+import {checkLeftPredictions} from './left-predictions-browser.mjs';
 import {checkEow} from './eow-browser.mjs';
 import {checkSpin} from './spin-browser.mjs';
 import assert from 'node:assert/strict';
@@ -89,19 +91,20 @@ async function mockTextSlinger(page, model, requests, wordList) {
  return state;
 }
 
-async function aimAt(page, id){
-  await page.evaluate(id=>{
+async function aimAt(page, id, group = 'words'){
+  await page.evaluate(({id, group})=>{
    const s=testKeyboard.engine_snapshot;
    // Generate explicit frames as the browser does; keep time under test control.
-   const ticks=(Math.floor(s.words.num_divs_time/2)-s.words.phases[id]+s.words.num_divs_time)%s.words.num_divs_time;
+   const g=s[group];
+   const ticks=(Math.floor(g.num_divs_time/2)-g.phases[id]+g.num_divs_time)%g.num_divs_time;
    let time=Math.max(s.words.latest_time,s.letters.latest_time);
    for(let i=0;i<ticks;i++){
     time+=0.04;testKeyboard.now=()=>time;testKeyboard.animate();
    }
-   const w=testKeyboard.engine_snapshot.words;
+   const w=testKeyboard.engine_snapshot[group];
    const pressTime=w.latest_time+w.period/2-w.phases[id]*w.period/w.num_divs_time;
    testKeyboard.now=()=>pressTime;
-  },id);
+  },{id, group});
  }
 
 async function checkKeyboard(browser, mode, experiment = false) {
@@ -769,10 +772,12 @@ try {
  browser=await chromium.launch({headless:true,...(process.env.QUICKCLICK_BROWSER_CHANNEL?{channel:process.env.QUICKCLICK_BROWSER_CHANNEL}:{})});
  await checkRowColumn(browser, `http://127.0.0.1:${server.address().port}`);
  await checkModuleURLs('rowcol.html');
+ await checkLeftPredictions(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkSwitchCues(browser);
  await checkSpin(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkEow(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkSingleSwitch(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
+ await checkHoldSwitch(browser, `http://127.0.0.1:${server.address().port}`, mockTextSlinger, aimAt);
  await checkTopLayout(browser, 'likely');
  await checkTopLayout(browser, 'top6');
  await checkTopLayout(browser, 'top5');

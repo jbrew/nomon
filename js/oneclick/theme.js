@@ -125,7 +125,10 @@ const requestedModel = params.get('letterModel');
 export const letterModel = ['bigram', 'trigram', 'hybrid'].includes(requestedModel) ? requestedModel : defaultLetterModel;
 export const wordSpeedLabel = layout === 'eow' ? 'Word & menu speed' : 'Word speed';
 export const topLayout = layout !== 'inline';
+// Placement only affects layouts with a separate prediction area.
+export const predictionPosition = !topLayout ? 'inline' : params.get('predictionPosition') === 'left' ? 'left' : 'top';
 export const switchHeadings = layout === 'eow' || layout === 'spin';
+export const holdMode = params.get('switches') === '1' && params.get('mode') === 'hold';
 const search = params.get('spinSearch');
 export const spinSearch = spinSearches.includes(search) ? search : spinDefaults.search;
 const spinCount = (value, fallback) => /^[1-4]$/.test(value) ? Number(value) : fallback;
@@ -294,7 +297,7 @@ if (typeof document !== 'undefined' && topLayout) {
     const wordLabel = document.querySelector('label[for="word_speed_slider"] b');
     if (wordLabel) wordLabel.textContent = wordSpeedLabel;
     const locationHint = document.getElementById('prediction-location');
-    if (locationHint) locationHint.textContent = 'above the letters';
+    if (locationHint) locationHint.textContent = predictionPosition === 'left' ? 'to the left of the letters' : 'above the letters';
 }
 if (typeof document !== 'undefined' && theme.name !== 'classic') {
     document.documentElement.classList.add('theme-' + theme.name);
