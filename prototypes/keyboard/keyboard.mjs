@@ -14,7 +14,7 @@ const LONG = 0.35, AFTER_DOUBLE = 0.15; // how long after a second tap could com
 
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search);
 const choose = (name, options) => options.includes(params.get(name)) ? params.get(name) : options[0];
-const switches = Number(choose('switches', ['1', '2'])), order = choose('order', ['soonest', 'spread']);
+const switches = Number(choose('switches', ['1', '2'])), order = choose('order', ['soonest', 'balanced', 'spread']);
 const guesses = choose('guesses', ['list', 'textslinger', 'smollm2']), double = choose('double', ['off', '0.3', '0.5', '0.8']);
 const within = double === 'off' ? null : Number(double); // seconds from one tap to the next
 let speed = /^([1-9]|1\d|20)$/.test(params.get('speed')) ? Number(params.get('speed')) : 2;
@@ -50,12 +50,35 @@ function showWords() {
         clock.el.classList.add(kind);
         return clock;
     });
-    const guess = document.createElement('span'), caret = document.createElement('span');
-    guess.className = 'guess';
-    guess.textContent = typer.presses.length ? typer.choices[0]?.text ?? '' : '';
-    caret.className = 'caret';
-    $('text').replaceChildren(typer.text, caret, guess);
+    if (!isTyping()) $('written').textContent = typer.text;
+    document.querySelector('.guess').textContent = !isTyping() && typer.presses.length ? typer.choices[0]?.text ?? '' : '';
 }
+
+const isTyping = () => document.activeElement === $('written');
+
+// Clicking in the text and typing goes anywhere at once. The clocks and guesses follow each letter.
+$('written').oninput = () => {
+    tapped = null;
+    typer.type($('written').textContent, now());
+    recorder.add('typed', {at: ms(now()), letters: typer.presses.length});
+    showWords();
+};
+$('written').onkeydown = e => {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.preventDefault();
+    $('written').blur();
+};
+$('written').onblur = () => {
+    rest.close();
+    typer.place(now());
+    showWords();
+};
+$('text').onclick = e => {
+    if (e.target === $('written')) return;
+    $('written').focus();
+    getSelection().selectAllChildren($('written'));
+    getSelection().collapseToEnd();
+};
 
 function letter(time) {
     if (within !== null && tapped !== null && time - tapped <= within) return takeBack(time);
@@ -85,6 +108,8 @@ function word(time, seconds) {
 }
 
 const rest = new RestMenu([['Slower', () => setSpeed(speed - 1)], ['Faster', () => setSpeed(speed + 1)]]);
+
+rest.paused = isTyping;
 
 const isLong = () => pressed !== null && now() - pressed >= LONG;
 

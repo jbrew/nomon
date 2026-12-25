@@ -65,6 +65,29 @@ test('expected words move the clocks at the start of a word, and leave them alon
     assert.equal(asked.at(-1), 'zebra ');
 });
 
+test('typing on an ordinary keyboard goes anywhere in the text, and its letters count as sure presses', () => {
+    const asked = [], typer = new Typer(new WordGuesser(unigrams), {seed: 1, onWord: text => asked.push(text)});
+    typer.start(0);
+    typer.type('Would you like some cof', 1);
+    assert.equal(typer.text, 'Would you like some ');
+    assert.equal(typer.choices[0].text, 'coffee');
+    assert.deepEqual(asked, ['', 'Would you like some ']);
+    typer.type('Would you like some coff', 2);
+    assert.equal(asked.length, 2, 'letters of the same word ask nothing');
+    typer.expect([['coffin', 0.9]], 2.2);
+    assert.equal(typer.choices[0].text, 'coffin', 'the context still counts once letters are typed');
+    const {timing, lead} = structuredClone({timing: typer.timing, lead: typer.lead});
+    typer.write('coffee', 3);
+    assert.deepEqual(structuredClone({timing: typer.timing, lead: typer.lead}), {timing, lead}, 'typed letters say nothing about presses');
+    typer.type('Would you', 4);
+    assert.equal(typer.text, 'Would ');
+    assert.equal(asked.at(-1), 'Would ');
+    typer.undo(5);
+    typer.undo(6);
+    assert.equal(typer.text, '');
+    assert.equal(typer.learned.length, 0);
+});
+
 test('lateness is counted from the nearest noon', () => {
     assert.ok(Math.abs(lateness(10.1, 5, 5) - 0.1) < 1e-9);
     assert.ok(Math.abs(lateness(9.9, 5, 5) + 0.1) < 1e-9);
@@ -291,6 +314,28 @@ test('a recording says how late each press was for the clock it was meant for', 
     assert.equal(aimed([...lines, lines[8], double]).length, 3, 'a double tap undoes a word, and its first tap was no letter');
     assert.equal(aimed([...lines, lines[8], lines[9], double]).length, 6, 'or clears the spelling');
     assert.equal(aimed([...lines, lines[8], undo]).length, 6, 'clearing a word leaves the one before it');
+});
+
+test('letters typed on an ordinary keyboard are no presses of a switch', () => {
+    const late = [...alphabet].map(() => 0.1), letter = {type: 'letter', period_s: 5, late_s: late};
+    const chosen = {type: 'word', period_s: 4, offered: [{text: 'cat', kind: 'whole'}], late_s: [0.05], chosen: 0};
+    const session = {type: 'session', prototype: 'keyboard'};
+    assert.equal(aimed([session, letter, {type: 'typed', letters: 2}, letter, chosen]).length, 2);
+    assert.equal(aimed([session, letter, {type: 'typed', letters: 0}, chosen]).length, 1);
+});
+
+test('the balanced placement starts with the likeliest, keeps likely clocks apart, and more so for less precise presses', () => {
+    guesser.reset();
+    const chances = guesser.nextLetters(), ranked = chances.map((_, i) => i).sort((a, b) => chances[b] - chances[a]);
+    const gap = sd => {
+        const noon = orders.balanced(chances, {period: 4.92, lead: 0.8, sd});
+        assert.ok(noon.every(x => x >= 0.8 && x < 0.8 + 4.92));
+        const likely = ranked.slice(0, 5).map(i => noon[i]).sort((a, b) => a - b);
+        assert.equal(noon[ranked[0]], 0.8);
+        return Math.min(...likely.slice(1).map((x, i) => x - likely[i]));
+    };
+    assert.ok(gap(0.05) > 0.1);
+    assert.ok(gap(0.2) > 1.5 * gap(0.05));
 });
 
 test('the summary has the middle press, and how near it nine of ten are', () => {

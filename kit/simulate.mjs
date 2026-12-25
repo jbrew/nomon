@@ -34,7 +34,7 @@ export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, lo
     // pressed: how late a person's presses for letters were, to use in place of sd
     const random = randomFrom(seed), list = text ?? Array.from({length: words}, () => ({word: drawWord(random), next: []}));
     const {middle: mean, within} = pressed ? summary(pressed) : {middle: 0.05};
-    const timing = new Timing({mean, sd: pressed ? within / 1.645 : sd}), lead = new Lead(); // nine of ten are within 1.645 sd
+    const isSoon = order !== 'spread', timing = new Timing({mean, sd: pressed ? within / 1.645 : sd}), lead = new Lead(); // nine of ten are within 1.645 sd
     const off = pressed ? () => pressed[Math.floor(random.uniform() * pressed.length)] - mean : () => sd * random.normal();
     // Time to find a clock varies from press to press, and is never under half the usual
     const looking = () => Math.max(look / 2, look * Math.exp(0.3 * random.normal()));
@@ -43,8 +43,8 @@ export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, lo
     const pressWord = (slot, slots) => {
         const ready = looking(), place = slot / slots * wordPeriod, first = switches === 1 ? Math.max(0.7, lead.seconds) : lead.seconds;
         // With one switch the word clocks start when the long press does
-        let noon = switches === 1 ? ready + first + place : order === 'soonest' ? first + place : random.uniform() * wordPeriod;
-        while (noon < ready) noon += order === 'soonest' ? wordPeriod + first : wordPeriod;
+        let noon = switches === 1 ? ready + first + place : isSoon ? first + place : random.uniform() * wordPeriod;
+        while (noon < ready) noon += isSoon ? wordPeriod + first : wordPeriod;
         time += noon;
         presses++;
         return Math.abs(off()) <= wordPeriod / slots / 2;
@@ -78,7 +78,7 @@ export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, lo
                 continue;
             }
             if (!n) spelled++;
-            const chances = guesser.nextLetters(), noon = orders[order](chances, {period, lead: lead.seconds, turn, seed});
+            const chances = guesser.nextLetters(), noon = orders[order](chances, {period, lead: lead.seconds, turn, seed, sd: timing.sd});
             const ready = looking(), due = noon[alphabet.indexOf(word[n])];
             let reached = due;
             while (reached < ready) reached += period;
@@ -94,7 +94,7 @@ export function simulate({order, period = 4.92, wordPeriod = 3.64, sd = 0.12, lo
     return {wpm: chars / 5 / (time / 60), wrong: wrong / list.length, letter: letterTime / letters, presses: presses / list.length, lead: lead.seconds};
 }
 
-const DESIGNS = [[2, 'spread'], [2, 'soonest'], [1, 'soonest']], RUNS = 10;
+const DESIGNS = [[2, 'spread'], [2, 'soonest'], [2, 'balanced'], [1, 'soonest'], [1, 'balanced']], RUNS = 10;
 
 // The average of several runs, because in one run of 400 words the wrong words vary by a percent or two
 function average(options) {
@@ -105,7 +105,7 @@ function average(options) {
 function print({switches, order, period, look, tries, ...typist}, name) {
     const r = average({switches, order, period, look, tries, ...typist});
     console.log(`${switches}         ${order.padEnd(8)} ${period.toFixed(2)}s  ${name}  ${look}s   ${tries}      ${r.wpm.toFixed(1).padStart(5)}     ${(100 * r.wrong).toFixed(1).padStart(4)}%   ${r.letter.toFixed(2)}      ${r.presses.toFixed(2)}` +
-        (order === 'soonest' ? `   lead settled at ${r.lead.toFixed(2)}s` : ''));
+        (order !== 'spread' ? `   lead settled at ${r.lead.toFixed(2)}s` : ''));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

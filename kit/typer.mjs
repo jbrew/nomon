@@ -32,7 +32,7 @@ export class Typer {
     // What is likely to come next, for the guesses from here on. The clocks move only if nobody can have read them yet.
     expect(words, time) {
         this.guesser.expect(words);
-        if (!this.presses.length && time - this.placedAt < 0.5) this.place(time);
+        if (this.presses.every(({typed}) => typed) && time - this.placedAt < 0.5) this.place(time);
     }
 
     get text() { return this.written.map(word => word + ' ').join(''); }
@@ -54,7 +54,7 @@ export class Typer {
         this.placedAt = time;
         this.chances = this.guesser.nextLetters().map((p, i) => this.shown[i] ? p : 0);
         const ids = this.chances.flatMap((p, i) => p ? [i] : []);
-        const wait = orders[this.order](ids.map(i => this.chances[i]), {period: this.period, lead: Math.max(this.wait, this.lead.seconds), turn: this.turn, seed: this.seed});
+        const wait = orders[this.order](ids.map(i => this.chances[i]), {period: this.period, lead: Math.max(this.wait, this.lead.seconds), sd: this.timing.sd, turn: this.turn, seed: this.seed});
         this.noon = this.chances.map(() => null);
         ids.forEach((id, k) => {this.noon[id] = time + wait[k];});
 
@@ -134,12 +134,31 @@ export class Typer {
         for (const [name, before] of Object.entries(this.learned.pop())) Object.assign(this[name], before);
     }
 
+    // Take a text from an ordinary keyboard. The letters of a word that no space follows count as presses that can't be mistaken.
+    type(text, time) {
+        const words = text.split(/\s+/).filter(Boolean), spelled = /\S$/.test(text) ? words.pop().toLowerCase() : '';
+        const changed = words.findIndex((word, i) => word !== this.written[i]), same = changed < 0 ? words.length : changed;
+        const isElsewhere = same < words.length || same < this.written.length;
+        this.written = words;
+        this.learned = [...this.learned.slice(0, same), ...words.slice(same).map(() => this.known())];
+        if (isElsewhere) this.start(time);
+        this.guesser.reset();
+        this.presses = [...spelled].filter(letter => alphabet.includes(letter)).map(letter => {
+            this.guesser.press([...alphabet].map(other => other === letter ? 1 : 1e-6));
+            return {typed: true, late: [...alphabet].map(other => other === letter ? this.timing.mean : null)};
+        });
+        this.place(time);
+    }
+
+    // What presses have taught so far
+    known() { return structuredClone({timing: this.timing, wordTiming: this.wordTiming, lead: this.lead}); }
+
     // Take the word as meant, and learn from the presses that spelled it
     write(word, time) {
-        this.learned.push(structuredClone({timing: this.timing, wordTiming: this.wordTiming, lead: this.lead}));
-        this.presses.forEach(({late, due, waited}, k) => {
+        this.learned.push(this.known());
+        this.presses.forEach(({typed, late, due, waited}, k) => {
             const id = alphabet.indexOf(word[k]);
-            if (id < 0 || late[id] === null || Math.abs(late[id] - this.timing.mean) > 4 * this.timing.sd) return;
+            if (typed || id < 0 || late[id] === null || Math.abs(late[id] - this.timing.mean) > 4 * this.timing.sd) return;
             this.timing.learn(late[id]);
             this.lead.learn(waited, due[id], this.period);
         });

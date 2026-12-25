@@ -14,7 +14,7 @@
         <a class="button back" href="../../" aria-label="Keyboards">←</a>
         <h1>Long press</h1>
         <label>Switches <select id="switches"><option value="1">1</option><option value="2">2</option></select></label>
-        <label>Likely letters <select id="order"><option value="soonest">first</option><option value="spread">far apart</option></select></label>
+        <label>Likely letters <select id="order"><option value="soonest">first</option><option value="balanced">balanced</option><option value="spread">far apart</option></select></label>
         <label>Guesses <select id="guesses"><option value="list">word list</option><option value="textslinger">TextSlinger</option><option value="smollm2">SmolLM2</option></select></label>
         <label>Double tap deletes <select id="double"><option value="off">off</option><option value="0.3">0.3 s</option><option value="0.5">0.5 s</option><option value="0.8">0.8 s</option></select></label>
         <output id="trouble" role="status"></output>
@@ -22,7 +22,7 @@
         <a class="button" href="../../presses/" target="presses">Presses</a>
     </header>
     <main>
-        <div id="text" role="log" aria-label="Text"></div>
+        <div id="text" class="field"><span id="written" role="textbox" aria-label="Text" contenteditable="plaintext-only" spellcheck="false" autocapitalize="none"></span><span class="caret"></span><span class="guess"></span></div>
         <div id="words"></div>
         <div id="letters"></div>
     </main>

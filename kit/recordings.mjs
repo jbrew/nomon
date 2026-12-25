@@ -28,6 +28,9 @@ export function aimed(lines) {
         else if (type === 'letter') {
             if ('wanted' in line) add('letter', late[alphabet.indexOf(line.wanted)], period);
             else letters.push(line);
+        } else if (type === 'typed') {
+            letters = new Array(line.letters).fill(null);
+            words = [];
         } else if (type === 'double') {
             // The first tap was recorded as a letter
             letters.pop();
@@ -38,7 +41,7 @@ export function aimed(lines) {
             const {text, kind} = line.offered[line.chosen];
             if (kind !== 'undo') {
                 words.push(out.length);
-                letters.forEach((letter, i) => add('letter', letter.late_s[alphabet.indexOf(text[i])], letter.period_s));
+                letters.forEach((letter, i) => {if (letter) add('letter', letter.late_s[alphabet.indexOf(text[i])], letter.period_s);});
                 add('word', late[line.chosen], period);
             } else if (!letters.length && words.length) out.length = words.pop();
             letters = [];

@@ -1,4 +1,4 @@
-// Listens to one or two switches: Space and Enter, or touches on two parts of the page.
+// Listens to one or two switches: Space and Enter, or touches on two parts of the page. A mouse isn't a switch.
 // Calls down(which, time) and up(which, time, seconds pressed), with which 0 or 1 and times as in now().
 
 export const now = () => performance.now() / 1000;
@@ -20,7 +20,7 @@ export function listen({down = () => {}, up = () => {}, count = 1, surfaces = [d
         since[which] = null;
         up(which, at(event), at(event) - start);
     };
-    const which = event => event.key in KEYS && KEYS[event.key] < count && !event.target.closest?.('a, button, select, input') ? KEYS[event.key] : null;
+    const which = event => event.key in KEYS && KEYS[event.key] < count && !event.target.closest?.('a, button, select, input, [contenteditable]') ? KEYS[event.key] : null;
     addEventListener('keydown', e => {
         if (which(e) === null) return;
         e.preventDefault();
@@ -30,13 +30,13 @@ export function listen({down = () => {}, up = () => {}, count = 1, surfaces = [d
     surfaces.forEach((surface, i) => {
         surface.style.touchAction = 'none';
         surface.addEventListener('pointerdown', e => {
-            if (e.button || e.target.closest('a, button, select, input, label')) return;
+            if (e.pointerType === 'mouse' || e.target.closest('a, button, select, input, label, .field')) return;
             e.preventDefault();
             surface.setPointerCapture(e.pointerId);
             press(i, e);
         }, options);
         for (const type of ['pointerup', 'pointercancel']) surface.addEventListener(type, e => release(i, e), options);
-        surface.addEventListener('contextmenu', e => e.preventDefault(), options);
+        surface.addEventListener('contextmenu', e => {if (since[i] !== null) e.preventDefault();}, options);
     });
     addEventListener('blur', e => since.forEach((_, i) => release(i, e)), options);
     return () => stop.abort();

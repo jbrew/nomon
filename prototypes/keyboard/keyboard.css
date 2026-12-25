@@ -4,6 +4,9 @@ label, .stepper { display: inline-flex; align-items: center; gap: 6px; }
 .stepper output { min-width: 2ch; text-align: center; }
 
 #text { padding: 8px 16px; font-size: clamp(20px, 4.5vh, 40px); overflow: hidden; display: flex; align-items: end; white-space: pre-wrap; }
+#text { cursor: text; }
+#written { outline: none; -webkit-user-select: text; user-select: text; }
+#written:focus + .caret { visibility: hidden; }
 #text .guess { color: var(--faint); }
 #text .caret { border-left: 3px solid var(--letter); height: 1.1em; margin: 0 1px; }
 

@@ -108,7 +108,8 @@ export class SmolLM2 {
     constructor(layers, onProgress = () => {}) {
         this.list = listWords(layers);
         this.onProgress = onProgress;
-        this.known = new Map();
+        this.known = new Map(); // answers, as promises
+        this.running = Promise.resolve();
     }
 
     get words() { return this.list.words; }
@@ -140,7 +141,10 @@ export class SmolLM2 {
     chances(text) {
         const left = text.trim();
         if (!this.known.has(left)) {
-            this.known.set(left, this.run(left).catch(error => {
+            // One at a time, because two at once stop the page
+            const answer = this.running.then(() => this.run(left));
+            this.running = answer.catch(() => {});
+            this.known.set(left, answer.catch(error => {
                 this.known.delete(left);
                 throw error;
             }));
