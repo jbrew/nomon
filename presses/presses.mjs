@@ -28,7 +28,7 @@ function strip(late) {
     return svg;
 }
 
-const signed = seconds => `${seconds < 0 ? '−' : '+'}${Math.abs(seconds).toFixed(2)} s`;
+const signed = seconds => `${['−', '', '+'][Math.sign(Math.round(seconds * 100)) + 1]}${Math.abs(seconds).toFixed(2)} s`;
 
 function table(lines) {
     const rows = Map.groupBy(aimed(lines), ({prototype, kind}) => `${NAMES[prototype] ?? prototype}, ${KINDS[kind]}`);
