@@ -18,7 +18,8 @@ main.choosing #letters { opacity: .15; }
 main.choosing #words { background: color-mix(in srgb, var(--word) 12%, var(--page)); }
 
 @media (max-aspect-ratio: 1) {
-    #words { --row: clamp(38px, 7vh, 58px); grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, var(--row)); }
+    #words { --row: clamp(38px, 7vh, 58px); grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, var(--row)); overflow-x: clip; }
+    #words .clock { margin-left: -1px; } /* the left column's line is past the edge */
     #words .literal { grid-area: 3 / 1; }
     #words .undo { grid-area: 3 / 2; }
 }
