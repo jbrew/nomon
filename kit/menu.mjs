@@ -87,6 +87,7 @@ export class RestMenu {
         }]));
         this.used = false;
         setInterval(() => {
+            if ('down' in document.body.dataset) this.last = now(); // a switch that is held isn't at rest
             const quiet = now() - this.last;
             if (this.used && !this.paused?.() && !this.open && quiet > REST) this.show();
             else if (this.open && quiet > REST + LEAVE) {
