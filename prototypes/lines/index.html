@@ -7,10 +7,11 @@
     <title>Opening lines</title>
     <link rel="icon" href="../../icon.png">
     <link rel="stylesheet" href="../../kit/kit.css">
+    <link rel="stylesheet" href="../../kit/board.css">
     <style>
         body { display: flex; flex-direction: column; height: 100dvh; }
-        main { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr; cursor: pointer; }
-        #line { padding: 16px; font-size: clamp(20px, min(4.4vw, 7vh), 44px); line-height: 1.75; font-weight: 600; min-height: 5em; border-bottom: 1px solid var(--line); }
+        main { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr; }
+        #line { padding: 16px; font-size: clamp(20px, min(4.4vw, 7vh), 44px); line-height: 1.75; font-weight: 600; min-height: 5em; }
         #line > span { color: color-mix(in srgb, var(--ink) 28%, var(--page)); }
         #line > .done { color: var(--ink); }
         [hidden] { display: none !important; }
@@ -18,41 +19,36 @@
         #line .now b { color: var(--letter); }
         #line .now u { text-decoration-color: var(--letter); text-underline-offset: .15em; color: var(--letter); }
         #line .now i { position: absolute; left: 0; top: 82%; font: 600 .5em/1 system-ui; font-style: normal; color: var(--word); white-space: nowrap; }
-        #letters { min-height: 0; display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: 2px; padding: 10px; }
-        #letters .clock { padding: 4px; }
-        #words { display: none; grid-auto-flow: column; grid-auto-columns: 1fr; min-height: 84px; border-bottom: 1px solid var(--line); }
-        #words .clock { padding: 6px 10px; border-left: 1px solid color-mix(in srgb, var(--line) 25%, var(--page)); }
-        #words .clock:first-child { border-left: 0; }
-        #words .literal span { font-style: italic; color: var(--faint); }
-        #words .undo { --color: var(--faint); }
+        #letters { grid-template-columns: repeat(var(--columns), 1fr); gap: 2px; padding: 10px; }
+        main:not(.words) #words { display: none; }
+        main:not(.words) #letters { border-top: 1px solid var(--line); }
         main.words { grid-template-rows: auto auto 1fr; }
-        main.words #words { display: grid; }
-        /* While a long press is down, only the words can be chosen */
-        main.choosing #letters { opacity: .15; }
-        main.choosing #words { background: color-mix(in srgb, var(--word) 12%, var(--page)); }
-        #end { display: none; place-content: center; justify-items: center; gap: 16px; text-align: center; cursor: auto; }
+        #end { position: relative; display: none; place-content: center; justify-items: center; gap: 16px; text-align: center; border-top: 1px solid var(--line); }
         main.over :is(#letters, #words) { display: none; }
+        main.over { grid-template-rows: auto 1fr; }
         main.over #end { display: grid; }
         #end p { margin: 0; font-size: clamp(20px, 4vw, 32px); font-variant-numeric: tabular-nums; }
         #end div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-        @media (max-aspect-ratio: 1) { #words { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 52px; min-height: 156px; } }
+        #after .choice { min-width: 180px; }
+        @media (min-aspect-ratio: 1) { #words { min-height: 84px; } }
         @media (min-aspect-ratio: 1) and (max-height: 420px) { #line { padding-block: 6px; min-height: 0; } #words { min-height: 48px; } }
     </style>
 </head>
 <body>
     <header class="bar">
-        <a class="button back" href="../../games/" aria-label="Games">←</a>
+        <a class="button back" href="../../games/" aria-label="Games" title="Games">←</a>
         <h1>Opening lines</h1>
-        <label>Switches <select id="switches"><option value="1">1</option><option value="long">1, long press</option><option value="2">2</option></select></label>
-        <label>Letters <select id="order"><option value="likely">likely first</option><option value="row">in a row</option></select></label>
-        <button id="undo" aria-label="Clear the word">⌫</button>
+        <label>Switches <select name="switches"><option value="1">1</option><option value="long">1, long press</option><option value="2">2</option></select></label>
+        <label>Letters <select name="letters"><option value="likely">likely first</option><option value="row">in a row</option></select></label>
+        <button id="undo" aria-label="Clear the word" title="Clear the word">⌫</button>
         <a class="button" href="../../presses/" target="presses">Presses</a>
     </header>
     <main id="main">
         <div id="line"></div>
-        <div id="words"></div>
-        <div id="letters"></div>
+        <div id="words" role="group" aria-label="Words"><kbd class="key word"></kbd></div>
+        <div id="letters" role="group" aria-label="Letters"><kbd class="key"></kbd></div>
         <div id="end">
+            <kbd class="key word"></kbd>
             <p id="from"></p>
             <p id="presses"></p>
             <p id="speed"></p>

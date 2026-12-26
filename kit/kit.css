@@ -11,11 +11,29 @@ button, select, .button {
     font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 0;
     padding: 4px 10px; min-height: 32px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
 }
+:is(button, select):disabled { color: var(--faint); border-color: color-mix(in srgb, var(--line) 35%, var(--page)); cursor: default; }
 button[aria-pressed=true], .button[aria-current] { background: var(--ink); color: var(--page); }
 :focus-visible { outline: 3px solid var(--noon); outline-offset: 1px; }
 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .bar h1 { font-size: 16px; margin: 0 auto 0 4px; }
+.bar label, .stepper { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.stepper output { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+    .bar { gap: 6px; padding: 6px 10px; }
+    .bar :is(label, .stepper, .button, [role=status]) { font-size: 14px; }
+    .bar :is(button, select, .button) { padding-inline: 7px; }
+    .bar > :is(.back, h1) { order: -3; }
+    .bar > [role=status] { order: -2; }
+    .bar > :is(.stepper, [target=presses]) { order: -1; }
+}
+
+/* What to press, on the upper edge of the part that it is for. It is filled while it is down. */
+.key { --color: var(--letter); position: absolute; z-index: 1; top: 0; left: 50%; transform: translate(-50%, -50%); font: 600 14px/22px system-ui, sans-serif; padding: 0 8px; color: var(--color); background: var(--page); border: 1px solid var(--color); white-space: nowrap; }
+.key.word { --color: var(--word); }
+[data-down="0"] .key[data-switch="0"], [data-down="1"] .key[data-switch="1"] { background: var(--color); color: var(--page); }
+/* The keys are for the menu at the bottom */
+.resting main .key { visibility: hidden; }
 
 .clock { --color: var(--letter); position: relative; container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0;
     background: color-mix(in srgb, var(--color) calc(var(--lit) * 55%), transparent); }
@@ -28,13 +46,13 @@ button[aria-pressed=true], .button[aria-current] { background: var(--ink); color
 .hand circle { fill: var(--color); }
 .clock.beside { grid-template-columns: auto 1fr; gap: 8px; place-items: center start; }
 .clock.beside svg { width: min(40cqw, 100cqh); height: min(40cqw, 100cqh); }
-.clock.beside span { position: static; font-size: min(calc(15cqw / var(--long)), 48cqh); white-space: nowrap; }
+.clock.beside span { position: static; font-size: min(15cqw, calc(52cqw / var(--wide)), 48cqh); white-space: nowrap; }
 @media (prefers-color-scheme: dark) {
     :root { --letter: #6ea8ff; --word: #4fc98a; --noon: #ffa233; --ink: #f3f3f3; --faint: #999; --line: #888; --page: #111; }
 }
 
 .clock[hidden] { display: none; }
-.choice { gap: 10px; font-size: 20px; font-weight: 600; padding: 8px 16px; min-height: 56px; }
+.choice { justify-content: space-between; gap: 10px; font-size: 20px; font-weight: 600; padding: 8px 16px; min-height: 56px; }
 .choice .clock { width: 42px; height: 42px; flex: none; }
 .rest { position: fixed; inset: auto 0 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 12px; background: var(--page); border-top: 1px solid var(--line); }
 .rest[hidden] { display: none; }

@@ -1,4 +1,4 @@
-// Keeps a record of presses in this browser. Nothing is sent anywhere. The format is in kit/README.md.
+// Keeps a record of presses in this browser. Nothing is sent anywhere.
 
 const STORE = 'presses';
 let opening;

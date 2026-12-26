@@ -1,5 +1,7 @@
 // Shows a keyboard from another site, or from a teammate's branch, with its settings above it. The settings are in
 // prototypes.json: each option adds to the keyboard's address, or gives another page to add to, or replaces it.
+import {freeKeys} from '../kit/switches.mjs';
+
 const params = new URLSearchParams(location.search), root = new URL('../', location.href);
 const {name, address, settings} = (await (await fetch(new URL('prototypes.json', root))).json()).find(p => p.id === params.get('name'));
 const frame = document.querySelector('iframe');
@@ -32,7 +34,8 @@ function show() {
 }
 
 // The keyboard gets the switches as soon as it is there, and again after a setting changes
-frame.onload = () => frame.focus();
+frame.onload = () => {if (!document.activeElement.matches('a, select')) frame.focus();};
+freeKeys();
 addEventListener('keydown', e => {
     if ([' ', 'Enter'].includes(e.key) && !e.target.closest?.('a, select')) {
         e.preventDefault();

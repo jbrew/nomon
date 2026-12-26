@@ -33,13 +33,15 @@ export async function showPrototypes(kind) {
         menu = new ClockMenu(places.map(([place, address]) => ({place, choose: () => {location.href = address;}})));
         menu.start();
     }});
-    addEventListener('pointermove', () => {
+    const leave = () => {
         if (!menu) return;
         menu.items.forEach(({clock}) => clock.el.remove());
         menu.stop();
         menu = null;
         document.body.classList.remove('switching');
-    });
+    };
+    addEventListener('pointermove', leave);
+    addEventListener('keydown', e => {if (e.key === 'Escape') leave();});
     // Coming back with the browser's Back button
     addEventListener('pageshow', e => {if (e.persisted) location.reload();});
 }

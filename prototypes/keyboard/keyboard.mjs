@@ -4,74 +4,84 @@ import {period_li} from '../../js/oneclick/engine/config.mjs';
 import {WordGuesser, alphabet} from '../../kit/words.mjs';
 import {Typer, UNDO} from '../../kit/typer.mjs';
 import {Clock} from '../../kit/clock.mjs';
-import {listen, now} from '../../kit/switches.mjs';
+import {listen, now, showKey} from '../../kit/switches.mjs';
 import {Recorder, ms} from '../../kit/record.mjs';
 import {RestMenu} from '../../kit/menu.mjs';
+import {choice, speedSetting} from '../../kit/settings.mjs';
 import {NextWords} from '../../kit/context.mjs';
 import {SmolLM2} from '../../kit/smollm2.mjs';
 
 const LONG = 0.35, AFTER_DOUBLE = 0.15; // how long after a second tap could come the first letter clock reaches noon
+const WORDS_FASTER = 3; // steps of speed from the letter clocks to the word clocks
 
-const $ = id => document.getElementById(id), params = new URLSearchParams(location.search);
-const choose = (name, options) => options.includes(params.get(name)) ? params.get(name) : options[0];
-const switches = Number(choose('switches', ['1', '2'])), order = choose('order', ['soonest', 'balanced', 'spread']);
-const model = choose('model', ['list', 'textslinger', 'smollm2']), double = choose('double', ['off', '0.3', '0.5', '0.8']);
-const within = double === 'off' ? null : Number(double); // seconds from one tap to the next
-let speed = /^([1-9]|1\d|20)$/.test(params.get('speed')) ? Number(params.get('speed')) : 2;
-
+const $ = id => document.getElementById(id), main = document.querySelector('main');
+const [wordKey, letterKey] = document.querySelectorAll('.key');
 const {unigrams} = await import('../../js/oneclick/engine/hybrid-words.mjs');
-const typer = new Typer(new WordGuesser(unigrams), {order, period: period_li[speed], parked: switches === 1,
-    wait: within === null ? 0 : within + AFTER_DOUBLE, onWord: model === 'list' ? null : lookAhead});
-const recorder = new Recorder('keyboard', {switches, order, model, long_press_s: switches === 1 ? LONG : null, double_tap_s: within});
+const typer = new Typer(new WordGuesser(unigrams), {onWord: lookAhead});
 const letters = [...alphabet].map(label => new Clock($('letters'), {label}));
-let words = [], pressed = null, tapped = null; // when the last letter was pressed, if nothing came after it
-const predictor = {
+let switches, model, within; // within: the longest double tap in seconds, or null
+let recorder, words = [], pressed = null, tapped = null; // when the last letter was pressed, if nothing came after it
+let isFresh = true; // nobody has pressed since the model was chosen
+let stopListening = () => {};
+
+const PREDICTORS = {
     textslinger: () => new NextWords(),
-    smollm2: () => new SmolLM2(unigrams, done => {$('trouble').textContent = `Downloading SmolLM2, ${Math.round(100 * done)}%`;}),
-}[model]?.();
+    smollm2: () => new SmolLM2(unigrams, done => {if (model === 'smollm2') $('trouble').textContent = `Downloading SmolLM2, ${Math.round(100 * done)}%`;}),
+};
+const predictors = {};
 
 async function lookAhead(text) {
+    const asked = model;
+    if (asked === 'list') return;
+    let next = null, trouble = '';
     try {
-        const next = await predictor.after(text);
-        $('trouble').textContent = '';
-        if (!next || typer.text !== text) return;
-        typer.expect(next, now());
-        showWords();
+        next = await (predictors[asked] ??= PREDICTORS[asked]()).after(text);
     } catch (error) {
-        $('trouble').textContent = model === 'smollm2' ? error.message : 'No answer from TextSlinger';
+        trouble = asked === 'smollm2' ? error.message : 'No answer from TextSlinger';
         console.error(error);
     }
+    if (asked !== model) return;
+    $('trouble').textContent = trouble;
+    if (!next || typer.text !== text) return;
+    typer.expect(next, now());
+    if (isFresh) typer.place(now());
+    showWords();
 }
 
 function showWords() {
-    $('words').replaceChildren();
     words = typer.choices.map(({text, kind}) => {
         const clock = new Clock($('words'), {label: kind === UNDO ? `⌫ ${text}` : text, kind: 'word', beside: true});
         clock.el.classList.add(kind);
         return clock;
     });
-    if (!isTyping()) $('written').textContent = typer.text;
+    $('words').replaceChildren(wordKey, ...words.map(({el}) => el));
+    if (!isTyping()) {
+        $('written').textContent = typer.text;
+        $('text').scrollTop = $('text').scrollHeight;
+    }
     document.querySelector('.guess').textContent = !isTyping() && typer.presses.length ? typer.choices[0]?.text ?? '' : '';
 }
 
 const isTyping = () => document.activeElement === $('written');
 
 // Clicking in the text and typing goes anywhere at once. The clocks and guesses follow each letter.
-$('written').oninput = () => {
+function type(text) {
     tapped = null;
-    typer.type($('written').textContent, now());
+    typer.type(text, now());
     recorder.add('typed', {at: ms(now()), letters: typer.presses.length});
     showWords();
-};
+}
+
+$('written').oninput = () => type($('written').textContent);
 $('written').onkeydown = e => {
     if (e.key !== 'Enter' && e.key !== 'Escape') return;
     e.preventDefault();
     $('written').blur();
 };
+// The last word that was typed is done
 $('written').onblur = () => {
     rest.close();
-    typer.place(now());
-    showWords();
+    if ($('written').textContent !== typer.text) type(`${$('written').textContent} `);
 };
 $('text').onclick = e => {
     if (e.target === $('written')) return;
@@ -80,6 +90,16 @@ $('text').onclick = e => {
     getSelection().collapseToEnd();
 };
 
+// A press goes on from the letters that were typed
+function show() {
+    isFresh = false;
+    if (isTyping()) {
+        $('written').textContent = typer.text;
+        $('written').blur();
+    }
+    showWords();
+}
+
 function letter(time) {
     if (within !== null && tapped !== null && time - tapped <= within) return takeBack(time);
     tapped = time;
@@ -87,7 +107,7 @@ function letter(time) {
     const {late, fit} = typer.pressLetter(time);
     recorder.add('letter', {at: ms(time), period_s: typer.period, late_s: late.map(ms), ...wanted});
     fit.forEach((x, i) => letters[i].flash(x));
-    showWords();
+    show();
 }
 
 function takeBack(time) {
@@ -95,7 +115,7 @@ function takeBack(time) {
     tapped = null;
     typer.unpress(time);
     typer.undo(time);
-    showWords();
+    show();
 }
 
 function word(time, seconds) {
@@ -104,60 +124,103 @@ function word(time, seconds) {
     const made = typer.pressWord(time);
     if (!made) return;
     recorder.add('word', {at: ms(time), period_s: ms(period), pressed_s: ms(seconds), offered, late_s: made.late.map(ms), chosen: made.id});
-    showWords();
+    show();
 }
-
-const rest = new RestMenu([['Slower', () => setSpeed(speed - 1)], ['Faster', () => setSpeed(speed + 1)]]);
-
-rest.paused = isTyping;
 
 const isLong = () => pressed !== null && now() - pressed >= LONG;
 
-listen(switches === 2 ? {
-    count: 2, surfaces: [$('letters'), $('words')],
-    down: (which, time) => {if (!rest.press(time)) which ? word(time) : letter(time);},
-} : {
-    down: (_, time) => {
-        if (rest.press(time)) return;
-        pressed = time;
-        typer.startWords(time);
+const LISTENERS = {
+    1: {
+        down: (_, time) => {
+            if (rest.press(time)) return;
+            pressed = time;
+            typer.startWords(time);
+        },
+        up: (_, time, seconds) => {
+            if (pressed === null) return;
+            pressed = null;
+            if (seconds < LONG) letter(time - seconds);
+            else word(time, seconds);
+            typer.stopWords();
+        },
+        cancel: () => {
+            pressed = null;
+            typer.stopWords();
+        },
     },
-    up: (_, time, seconds) => {
-        if (pressed === null) return;
-        pressed = null;
-        if (seconds < LONG) letter(time - seconds);
-        else word(time, seconds);
-        typer.stopWords();
+    2: {
+        count: 2, surfaces: [$('letters'), $('words')],
+        down: (which, time) => {if (!rest.press(time)) which ? word(time) : letter(time);},
     },
-});
+};
 
-function setSpeed(value) {
-    speed = Math.min(20, Math.max(1, value));
-    typer.period = period_li[speed];
-    $('speed').textContent = speed;
-    params.set('speed', speed);
-    history.replaceState(null, '', `?${params}`);
+const SETTINGS = {
+    switches(value) {
+        stopListening();
+        switches = Number(value);
+        typer.parked = switches === 1;
+        stopListening = listen(LISTENERS[switches]);
+        showKey(letterKey, 0);
+        showKey(wordKey, switches - 1, {long: switches === 1});
+    },
+    order(value) {typer.order = value;},
+    model(value) {
+        model = value;
+        isFresh = true;
+        $('trouble').textContent = '';
+        typer.guesser.expect([]);
+    },
+    double(value) {
+        within = value === 'off' ? null : Number(value);
+        typer.wait = within === null ? 0 : within + AFTER_DOUBLE;
+    },
+};
+
+function setSpeed() {
+    typer.period = period_li[speed.value];
+    typer.wordPeriod = period_li[Math.min(period_li.length - 1, speed.value + WORDS_FASTER)];
+}
+
+// Clocks for what is written, from now on
+function restart() {
+    tapped = null;
     typer.place(now());
     showWords();
 }
 
-for (const id of ['switches', 'order', 'model', 'double']) {
-    $(id).value = {switches, order, model, double}[id];
-    $(id).onchange = () => {
-        params.set(id, $(id).value);
-        location.search = params;
-    };
+function record() {
+    recorder = new Recorder('keyboard', {switches, order: typer.order, model, long_press_s: switches === 1 ? LONG : null, double_tap_s: within});
+    // The letters so far were pressed for before this recording
+    if (typer.presses.length) recorder.add('typed', {at: ms(now()), letters: typer.presses.length});
 }
-$('slower').onclick = () => setSpeed(speed - 1);
-$('faster').onclick = () => setSpeed(speed + 1);
 
+const speed = speedSetting(2, () => {
+    setSpeed();
+    restart();
+});
+const rest = new RestMenu([['Slower', () => speed.by(-1)], ['Faster', () => speed.by(1)]]);
+rest.paused = isTyping;
+
+for (const [name, set] of Object.entries(SETTINGS)) {
+    set(choice(name, value => {
+        set(value);
+        record();
+        restart();
+        if (name === 'model') lookAhead(typer.text);
+    }));
+}
+setSpeed();
 typer.start(now());
-setSpeed(speed);
+record();
+if (sessionStorage.written) typer.type(sessionStorage.written, now());
+showWords();
+// For a reload, and for coming back
+addEventListener('pagehide', () => {sessionStorage.written = `${$('written').textContent} `;});
 window.typer = typer;
 
 (function draw() {
     const time = now();
-    document.querySelector('main').classList.toggle('choosing', isLong());
+    main.classList.toggle('choosing', isLong());
     letters.forEach((clock, i) => clock.draw(typer.turnOf(typer.noon[i], time)));
     typer.choices.forEach((choice, i) => words[i].draw(typer.turnOf(choice, time)));
     requestAnimationFrame(draw);

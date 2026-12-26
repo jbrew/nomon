@@ -1,0 +1,24 @@
+/* The words and the letters to choose from, on the keyboard and in Opening lines */
+#words, #letters { position: relative; display: grid; min-height: 0; }
+/* The words' long press shows only once it is long enough */
+[data-down="0"] main:not(.choosing) #words .key { background: var(--page); color: var(--color); }
+
+/* Every word stays in its column: the guesses, then what was spelled, then the one that takes back */
+#words { grid-template-columns: repeat(6, 1fr); border-block: 1px solid var(--line); }
+#words .clock { padding: 6px 10px; }
+#words .clock + .clock { border-left: 1px solid color-mix(in srgb, var(--line) 25%, var(--page)); }
+#words .literal { grid-column: 5; }
+#words .literal span { font-style: italic; color: var(--faint); }
+#words .undo { --color: var(--faint); grid-column: 6; }
+
+#letters .clock { padding: 4px; }
+
+/* While a long press is down, only the words can be chosen */
+main.choosing #letters { opacity: .15; }
+main.choosing #words { background: color-mix(in srgb, var(--word) 12%, var(--page)); }
+
+@media (max-aspect-ratio: 1) {
+    #words { --row: clamp(38px, 7vh, 58px); grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, var(--row)); }
+    #words .literal { grid-area: 3 / 1; }
+    #words .undo { grid-area: 3 / 2; }
+}

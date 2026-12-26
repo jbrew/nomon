@@ -1,5 +1,4 @@
 // Reads recordings of presses, from this browser (record.mjs) or from files that people downloaded from theirs.
-// The format is in kit/README.md.
 import {alphabet} from './words.mjs';
 
 // A recording as a file, one line of JSON for each

@@ -7,24 +7,27 @@
     <title>Long press</title>
     <link rel="icon" href="../../icon.png">
     <link rel="stylesheet" href="../../kit/kit.css">
+    <link rel="stylesheet" href="../../kit/board.css">
     <link rel="stylesheet" href="keyboard.css">
 </head>
 <body>
     <header class="bar">
-        <a class="button back" href="../../" aria-label="Keyboards">←</a>
+        <a class="button back" href="../../" aria-label="Keyboards" title="Keyboards">←</a>
         <h1>Long press</h1>
-        <label>Switches <select id="switches"><option value="1">1</option><option value="2">2</option></select></label>
-        <label>Likely letters <select id="order"><option value="soonest">first</option><option value="balanced">balanced</option><option value="spread">far apart</option></select></label>
-        <label>Model <select id="model"><option value="list">word list</option><option value="textslinger">TextSlinger</option><option value="smollm2">SmolLM2</option></select></label>
-        <label>Double tap deletes <select id="double"><option value="off">off</option><option value="0.3">0.3 s</option><option value="0.5">0.5 s</option><option value="0.8">0.8 s</option></select></label>
-        <output id="trouble" role="status"></output>
+        <label>Switches <select name="switches"><option value="1">1</option><option value="2">2</option></select></label>
+        <label>Likely letters <select name="order"><option value="soonest">first</option><option value="balanced">balanced</option><option value="spread">far apart</option></select></label>
+        <label>Model <select name="model"><option value="list">word list</option><option value="textslinger">TextSlinger</option><option value="smollm2">SmolLM2</option></select></label>
+        <label>Double tap deletes <select name="double"><option value="off">off</option><option value="0.3">0.3 s</option><option value="0.5">0.5 s</option><option value="0.8">0.8 s</option></select></label>
         <span class="stepper" role="group" aria-label="Speed">Speed <button id="slower" aria-label="Slower">−</button><output id="speed"></output><button id="faster" aria-label="Faster">+</button></span>
         <a class="button" href="../../presses/" target="presses">Presses</a>
     </header>
     <main>
-        <div id="text" class="field"><span id="written" role="textbox" aria-label="Text" contenteditable="plaintext-only" spellcheck="false" autocapitalize="none"></span><span class="caret"></span><span class="guess"></span></div>
-        <div id="words"></div>
-        <div id="letters"></div>
+        <div id="text" class="field">
+            <p><span id="written" role="textbox" aria-label="Text" contenteditable="plaintext-only" spellcheck="false" autocapitalize="none"></span><span class="caret"></span><span class="guess"></span></p>
+        </div>
+        <output id="trouble" role="status"></output>
+        <div id="words" role="group" aria-label="Words"><kbd class="key word"></kbd></div>
+        <div id="letters" role="group" aria-label="Letters"><kbd class="key"></kbd></div>
     </main>
     <script type="module" src="keyboard.mjs"></script>
 </body>

@@ -1,16 +1,16 @@
 // One clock at a time. In half the rounds the switch goes down at noon, in the other half it goes up at noon.
 import {Clock} from '../../kit/clock.mjs';
-import {listen, now} from '../../kit/switches.mjs';
+import {listen, now, showKey} from '../../kit/switches.mjs';
 import {lateness} from '../../kit/timing.mjs';
 import {Recorder, ms} from '../../kit/record.mjs';
 import {today, randomFrom, shuffled} from '../../kit/chance.mjs';
-import {buttonRow, leaving} from '../../kit/menu.mjs';
+import {endMenu} from '../../kit/menu.mjs';
 
 const EACH = 8, REST = 0.9, EDGE = 0.3;
 
 const $ = id => document.getElementById(id), date = today();
 const recorder = new Recorder('noon', {date});
-const clock = new Clock($('stage'));
+const clock = new Clock($('stage')), key = document.querySelector('.key');
 let round, rounds, results, running, shownUntil;
 
 function begin(again) {
@@ -32,6 +32,8 @@ function next() {
     if (!rounds[round]) return finish();
     const {action, period, ahead} = rounds[round];
     clock.el.classList.toggle('word', action === 'release');
+    key.classList.toggle('word', action === 'release');
+    showKey(key, 0, {long: action === 'release'});
     clock.label = action === 'press' ? 'press' : 'press, let go at noon';
     // A clock for letting go waits until the switch is down
     running = action === 'press';
@@ -70,15 +72,19 @@ listen({
         const r = rounds[round];
         if (!r?.down) return;
         // Too short to have been aimed: wait for another press
-        if (seconds < 0.25) {
-            r.down = running = false;
-            clock.label = 'press, let go at noon';
-        } else {
+        if (seconds < 0.25) askAgain();
+        else {
             r.down = false;
             score(time);
         }
     },
+    cancel: () => {if (rounds[round]?.down) askAgain();},
 });
+
+function askAgain() {
+    rounds[round].down = running = false;
+    clock.label = 'press, let go at noon';
+}
 
 const of = action => results.filter(r => r.action === action).map(r => r.late);
 const middle = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
@@ -87,6 +93,8 @@ const typical = action => Math.round(1000 * middle(of(action).map(Math.abs)));
 function finish() {
     for (const action of ['press', 'release']) $(action).textContent = `${typical(action)} ms`;
     $('end').classList.add('shown');
+    key.classList.remove('word');
+    showKey(key, 0);
     after.start();
     recorder.add('result', {press_ms: typical('press'), release_ms: typical('release')});
 }
@@ -119,11 +127,8 @@ function plot() {
     });
 }
 
-const after = buttonRow($('after'), [['Again', () => {begin(true); plot();}], ['Copy', async button => {
-    await navigator.clipboard.writeText(`Noon ${date}\npress ${typical('press')} ms, let go ${typical('release')} ms\n${location.origin}${location.pathname}`);
-    button.querySelector('span').textContent = 'Copied';
-    after.start();
-}], leaving()]);
+const after = endMenu($('after'), ['Again', () => {begin(true); plot();}],
+    () => `Noon ${date}\npress ${typical('press')} ms, let go ${typical('release')} ms\n${location.origin}${location.pathname}`);
 addEventListener('resize', plot);
 
 begin();

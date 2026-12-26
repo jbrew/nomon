@@ -7,6 +7,9 @@ function shape(parent, name, attributes) {
     return el;
 }
 
+const ruler = document.createElement('canvas').getContext('2d');
+ruler.font = '600 100px system-ui, -apple-system, "Segoe UI", sans-serif'; // as in kit.css
+
 export class Clock {
     // kind: 'letter' or 'word', which sets the color
     constructor(parent, {label = '', kind = 'letter', beside = false} = {}) {
@@ -24,8 +27,8 @@ export class Clock {
 
     set label(text) {
         this.text.textContent = text;
-        // Long words are set smaller, to stay inside
-        this.el.style.setProperty('--long', Math.max(1, text.length / 7));
+        // Wide words are set smaller, to stay inside
+        this.el.style.setProperty('--wide', Math.max(1, ruler.measureText(text).width / 100));
     }
 
     // turn: from 0 at noon to 1

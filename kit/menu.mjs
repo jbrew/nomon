@@ -1,7 +1,7 @@
 // Lets one switch choose among things on the page: each gets a clock, and a press picks the one nearest to noon.
 import {Clock} from './clock.mjs';
 import {lateness} from './timing.mjs';
-import {now} from './switches.mjs';
+import {now, showKey} from './switches.mjs';
 
 const TURN = 4.4, LEAD = 1, REST = 12, LEAVE = 20;
 
@@ -62,13 +62,25 @@ export function leaving() {
     return [back.getAttribute('aria-label'), () => {location.href = back.href;}];
 }
 
+// What a game ends with: another round, a copy of the result, and leaving
+export function endMenu(parent, again, result) {
+    const menu = buttonRow(parent, [again, ['Copy', async button => {
+        const text = button.querySelector('span');
+        text.textContent = await navigator.clipboard.writeText(result()).then(() => 'Copied', () => "Can't copy");
+        setTimeout(() => {text.textContent = 'Copy';}, 2000);
+        menu.start();
+    }], leaving()]);
+    return menu;
+}
+
 // After a rest, a bar of choices comes up at the bottom of the page, so that everything can be reached with one switch.
-// It goes away after a press or a longer rest. choices: [[label, what it does], ...]
+// It goes away after a press, and after a longer rest until the next press. choices: [[label, what it does], ...]
 export class RestMenu {
     constructor(choices) {
         this.bar = document.body.appendChild(document.createElement('div'));
         this.bar.className = 'rest';
         this.bar.hidden = true;
+        showKey(this.bar.appendChild(Object.assign(document.createElement('kbd'), {className: 'key word'})), 0);
         this.menu = buttonRow(this.bar, [['Go on', () => {}], ...choices, leaving()].map(([label, choose]) => [label, button => {
             this.close();
             choose(button);
@@ -77,19 +89,25 @@ export class RestMenu {
         setInterval(() => {
             const quiet = now() - this.last;
             if (this.used && !this.paused?.() && !this.open && quiet > REST) this.show();
-            else if (this.open && quiet > REST + LEAVE) this.close();
+            else if (this.open && quiet > REST + LEAVE) {
+                this.close();
+                this.used = false;
+            }
         }, 250);
+        addEventListener('keydown', e => {if (e.key === 'Escape' && this.open) this.close();});
     }
 
     get open() { return !this.bar.hidden; }
 
     show() {
         this.bar.hidden = false;
+        document.body.classList.add('resting');
         this.menu.start();
     }
 
     close() {
         this.bar.hidden = true;
+        document.body.classList.remove('resting');
         this.menu.stop();
         this.last = now();
     }

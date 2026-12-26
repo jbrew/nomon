@@ -1,5 +1,5 @@
 // Compares ways of placing the letter clocks, and one switch with two, with simulated typists. Run: node kit/simulate.mjs
-// With recordings (kit/README.md), the typists press as early and late as those people: node kit/simulate.mjs <file> ...
+// With recordings from the Presses page, the typists press as early and late as those people: node kit/simulate.mjs <file> ...
 //
 // A typist presses once per letter and chooses the word as soon as it is one of four on offer. After each press they
 // need a moment to find the next clock, then press at its next noon, a little early or late. With tries, they undo a

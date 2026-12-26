@@ -5,7 +5,7 @@ import {listen} from '../kit/switches.mjs';
 import {RestMenu} from '../kit/menu.mjs';
 
 const EDGE = 0.4, BIN = 0.02; // s
-const NAMES = {noon: 'Noon', lines: 'Opening lines', keyboard: 'Keyboard'};
+const NAMES = {noon: 'Noon', lines: 'Opening lines', keyboard: 'Long press'};
 const KINDS = {press: 'press', release: 'let go', letter: 'letters', word: 'words'};
 
 const $ = id => document.getElementById(id);

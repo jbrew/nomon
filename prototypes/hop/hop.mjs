@@ -2,17 +2,19 @@
 // way to lose, and more pads come within reach as flies are eaten.
 import {period_li} from '../../js/oneclick/engine/config.mjs';
 import {Timing, lateness} from '../../kit/timing.mjs';
-import {listen, now} from '../../kit/switches.mjs';
+import {listen, now, showKey} from '../../kit/switches.mjs';
 import {Recorder, ms} from '../../kit/record.mjs';
 import {randomFrom} from '../../kit/chance.mjs';
 import {RestMenu} from '../../kit/menu.mjs';
+import {speedSetting} from '../../kit/settings.mjs';
 
 const GAP = 2.3, REACH = 3.35, HOP = 0.45, LEAD = 0.7;
 
 const $ = id => document.getElementById(id), canvas = $('pond'), ctx = canvas.getContext('2d');
 const random = randomFrom(String(Math.random())), recorder = new Recorder('hop'), timing = new Timing();
 const css = getComputedStyle(document.documentElement), color = name => css.getPropertyValue(name);
-let speed = 3, eaten = 0, frog, pads = [], near = [], hopping = null, camera = {x: 0, y: 0}, ripples = [];
+const speed = speedSetting(3, () => offer(now()));
+let eaten = 0, frog, pads = [], near = [], hopping = null, camera = {x: 0, y: 0}, ripples = [];
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -46,14 +48,14 @@ function offer(time) {
     const left = target && hopsFrom(target), toward = target && reachable.reduce((best, pad) => left.get(pad) < left.get(best) ? pad : best);
     near = [toward, ...reachable.filter(pad => pad !== toward)].filter(Boolean).slice(0, count);
     // In order around the frog, so that neighbors in space are neighbors in time
-    const period = period_li[speed], start = random();
+    const period = period_li[speed.value], start = random();
     near.sort((a, b) => Math.atan2(a.y - frog.y, a.x - frog.x) - Math.atan2(b.y - frog.y, b.x - frog.x));
     near.forEach((pad, i) => {pad.noon = time + LEAD + ((i / near.length + start) % 1) * period;});
 }
 
 function press(time) {
     if (hopping) return;
-    const period = period_li[speed], late = near.map(pad => lateness(time, pad.noon, period));
+    const period = period_li[speed.value], late = near.map(pad => lateness(time, pad.noon, period));
     const id = late.reduce((best, x, i) => Math.abs(x - timing.mean) < Math.abs(late[best] - timing.mean) ? i : best, 0), pad = near[id];
     recorder.add('hop', {at: ms(time), period_s: period, late_s: late.map(ms), chosen: id, flies: near.map(p => p.fly)});
     // With a fly on it, the pad was very likely meant
@@ -75,7 +77,7 @@ function land(time) {
 }
 
 function draw() {
-    const time = now(), width = canvas.clientWidth, height = canvas.clientHeight, scale = Math.min(width, height) / 9.4, period = period_li[speed];
+    const time = now(), width = canvas.clientWidth, height = canvas.clientHeight, scale = Math.min(width, height) / 9.4, period = period_li[speed.value];
     if (hopping && time > hopping.start + HOP) land(time);
     if (canvas.width !== Math.round(width * devicePixelRatio) || canvas.height !== Math.round(height * devicePixelRatio)) {
         canvas.width = Math.round(width * devicePixelRatio);
@@ -174,19 +176,12 @@ function drawFrog({x, y}, size, heading, stretch) {
     ctx.restore();
 }
 
-function setSpeed(value) {
-    speed = Math.min(20, Math.max(1, value));
-    $('speed').textContent = speed;
-    offer(now());
-}
-
 frog = {x: 0, y: 0, size: 0.95, notch: 1, fly: false};
 pads = [frog];
 grow();
-setSpeed(speed);
-const rest = new RestMenu([['Slower', () => setSpeed(speed - 1)], ['Faster', () => setSpeed(speed + 1)]]);
+offer(now());
+const rest = new RestMenu([['Slower', () => speed.by(-1)], ['Faster', () => speed.by(1)]]);
 listen({surfaces: [canvas], down: (_, time) => {if (!rest.press(time)) press(time);}});
-$('slower').onclick = () => setSpeed(speed - 1);
-$('faster').onclick = () => setSpeed(speed + 1);
-window.game = {hopsFrom, get near() { return near; }, get frog() { return frog; }, get pads() { return pads; }, get hopping() { return !!hopping; }, get eaten() { return eaten; }, get period() { return period_li[speed]; }};
+showKey(document.querySelector('.key'), 0);
+window.game = {hopsFrom, get near() { return near; }, get frog() { return frog; }, get pads() { return pads; }, get hopping() { return !!hopping; }, get eaten() { return eaten; }, get period() { return period_li[speed.value]; }};
 draw();

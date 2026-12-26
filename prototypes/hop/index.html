@@ -9,21 +9,21 @@
     <link rel="stylesheet" href="../../kit/kit.css">
     <style>
         body { display: flex; flex-direction: column; height: 100dvh; }
-        canvas { flex: 1; min-height: 0; width: 100%; display: block; cursor: pointer; }
+        main { flex: 1; min-height: 0; position: relative; }
+        canvas { width: 100%; height: 100%; display: block; }
+        main .key { top: auto; bottom: 12px; transform: translateX(-50%); }
         #flies { font-variant-numeric: tabular-nums; font-weight: 600; }
-        .stepper { display: inline-flex; align-items: center; gap: 6px; }
-        .stepper output { min-width: 2ch; text-align: center; }
     </style>
 </head>
 <body>
     <header class="bar">
-        <a class="button back" href="../../games/" aria-label="Games">←</a>
+        <a class="button back" href="../../games/" aria-label="Games" title="Games">←</a>
         <h1>Hop</h1>
-        <span id="flies" role="status" aria-label="Flies eaten">0</span>
+        <span role="status">Flies <span id="flies">0</span></span>
         <span class="stepper" role="group" aria-label="Speed">Speed <button id="slower" aria-label="Slower">−</button><output id="speed"></output><button id="faster" aria-label="Faster">+</button></span>
         <a class="button" href="../../presses/" target="presses">Presses</a>
     </header>
-    <canvas id="pond" role="img" aria-label="A frog on a pond of lily pads"></canvas>
+    <main><canvas id="pond" role="img" aria-label="A frog on a pond of lily pads"></canvas><kbd class="key"></kbd></main>
     <script type="module" src="hop.mjs"></script>
 </body>
 </html>
