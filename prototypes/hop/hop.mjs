@@ -8,23 +8,34 @@ import {randomFrom} from '../../kit/chance.mjs';
 import {RestMenu} from '../../kit/menu.mjs';
 import {speedSetting} from '../../kit/settings.mjs';
 
-const GAP = 2.3, REACH = 3.35, HOP = 0.45, LEAD = 0.7;
+const GAP = 2.3, REACH = 3.35, HOP = 0.45, LEAD = 0.7, VIEW = 9.4; // VIEW: how many radii of a pad the shorter side of the window shows
 
 const $ = id => document.getElementById(id), canvas = $('pond'), ctx = canvas.getContext('2d');
 const random = randomFrom(String(Math.random())), recorder = new Recorder('hop'), timing = new Timing();
 const css = getComputedStyle(document.documentElement), color = name => css.getPropertyValue(name);
 const speed = speedSetting(3, () => offer(now()));
 let eaten = 0, frog, pads = [], near = [], hopping = null, camera = {x: 0, y: 0}, ripples = [];
+let full = 2; // how far around the frog there is no room for more pads
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-// Pads in units of a pad's radius, never touching, filling the space around the frog
+const scaleOf = (width, height) => Math.min(width, height) / VIEW;
+
+// Somewhere between two distances from the frog, in units of a pad's radius
+function padBetween(least, most) {
+    const angle = random() * 2 * Math.PI, far = least + random() * (most - least);
+    return {x: frog.x + far * Math.cos(angle), y: frog.y + far * Math.sin(angle), size: 0.75 + 0.25 * random(), notch: random() * 7, fly: false};
+}
+
+// Pads never touch. They come and go as far away as the window could show after another hop.
 function grow() {
-    pads = pads.filter(pad => distance(pad, frog) < 14);
-    for (let tries = 0; tries < 400; tries++) {
-        const angle = random() * 2 * Math.PI, far = 2 + random() * 9, pad = {x: frog.x + far * Math.cos(angle), y: frog.y + far * Math.sin(angle), size: 0.75 + 0.25 * random(), notch: random() * 7, fly: false};
+    const {clientWidth: width, clientHeight: height} = canvas, edge = Math.hypot(width, height) / 2 / scaleOf(width, height) + REACH + 1;
+    pads = pads.filter(pad => distance(pad, frog) < edge);
+    for (let tries = 0; tries < 8 * (edge ** 2 - full ** 2); tries++) {
+        const pad = padBetween(full, edge);
         if (pads.every(other => distance(pad, other) > GAP)) pads.push(pad);
     }
+    full = edge;
 }
 
 // How many hops each pad is from this one, for the pads that can be reached at all
@@ -65,6 +76,7 @@ function press(time) {
 
 function land(time) {
     frog = hopping.to;
+    full -= distance(hopping.from, frog);
     hopping = null;
     ripples.push({x: frog.x, y: frog.y, time});
     if (frog.fly) {
@@ -77,11 +89,12 @@ function land(time) {
 }
 
 function draw() {
-    const time = now(), width = canvas.clientWidth, height = canvas.clientHeight, scale = Math.min(width, height) / 9.4, period = period_li[speed.value];
+    const time = now(), width = canvas.clientWidth, height = canvas.clientHeight, scale = scaleOf(width, height), period = period_li[speed.value];
     if (hopping && time > hopping.start + HOP) land(time);
     if (canvas.width !== Math.round(width * devicePixelRatio) || canvas.height !== Math.round(height * devicePixelRatio)) {
         canvas.width = Math.round(width * devicePixelRatio);
         canvas.height = Math.round(height * devicePixelRatio);
+        grow();
     }
     const done = hopping ? Math.min(1, (time - hopping.start) / HOP) : 0;
     const at = hopping ? {x: hopping.from.x + (hopping.to.x - hopping.from.x) * done, y: hopping.from.y + (hopping.to.y - hopping.from.y) * done} : frog;
@@ -177,7 +190,7 @@ function drawFrog({x, y}, size, heading, stretch) {
 }
 
 frog = {x: 0, y: 0, size: 0.95, notch: 1, fly: false};
-pads = [frog];
+pads = [frog, padBetween(GAP, REACH)]; // one is always in reach
 grow();
 offer(now());
 const rest = new RestMenu([['Slower', () => speed.by(-1)], ['Faster', () => speed.by(1)]]);
