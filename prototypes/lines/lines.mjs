@@ -24,6 +24,7 @@ const clocks = [...alphabet].map(label => new Clock($('letters'), {label}));
 const deck = shuffled(lines, randomFrom(date));
 let switches, choosing, rows = null, period, recorder; // switches: '1', '2', or 'long' for one with a long press for words. rows: null for likely letters first
 let number = -1, typer, words, done, spelled, presses, began, finished, offered = [], pressed = null; // spelled: letters done of a word in rows
+let clearing = null; // the timer that clears a word with a letter too many
 
 function nextLine() {
     number++;
@@ -40,6 +41,7 @@ function nextLine() {
 }
 
 function nextWord(time) {
+    keep();
     const word = words[done];
     if (word === undefined) return finish();
     const step = number * words.length + done, random = randomFrom(date + word + done);
@@ -52,15 +54,18 @@ function nextWord(time) {
     typer.start(time);
     spelled = 0;
     rows?.start(word, 0, typer.shown, time);
-    fit();
     clocks.forEach((clock, i) => {clock.el.style.display = typer.shown[i] ? '' : 'none';});
     write();
+    fit();
 }
 
 // As many columns as make the clocks largest
 function fit() {
-    const shown = typer.shown.filter(Boolean).length;
-    $('letters').style.setProperty('--columns', Math.max(3, Math.ceil(Math.sqrt(shown * $('letters').clientWidth / Math.max(1, $('letters').clientHeight)))));
+    const shown = typer.shown.filter(Boolean).length, {clientWidth: width, clientHeight: height} = $('letters');
+    const size = columns => Math.min(width / columns, height / Math.ceil(shown / columns));
+    let best = 1;
+    for (let columns = 2; columns <= shown; columns++) if (size(columns) > size(best)) best = columns;
+    $('letters').style.setProperty('--columns', best);
 }
 
 function write() {
@@ -133,7 +138,7 @@ function press(time) {
     if (!choosing && (typer.choices[0]?.text === word || (spelled && guesser.guess({whole: 4}).whole.some(w => w.text === word)))) complete(time);
     else write();
     // Past the end of the word there is nothing left to press for
-    if (!finished && typer.presses.length >= words[done].length && !(choosing && typer.choices.some(({text}) => text === word))) setTimeout(clear, 600);
+    if (!finished && typer.presses.length >= words[done].length && !(choosing && typer.choices.some(({text}) => text === word))) clearing ??= setTimeout(clear, 600);
 }
 
 function endRow(time) {
@@ -153,7 +158,13 @@ function startRow(time) {
     write();
 }
 
+function keep() {
+    clearTimeout(clearing);
+    clearing = null;
+}
+
 function clear() {
+    keep();
     if (finished || !typer.presses.length) return;
     recorder.add('clear', {at: ms(now()), word: words[done], presses: typer.presses.length});
     typer.start(now());
