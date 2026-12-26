@@ -30,6 +30,12 @@ for (const p of prototypes) test(`${p.name}: complete, and its pages and picture
     }
 });
 
+test('every keyboard with SmolLM2 has it under Model', () => {
+    const settings = prototypes.flatMap(({settings = []}) => settings).filter(({options}) => options.some(({value}) => value === 'smollm2'));
+    assert.deepEqual(settings.map(({id, name}) => [id, name]), [['model', 'Model'], ['model', 'Model']]);
+    assert.match(readFileSync(new URL('prototypes/keyboard/index.html', root), 'utf8'), /<label>Model <select (id|name)="model">.*"smollm2"/);
+});
+
 test('names in addresses are different', () => {
     assert.equal(new Set(prototypes.map(({id}) => id)).size, prototypes.length);
 });

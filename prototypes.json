@@ -38,7 +38,7 @@
                 {"value": "hold", "name": "1, long press", "query": "switches=1&mode=hold"},
                 {"value": "groups", "name": "1, group clocks", "address": "branches/owen/html/oneclick.html?switch=single"}
             ]},
-            {"id": "guesses", "name": "Guesses", "options": [
+            {"id": "model", "name": "Model", "options": [
                 {"value": "textslinger", "name": "TextSlinger"},
                 {"value": "smollm2", "name": "SmolLM2", "page": "html/oneclick-smollm2.html", "query": "model=SmolLM2"}
             ]}
@@ -66,7 +66,7 @@
                 {"value": "letters", "name": "letters"},
                 {"value": "emoji", "name": "emoji", "query": "emoji=true"}
             ]},
-            {"id": "guesses", "name": "Guesses", "options": [
+            {"id": "model", "name": "Model", "options": [
                 {"value": "textslinger", "name": "TextSlinger"},
                 {"value": "smollm2", "name": "SmolLM2", "page": "html/rowcol-smollm2.html", "query": "words=3&model=SmolLM2"}
             ]}

@@ -15,30 +15,30 @@ const LONG = 0.35, AFTER_DOUBLE = 0.15; // how long after a second tap could com
 const $ = id => document.getElementById(id), params = new URLSearchParams(location.search);
 const choose = (name, options) => options.includes(params.get(name)) ? params.get(name) : options[0];
 const switches = Number(choose('switches', ['1', '2'])), order = choose('order', ['soonest', 'balanced', 'spread']);
-const guesses = choose('guesses', ['list', 'textslinger', 'smollm2']), double = choose('double', ['off', '0.3', '0.5', '0.8']);
+const model = choose('model', ['list', 'textslinger', 'smollm2']), double = choose('double', ['off', '0.3', '0.5', '0.8']);
 const within = double === 'off' ? null : Number(double); // seconds from one tap to the next
 let speed = /^([1-9]|1\d|20)$/.test(params.get('speed')) ? Number(params.get('speed')) : 2;
 
 const {unigrams} = await import('../../js/oneclick/engine/hybrid-words.mjs');
 const typer = new Typer(new WordGuesser(unigrams), {order, period: period_li[speed], parked: switches === 1,
-    wait: within === null ? 0 : within + AFTER_DOUBLE, onWord: guesses === 'list' ? null : lookAhead});
-const recorder = new Recorder('keyboard', {switches, order, guesses, long_press_s: switches === 1 ? LONG : null, double_tap_s: within});
+    wait: within === null ? 0 : within + AFTER_DOUBLE, onWord: model === 'list' ? null : lookAhead});
+const recorder = new Recorder('keyboard', {switches, order, model, long_press_s: switches === 1 ? LONG : null, double_tap_s: within});
 const letters = [...alphabet].map(label => new Clock($('letters'), {label}));
 let words = [], pressed = null, tapped = null; // when the last letter was pressed, if nothing came after it
-const model = {
+const predictor = {
     textslinger: () => new NextWords(),
     smollm2: () => new SmolLM2(unigrams, done => {$('trouble').textContent = `Downloading SmolLM2, ${Math.round(100 * done)}%`;}),
-}[guesses]?.();
+}[model]?.();
 
 async function lookAhead(text) {
     try {
-        const next = await model.after(text);
+        const next = await predictor.after(text);
         $('trouble').textContent = '';
         if (!next || typer.text !== text) return;
         typer.expect(next, now());
         showWords();
     } catch (error) {
-        $('trouble').textContent = guesses === 'smollm2' ? error.message : 'No answer from TextSlinger';
+        $('trouble').textContent = model === 'smollm2' ? error.message : 'No answer from TextSlinger';
         console.error(error);
     }
 }
@@ -141,8 +141,8 @@ function setSpeed(value) {
     showWords();
 }
 
-for (const id of ['switches', 'order', 'guesses', 'double']) {
-    $(id).value = {switches, order, guesses, double}[id];
+for (const id of ['switches', 'order', 'model', 'double']) {
+    $(id).value = {switches, order, model, double}[id];
     $(id).onchange = () => {
         params.set(id, $(id).value);
         location.search = params;
