@@ -73,6 +73,97 @@ const isPress = async (page, key = 'Space') => {
     return down !== undefined;
 };
 
+// What only one page has, checked on a desktop
+const DETAILS = {
+    presses: {
+        'a middle that rounds to zero has no sign': async page => {
+            const lines = [{type: 'session', prototype: 'noon'}, {type: 'noon', action: 'press', period_s: 4, late_s: -0.001}];
+            await page.setInputFiles('#open', {name: 'one.jsonl', mimeType: 'text/plain', buffer: Buffer.from(lines.map(line => JSON.stringify(line)).join('\n'))});
+            assert.equal(await page.locator('tbody td').nth(2).innerText(), '0.00 s');
+        },
+    },
+    keyboard: {
+        'the menu for a rest waits until the switch is up': async page => {
+            await page.clock.install();
+            await page.reload();
+            await page.waitForFunction(() => window.typer);
+            await page.keyboard.down('Space');
+            await page.clock.runFor(13000);
+            const menu = page.locator('.rest');
+            assert.ok(!await menu.isVisible());
+            await page.keyboard.up('Space');
+            await page.clock.runFor(11000);
+            assert.ok(!await menu.isVisible());
+            await page.clock.runFor(2000);
+            assert.ok(await menu.isVisible());
+        },
+    },
+    hop: {
+        'a game starts with a pad in reach, however the pads fall': async page => {
+            await page.addInitScript(() => {Math.random = () => 458 / 4096;});
+            await page.reload();
+            await page.waitForFunction(() => window.game);
+            assert.ok(await page.evaluate(() => game.near.length));
+        },
+        'the pond has no end, and no pad comes or goes in sight': async page => {
+            await page.setViewportSize({width: 1920, height: 650});
+            await page.waitForTimeout(100);
+            for (let hop = 0; hop < 3; hop++) {
+                await page.evaluate(() => {window.before = new Set(game.pads);});
+                await page.keyboard.press('Space');
+                await page.waitForFunction(() => !game.hopping);
+                assert.deepEqual(await page.evaluate(() => {
+                    const {clientWidth: width, clientHeight: height} = document.querySelector('canvas'), unit = Math.min(width, height) / 9.4;
+                    const isSeen = pad => Math.abs(pad.x - game.frog.x) < width / 2 / unit && Math.abs(pad.y - game.frog.y) < height / 2 / unit;
+                    const after = new Set(game.pads), sides = game.pads.map(pad => (pad.x - game.frog.x) * unit);
+                    return {came: [...after].filter(pad => isSeen(pad) && !before.has(pad)).length, went: [...before].filter(pad => isSeen(pad) && !after.has(pad)).length,
+                        isWide: Math.min(...sides) < -width / 2 && Math.max(...sides) > width / 2};
+                }), {came: 0, went: 0, isWide: true});
+            }
+        },
+    },
+    lines: {
+        'the clocks are as large as they can be, across the whole window': async page => {
+            await page.setViewportSize({width: 1440, height: 650});
+            await page.waitForTimeout(100);
+            const [left, right] = await page.evaluate(() => {
+                const boxes = [...document.querySelectorAll('#letters .clock')].filter(clock => clock.checkVisibility()).map(clock => clock.getBoundingClientRect());
+                return [Math.min(...boxes.map(box => box.left)), innerWidth - Math.max(...boxes.map(box => box.right))];
+            });
+            assert.ok(Math.abs(left - right) < 2, `${left} left of the clocks and ${right} right of them`);
+        },
+        'a wrong word is cleared once, and the next try stays': async page => {
+            // The line that this day starts with, whose first word is "it"
+            await page.clock.setFixedTime(new Date(2026, 11, 26, 12));
+            await page.reload();
+            await page.waitForFunction(() => window.game);
+            const pressed = () => page.evaluate(() => game.typer.presses.length);
+            await page.evaluate(() => {for (let i = 0; i < 4; i++) game.typer.pressLetter(performance.now() / 1000);});
+            await page.keyboard.press('Space');
+            await page.waitForTimeout(400);
+            await page.keyboard.press('Space');
+            await page.waitForFunction(() => !game.typer.presses.length);
+            // For z, so that the word isn't done
+            await page.evaluate(() => {game.typer.noon = game.typer.noon.map((noon, i) => noon && performance.now() / 1000 + (i === 25 ? 0 : 2));});
+            await page.keyboard.press('Space');
+            assert.equal(await pressed(), 1);
+            await page.waitForTimeout(500);
+            assert.equal(await pressed(), 1);
+        },
+    },
+    noon: {
+        'how early or late a press was fits on one line in the clock': async page => {
+            await page.evaluate(() => {game.round.noon = performance.now() / 1000 - 0.49 * game.round.period;});
+            await page.keyboard.press('Space');
+            const [height, line, width, ring] = await page.evaluate(() => {
+                const label = document.querySelector('#stage > .clock span'), box = label.getBoundingClientRect();
+                return [box.height, parseFloat(getComputedStyle(label).lineHeight), box.width, document.querySelector('#stage > .clock .ring').getBoundingClientRect().width];
+            });
+            assert.ok(height < 1.5 * line && width < 0.85 * ring, `${width} by ${height}, in a ring of ${ring}`);
+        },
+    },
+};
+
 for (const [name, {path, keys, switching, frame}] of Object.entries(PAGES)) for (const [screen, options] of Object.entries(SCREENS)) {
     if (only.length && !only.includes(name)) continue;
     console.log(`${name}, ${screen}`);
@@ -178,6 +269,19 @@ for (const [name, {path, keys, switching, frame}] of Object.entries(PAGES)) for 
             assert.deepEqual(await faulty(page), [], `${size.width} by ${size.height}`);
         }
     });
+    if (screen === 'desktop') {
+        await check('the bar is one row in a window 1100 wide', async () => {
+            await page.setViewportSize({width: 1100, height: 650});
+            assert.ok(await height() < 60);
+            await page.setViewportSize(options.viewport);
+        });
+        for (const [what, test] of Object.entries(DETAILS[name] ?? {})) await check(what, async () => {
+            await open();
+            await test(page);
+        });
+        await page.setViewportSize(options.viewport);
+        await open();
+    }
     if (keys) await check('a press that the page loses does nothing', async () => {
         const seen = () => page.evaluate(() => document.querySelector('main').innerText);
         const start = await seen();
