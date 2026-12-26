@@ -1,0 +1,197 @@
+{
+ "precise: QuickClick, top": {
+  "letters": 9,
+  "words": 10
+ },
+ "precise: QuickClick, top 5": {
+  "letters": 12,
+  "words": 12
+ },
+ "precise: QuickClick, top 6": {
+  "letters": 13,
+  "words": 9
+ },
+ "precise: QuickClick, likely words": {
+  "letters": 12,
+  "words": 13
+ },
+ "precise: QuickClick, end of word": {
+  "letters": 15,
+  "words": 16
+ },
+ "precise: QuickClick, spin": {
+  "letters": 20,
+  "words": 14
+ },
+ "precise: QuickClick, top, one switch taking turns": {
+  "letters": 12,
+  "words": 9
+ },
+ "precise: QuickClick, top, one switch and a long press": {
+  "letters": 12,
+  "words": 12
+ },
+ "precise: QuickClick, top, group clocks": {
+  "letters": 10,
+  "words": 9
+ },
+ "precise: Long press, spread, two switches": {
+  "speed": -1
+ },
+ "precise: Long press, spread, one switch": {
+  "speed": -4
+ },
+ "precise: Long press, soonest, two switches": {
+  "speed": 2
+ },
+ "precise: Long press, soonest, one switch": {
+  "speed": -2
+ },
+ "precise: Long press, balanced, two switches": {
+  "speed": 0
+ },
+ "precise: Long press, balanced, one switch": {
+  "speed": 2
+ },
+ "precise: Nomon": {
+  "speed": 15
+ },
+ "precise: Row and column, 3 words": {
+  "speed": 20,
+  "extra": 9
+ },
+ "precise: Row and column, 7 words": {
+  "speed": 20,
+  "extra": 9
+ },
+ "middle: QuickClick, top": {
+  "letters": 9,
+  "words": 4
+ },
+ "middle: QuickClick, top 5": {
+  "letters": 3,
+  "words": 7
+ },
+ "middle: QuickClick, top 6": {
+  "letters": 3,
+  "words": 4
+ },
+ "middle: QuickClick, likely words": {
+  "letters": 7,
+  "words": 6
+ },
+ "middle: QuickClick, end of word": {
+  "letters": 6,
+  "words": 10
+ },
+ "middle: QuickClick, spin": {
+  "letters": 3,
+  "words": 6
+ },
+ "middle: QuickClick, top, one switch taking turns": {
+  "letters": 9,
+  "words": 5
+ },
+ "middle: QuickClick, top, one switch and a long press": {
+  "letters": 6,
+  "words": 4
+ },
+ "middle: QuickClick, top, group clocks": {
+  "letters": 6,
+  "words": 5
+ },
+ "middle: Long press, spread, two switches": {
+  "speed": -2
+ },
+ "middle: Long press, spread, one switch": {
+  "speed": 3
+ },
+ "middle: Long press, soonest, two switches": {
+  "speed": 0
+ },
+ "middle: Long press, soonest, one switch": {
+  "speed": -4
+ },
+ "middle: Long press, balanced, two switches": {
+  "speed": -2
+ },
+ "middle: Long press, balanced, one switch": {
+  "speed": 0
+ },
+ "middle: Nomon": {
+  "speed": 15
+ },
+ "middle: Row and column, 3 words": {
+  "speed": 20,
+  "extra": 7
+ },
+ "middle: Row and column, 7 words": {
+  "speed": 19,
+  "extra": 7
+ },
+ "study: QuickClick, top": {
+  "letters": 1,
+  "words": 3
+ },
+ "study: QuickClick, top 5": {
+  "letters": 0,
+  "words": 1
+ },
+ "study: QuickClick, top 6": {
+  "letters": 4,
+  "words": 0
+ },
+ "study: QuickClick, likely words": {
+  "letters": 3,
+  "words": 0
+ },
+ "study: QuickClick, end of word": {
+  "letters": 1,
+  "words": 3
+ },
+ "study: QuickClick, spin": {
+  "letters": 3,
+  "words": 2
+ },
+ "study: QuickClick, top, one switch taking turns": {
+  "letters": 1,
+  "words": 3
+ },
+ "study: QuickClick, top, one switch and a long press": {
+  "letters": 0,
+  "words": 2
+ },
+ "study: QuickClick, top, group clocks": {
+  "letters": 4,
+  "words": 0
+ },
+ "study: Long press, spread, two switches": {
+  "speed": -4
+ },
+ "study: Long press, spread, one switch": {
+  "speed": -2
+ },
+ "study: Long press, soonest, two switches": {
+  "speed": -3
+ },
+ "study: Long press, soonest, one switch": {
+  "speed": -4
+ },
+ "study: Long press, balanced, two switches": {
+  "speed": -2
+ },
+ "study: Long press, balanced, one switch": {
+  "speed": -3
+ },
+ "study: Nomon": {
+  "speed": 5
+ },
+ "study: Row and column, 3 words": {
+  "speed": 13,
+  "extra": 5
+ },
+ "study: Row and column, 7 words": {
+  "speed": 12,
+  "extra": 5
+ }
+}

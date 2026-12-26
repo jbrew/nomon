@@ -49,6 +49,18 @@ test('the speed goes from 1 to 20, and its buttons say when there is no more', (
     assert.deepEqual([speed.value, elements.slower.disabled, location.search, changes], [1, true, '?speed=1', 3]);
 });
 
+test('an automatic speed goes up and down from what suits the person', () => {
+    location.search = '';
+    const speed = speedSetting(0, () => {}, {isAuto: true}), shown = () => elements.speed.textContent;
+    assert.equal(shown(), 'auto');
+    speed.by(2);
+    assert.deepEqual([shown(), location.search], ['+2', '?speed=2']);
+    speed.by(-3);
+    assert.deepEqual([shown(), location.search], ['−1', '?speed=-1']);
+    location.search = '?speed=20';
+    assert.equal(speedSetting(0, () => {}, {isAuto: true}).value, 0, 'more than there is');
+});
+
 const event = (type, properties = {}) => Object.assign(new Event(type, {cancelable: true}), properties);
 const heard = options => {
     const calls = [], stop = listen({surfaces: [], down: which => calls.push(`down ${which}`), up: which => calls.push(`up ${which}`), cancel: which => calls.push(`cancel ${which}`), ...options});

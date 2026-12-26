@@ -303,17 +303,18 @@ for (const [name, {path, keys, switching, frame}] of Object.entries(PAGES)) for 
 
     const speeds = page.locator('.stepper button');
     if (await speeds.count()) await check('Speed: the buttons change it, stop at the ends, and leave the keys to the switches', async () => {
-        const speed = async () => Number(await page.locator('#speed').innerText()), first = await speed();
+        // The steps from the speed that suits someone's timing, or a number up to 20
+        const speed = async () => Number((await page.locator('#speed').innerText()).replace('auto', 0).replace('−', '-')), first = await speed(), most = first ? 20 : 9;
         await page.click('#faster');
         assert.equal(await speed(), first + 1);
         assert.ok(await isPress(page) && await isPress(page, 'Space'));
         assert.equal(await speed(), first + 1, 'Space pressed the button');
         while (await page.locator('#faster').isEnabled()) await page.click('#faster');
-        assert.equal(await speed(), 20);
+        assert.equal(await speed(), most);
         assert.equal(await height(), before);
         await page.reload();
         await page.waitForTimeout(500);
-        assert.equal(await speed(), 20, 'a reload loses it');
+        assert.equal(await speed(), most, 'a reload loses it');
     });
 
     await check('Back goes to the page before', async () => {

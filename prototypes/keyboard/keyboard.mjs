@@ -1,6 +1,5 @@
 // A keyboard for one switch or two. With two, one is for letters and the other for words. With one, a short press
 // is a letter, and a long one is a word, chosen by letting go. Two quick taps for letters can take back what was written.
-import {period_li} from '../../js/oneclick/engine/config.mjs';
 import {WordGuesser, alphabet} from '../../kit/words.mjs';
 import {Typer, UNDO} from '../../kit/typer.mjs';
 import {Clock} from '../../kit/clock.mjs';
@@ -12,7 +11,6 @@ import {NextWords} from '../../kit/context.mjs';
 import {SmolLM2} from '../../kit/smollm2.mjs';
 
 const LONG = 0.35, AFTER_DOUBLE = 0.15; // how long after a second tap could come the first letter clock reaches noon
-const WORDS_FASTER = 3; // steps of speed from the letter clocks to the word clocks
 
 const $ = id => document.getElementById(id), main = document.querySelector('main');
 const [wordKey, letterKey] = document.querySelectorAll('.key');
@@ -105,7 +103,7 @@ function letter(time) {
     tapped = time;
     const wanted = {lead_s: ms(typer.lead.seconds), chances: typer.chances.map(p => Math.round(p * 1e4) / 1e4)};
     const {late, fit} = typer.pressLetter(time);
-    recorder.add('letter', {at: ms(time), period_s: typer.period, late_s: late.map(ms), ...wanted});
+    recorder.add('letter', {at: ms(time), period_s: ms(typer.period), late_s: late.map(ms), ...wanted});
     fit.forEach((x, i) => letters[i].flash(x));
     show();
 }
@@ -176,11 +174,6 @@ const SETTINGS = {
     },
 };
 
-function setSpeed() {
-    typer.period = period_li[speed.value];
-    typer.wordPeriod = period_li[Math.min(period_li.length - 1, speed.value + WORDS_FASTER)];
-}
-
 // Places every clock for what is written
 function restart() {
     tapped = null;
@@ -194,10 +187,10 @@ function record() {
     if (typer.presses.length) recorder.add('typed', {at: ms(now()), letters: typer.presses.length});
 }
 
-const speed = speedSetting(2, () => {
-    setSpeed();
+const speed = speedSetting(0, () => {
+    typer.speed = speed.value;
     restart();
-});
+}, {isAuto: true});
 const rest = new RestMenu([['Slower', () => speed.by(-1)], ['Faster', () => speed.by(1)]]);
 rest.paused = isTyping;
 
@@ -209,7 +202,7 @@ for (const [name, set] of Object.entries(SETTINGS)) {
         if (name === 'model') lookAhead(typer.text);
     }));
 }
-setSpeed();
+typer.speed = speed.value;
 typer.start(now());
 record();
 if (sessionStorage.written) typer.type(sessionStorage.written, now());

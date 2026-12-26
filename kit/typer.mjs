@@ -1,17 +1,24 @@
 // One person typing: letter clocks, word clocks, and what has been written. Knows nothing about the screen or the
 // switch; the page tells it when presses happen. Times are in seconds, all from the same clock.
 import {alphabet} from './words.mjs';
-import {Timing, Lead, orders, lateness} from './timing.mjs';
+import {Timing, Lead, orders, lateness, worthOf} from './timing.mjs';
 
 export const UNDO = 'undo';
+
+// How fast the clocks turn for each person, found with kit/bench
+const PACE = 3; // a turn of the letter clocks, in waits of the average length at which presses say the most
+const GAP = 5.5; // from one word clock's noon to the next, in standard deviations of their presses
+const STEPS = 10; // steps of speed that make a turn e times shorter, as in QuickClick
+const NEW = 0.6, SETTLED = 15; // how much slower the clocks turn at first, and the letters after which a third of that is left
 
 export class Typer {
     // letters: which of the alphabet are on screen. words: how many guesses are offered. parked: the word clocks
     // stand still until startWords. onWord: called with the text at the start of each word. wait: the least time from a
-    // press to the first letter clock's noon.
-    constructor(guesser, {order = 'soonest', period = 4.92, wordPeriod = 3.64, words = 4, parked = false,
+    // press to the first letter clock's noon. speed: steps faster than suits their timing so far, or slower below 0.
+    // period and wordPeriod: seconds for a turn, to leave their timing out of it.
+    constructor(guesser, {order = 'soonest', speed = 0, period = null, wordPeriod = null, words = 4, parked = false, ease = NEW,
         letters = alphabet, seed = Math.floor(Math.random() * 1e6), onWord = null, wait = 0} = {}) {
-        Object.assign(this, {guesser, order, period, wordPeriod, count: words, parked, seed, onWord, wait});
+        Object.assign(this, {guesser, order, speed, ease, period, isFixed: period !== null, wordPeriod, count: words, parked, seed, onWord, wait});
         this.shown = [...alphabet].map(letter => letters.includes(letter));
         this.timing = new Timing();
         this.wordTiming = new Timing({mean: 0.03});
@@ -53,6 +60,7 @@ export class Typer {
         this.turn++;
         this.placedAt = time;
         this.chances = this.guesser.nextLetters().map((p, i) => this.shown[i] ? p : 0);
+        if (!this.isFixed) this.period = PACE * this.pace * worthOf(this.timing.sd, this.lead.seconds) / Math.LN2;
         const ids = this.chances.flatMap((p, i) => p ? [i] : []);
         const wait = orders[this.order](ids.map(i => this.chances[i]), {period: this.period, lead: Math.max(this.wait, this.lead.seconds), sd: this.timing.sd, turn: this.turn, seed: this.seed});
         this.noon = this.chances.map(() => null);
@@ -70,15 +78,20 @@ export class Typer {
     // The word clocks reach noon in order, the likeliest first and Undo last
     startWords(time) {
         this.wordLead = this.parked ? Math.max(0.7, this.lead.seconds) : this.lead.seconds;
-        this.choices.forEach((choice, i) => {choice.noon = time + this.wordLead + i / this.choices.length * this.wordPeriod;});
+        this.choices.forEach((choice, i) => {choice.noon = time + this.wordLead + i * this.wordGap;});
         this.wordsFrom = time;
         this.running = true;
     }
 
     stopWords() { if (this.parked) this.startWords(0), this.running = false; }
 
+    // How long a turn is, beside the one that suits their timing
+    get pace() { return Math.exp(-this.speed / STEPS) * (1 + this.ease * Math.exp(-this.timing.count / SETTLED)); }
+
+    get wordGap() { return this.wordPeriod ? this.wordPeriod / this.choices.length : GAP * this.pace * this.wordTiming.sd; }
+
     // The time a word clock takes to go round. It has room for the lead, so Undo's hand starts well past noon.
-    get wordTurn() { return this.wordPeriod + this.wordLead; }
+    get wordTurn() { return this.choices.length * this.wordGap + this.wordLead; }
 
     // How far each word clock is from noon. None counts before its first noon, so a press that comes too soon is for the
     // first word and never for Undo.

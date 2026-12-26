@@ -6,7 +6,8 @@ import {WordGuesser, alphabet} from '../../kit/words.mjs';
 import {Timing, Lead, orders, inARow, lateness} from '../../kit/timing.mjs';
 import {Typer, UNDO} from '../../kit/typer.mjs';
 import {Rows} from '../../prototypes/lines/rows.mjs';
-import {simulate} from '../../kit/simulate.mjs';
+import {trial} from '../../kit/bench/trial.mjs';
+import {limit, needed, fastest} from '../../kit/bench/limit.mjs';
 import {aimed, read, summary, written} from '../../kit/recordings.mjs';
 import {capitals, listWords, Rater, Tokens} from '../../kit/smollm2.mjs';
 import {Search} from '../../kit/search.mjs';
@@ -273,16 +274,34 @@ test('letters in a row get closer when all are pressed for, and further apart wh
     assert.equal(rows.gap, before, 'one letter has no gap');
 });
 
-test('simulated typists are faster with likely letters first, and not much less accurate', () => {
-    const [spread, soonest] = ['spread', 'soonest'].map(order => simulate({order, words: 150}));
-    assert.ok(soonest.wpm > spread.wpm * 1.05);
-    assert.ok(soonest.wrong < spread.wrong + 0.03);
+const {sentences} = JSON.parse(readFileSync(new URL('../../kit/bench/sentences.json', import.meta.url))), few = sentences.slice(0, 12);
+const typed = (settings, person = {}, more = {}) => trial({kind: 'longpress', settings: {order: 'balanced', switches: 2, ...settings}, person, sentences: few, ...more});
+
+test('simulated people are faster with likely letters first', () => {
+    const [spread, balanced] = ['spread', 'balanced'].map(order => typed({order}, {sd: 0.06, look: 0.5}));
+    assert.ok(balanced.wpm > spread.wpm * 1.05);
+    assert.ok(balanced.wrong < 0.05);
 });
 
-test('simulated typists who correct their words leave fewer wrong and are slower', () => {
-    const [left, corrected] = [0, 3].map(tries => simulate({order: 'soonest', sd: 0.2, words: 150, tries}));
-    assert.ok(corrected.wrong < left.wrong / 2);
-    assert.ok(corrected.wpm < left.wpm && corrected.presses > left.presses);
+test('the clocks turn faster for someone precise, and slower for someone who is not', () => {
+    const [precise, imprecise] = [{sd: 0.06, look: 0.5}, {sd: 0.25, look: 1.1}].map(person => [typed({ease: 0}, person), typed({letters: 2}, person)]);
+    assert.ok(precise[0].wpm > precise[1].wpm * 1.05, 'faster than at one speed for all');
+    assert.ok(imprecise[0].wpm > imprecise[1].wpm * 0.95 && imprecise[0].wrong < 0.05);
+});
+
+test('the clocks start slow, and speed up as someone presses', () => {
+    const typer = new Typer(new WordGuesser(unigrams), {seed: 1});
+    typer.start(0);
+    const first = typer.period;
+    for (let k = 0; k < 40; k++) typer.timing.learn(0.03 + (k % 2 ? 0.12 : -0.12));
+    typer.place(0);
+    assert.ok(first > 4.5 && typer.period < first * 0.75, `${first} s, then ${typer.period} s`);
+});
+
+test('nobody is faster than the limit, with two switches or one', () => {
+    for (const [switches, count] of [[2, 2], ['hold', 2]]) for (const person of [{sd: 0.06, look: 0.5}, {sd: 0.12, look: 0.7}]) {
+        assert.ok(typed({switches}, person).wpm < fastest(needed(few), limit(person, count)));
+    }
 });
 
 const lateFor = found => [...alphabet].map(letter => found[letter] ?? 1);

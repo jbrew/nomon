@@ -18,7 +18,7 @@ button[aria-pressed=true], .button[aria-current] { background: var(--ink); color
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .bar h1 { font-size: 16px; margin: 0 auto 0 4px; }
 .bar label, .stepper { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
-.stepper output { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+.stepper output { min-width: 4ch; text-align: center; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) {
     .bar { gap: 6px; padding: 6px 10px; }
     .bar :is(label, .stepper, .button, [role=status]) { font-size: 14px; }
