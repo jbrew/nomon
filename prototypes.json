@@ -6,7 +6,7 @@
         "open": "try/?name=nomon",
         "source": "https://github.com/nbonaker/NomonWeb",
         "by": "Tamara Broderick, David MacKay, Nick Bonaker, Emli-Mari Nel, Keith Vertanen",
-        "address": "https://demo.nomon.app/html/keyboard_demo.html",
+        "address": "html/keyboard.html",
         "settings": []
     },
     {

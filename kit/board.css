@@ -1,5 +1,7 @@
 /* The words and the letters to choose from, on the keyboard and in Opening lines */
 #words, #letters { position: relative; display: grid; min-height: 0; }
+/* Like the heading of a row, since a key in the middle looks like it's for the clock under it */
+:is(#words, #letters) > .key { left: 16px; transform: translateY(-50%); }
 /* The words' long press shows only once it is long enough */
 [data-down="0"] main:not(.choosing) #words .key { background: var(--page); color: var(--color); }
 
@@ -16,6 +18,13 @@
 /* While a long press is down, only the words can be chosen */
 main.choosing #letters { opacity: .15; }
 main.choosing #words { background: color-mix(in srgb, var(--word) 12%, var(--page)); }
+
+/* Small clocks are below the key or beside it, so that it doesn't cover a noon */
+@media (max-aspect-ratio: 1) { #words { padding-top: 10px; } }
+@media (min-aspect-ratio: 1) and (max-height: 420px) {
+    #words { padding-left: 108px; }
+    #words > .key { top: 50%; }
+}
 
 @media (max-aspect-ratio: 1) {
     #words { --row: clamp(38px, 7vh, 58px); grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, var(--row)); overflow-x: clip; }

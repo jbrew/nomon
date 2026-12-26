@@ -29,6 +29,22 @@ export function startingWithText(engine) {
     return engine.replace(EMPTY, 'let {typed, history} = globalThis.kept ?? {typed: \'\', history: []},');
 }
 
+// Nomon asks a server that is off, so it gets the lab's other one, which has other names for a guess and for the space
+export function fromLiveServer(model) {
+    for (const [name, other] of [['https://nomontomcat.csail.mit.edu/LM/', 'https://api.imagineville.org/'], ['].token', '].text'], ["char_prob_dict[' ']", "char_prob_dict['<sp>']"]]) {
+        if (!model.includes(name)) throw new Error(`Nomon's model doesn't have ${name}`);
+        model = model.replaceAll(name, other);
+    }
+    return model;
+}
+
+// Nomon copies the text after every choice, over whatever else someone has copied
+export function withoutCopying(keyboard) {
+    const copying = 'navigator.clipboard.writeText(this.typed.trim());';
+    if (!keyboard.includes(copying)) throw new Error(`Nomon doesn't have ${copying}`);
+    return keyboard.replace(copying, '');
+}
+
 // {where the site has it: [the lab's file, how the copy is made]}
 export const COPIES = {
     ...Object.fromEntries(['html/oneclick', 'html/rowcol'].flatMap(page => [
@@ -36,4 +52,6 @@ export const COPIES = {
         [`${page}-smollm2.html`, [`${page}.html`, html => withSmolLM2(withText(html))]],
     ])),
     'js/oneclick/engine/session.mjs': ['js/oneclick/engine/session.mjs', startingWithText],
+    'js/nomon/lm.js': ['js/nomon/lm.js', fromLiveServer],
+    'js/nomon/keyboard.js': ['js/nomon/keyboard.js', withoutCopying],
 };

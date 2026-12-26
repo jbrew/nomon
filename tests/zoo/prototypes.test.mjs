@@ -1,10 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
-import {COPIES, withSmolLM2, withText, startingWithText} from '../../scripts/lab-pages.mjs';
+import {COPIES, fromLiveServer, withSmolLM2, withText, startingWithText} from '../../scripts/lab-pages.mjs';
 
 const root = new URL('../../', import.meta.url), has = path => existsSync(new URL(path, root));
 const prototypes = JSON.parse(readFileSync(new URL('prototypes.json', root)));
+
+// Whether a page is one of the site's copies, or its script is
+const isCopied = page => page in COPIES || page.startsWith('html/') && [...readFileSync(new URL(page, root), 'utf8').matchAll(/type="module" src="\.\.\/([^"]+)"/g)].some(([, script]) => script in COPIES);
 
 for (const p of prototypes) test(`${p.name}: complete, and its pages and picture are there`, () => {
     for (const key of ['id', 'name', 'open', 'source']) assert.ok(typeof p[key] === 'string' && p[key], key);
@@ -25,7 +28,7 @@ for (const p of prototypes) test(`${p.name}: complete, and its pages and picture
     }
     // Every page here that isn't on another site is one of the site's copies, or in a branch that the site includes a copy of
     const addresses = [p.address, ...p.settings.flatMap(({options}) => options.flatMap(({address}) => address ?? []))];
-    for (const address of addresses.filter(address => !address.startsWith('https://') && !(address.split('?')[0] in COPIES))) {
+    for (const address of addresses.filter(address => !address.startsWith('https://') && !isCopied(address.split('?')[0]))) {
         assert.ok(address.startsWith(`branches/${p.branch.folder}/`) && /^[0-9a-f]{40}$/.test(p.branch.commit), address);
     }
 });
@@ -78,4 +81,14 @@ test('QuickClick\'s engine goes on from a text, and Undo takes back its last wor
     // Undo is the only word clock
     assert.equal(session.dispatch({type: 'enter', time: 0.1}).snapshot.typed, 'hello ');
     delete globalThis.kept;
+});
+
+test('every key in Nomon has a chance, by what the lab\'s server answers', async () => {
+    const folder = new URL('js/nomon/', root);
+    const code = fromLiveServer(readFileSync(new URL('lm.js', folder), 'utf8')).replace(/from (['"])(\.[^'"]+)\1/g, (_, quote, path) => `from '${new URL(path, folder)}'`);
+    const {LanguageModel} = await import(`data:text/javascript,${encodeURIComponent(code)}`), {key_chars} = await import(new URL('kconfig.js', folder));
+    const results = [...'abcdefghijklmnopqrstuvwxyz\'.,!?', '<sp>'].map(text => ({text, logProb: -1.5}));
+    const chances = LanguageModel.prototype.format_chars(results);
+    assert.equal(chances.length, key_chars.length);
+    assert.ok(chances.every(Number.isFinite));
 });
