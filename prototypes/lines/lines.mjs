@@ -80,7 +80,7 @@ function write() {
         const n = rows ? spelled : Math.min(typer.presses.length, word.length), next = rows ? rows.letters.length : 1, guess = document.createElement('i');
         guess.textContent = n && !choosing && !rows ? typer.choices[0]?.text ?? '' : '';
         el.append(...[...word].map((letter, i) => {
-            const isTyped = i < n || (i < n + next && rows?.hits.has(letter)), part = document.createElement(isTyped ? 'b' : i < n + next ? 'u' : 'span');
+            const isTyped = i < n ? rows || typer.hit(i, letter) : i < n + next && rows?.hits.has(letter), part = document.createElement(isTyped ? 'b' : i >= n && i < n + next ? 'u' : 'span');
             part.textContent = letter;
             return part;
         }), guess);

@@ -26,6 +26,7 @@ export class PredictionClient {
             show('');
         } catch (error) {
             show(error.message);
+            parent.postMessage({trouble: error.message}, location.origin); // for try/, which goes back to a model that works
             await new Promise(() => {}); // trying again wouldn't help
         }
     }

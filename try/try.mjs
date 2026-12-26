@@ -6,7 +6,7 @@ const WIDTH = 760; // pixels that these keyboards need across
 
 const params = new URLSearchParams(location.search), root = new URL('../', location.href);
 const {id: keyboard, name, address, settings} = (await (await fetch(new URL('prototypes.json', root))).json()).find(p => p.id === params.get('name'));
-const frame = document.querySelector('iframe');
+const frame = document.querySelector('iframe'), trouble = document.querySelector('output');
 document.title = document.querySelector('h1').textContent = frame.title = name;
 
 const selects = settings.map(({id, name, options}) => {
@@ -18,10 +18,18 @@ const selects = settings.map(({id, name, options}) => {
 });
 
 function change(setting, value) {
+    trouble.textContent = '';
     params.set(setting, value);
     history.replaceState(null, '', `?${params}`);
     show();
 }
+
+// A model that can't run gives its place to the usual one, and says why
+addEventListener('message', ({data, origin}) => {
+    if (origin !== location.origin || !data.trouble) return;
+    change('model', settings.find(({id}) => id === 'model').options[0].value);
+    trouble.textContent = data.trouble;
+});
 
 let url; // of the keyboard
 

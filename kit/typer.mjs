@@ -9,6 +9,7 @@ export const UNDO = 'undo';
 const PACE = 3; // a turn of the letter clocks, in waits of the average length at which presses say the most
 const GAP = 5.5; // from one word clock's noon to the next, in standard deviations of their presses
 const STEPS = 10; // steps of speed that make a turn e times shorter, as in QuickClick
+const HIT = 3; // standard deviations of a person's presses from their usual lateness
 const NEW = 0.6, SETTLED = 15; // how much slower the clocks turn at first, and the letters after which a third of that is left
 
 export class Typer {
@@ -48,6 +49,9 @@ export class Typer {
     get literal() {
         return this.presses.map(({late}) => alphabet[this.nearest(late, this.timing.mean)]).join('');
     }
+
+    // Whether a press was near the noon of a letter's clock
+    hit(press, letter) { return Math.abs(this.presses[press].late[alphabet.indexOf(letter)] - this.timing.mean) < HIT * this.timing.sd; }
 
     nearest(late, mean) {
         let best = -1;

@@ -48,7 +48,7 @@ async function lookAhead(text) {
 
 function showWords() {
     words = typer.choices.map(({text, kind}) => {
-        const clock = new Clock($('words'), {label: kind === UNDO ? `⌫ ${text}` : text, kind: 'word', beside: true});
+        const clock = new Clock($('words'), {label: kind === UNDO ? `⌫ ${text || typer.literal}` : text, kind: 'word', beside: true});
         clock.el.classList.add(kind);
         return clock;
     });

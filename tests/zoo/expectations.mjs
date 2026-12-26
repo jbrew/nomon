@@ -116,6 +116,13 @@ const DETAILS = {
             await page.frames()[1].waitForLoadState();
             await arrives('html/oneclick.html', () => page.frames()[1].evaluate(() => document.querySelector('.cta-btn').click()));
         },
+        "a model that can't run gives its place to the usual one, and says why": async page => {
+            await page.locator('.bar select').nth(2).selectOption('smollm2');
+            await page.locator('.bar output', {hasText: "This browser can't run SmolLM2"}).waitFor();
+            assert.equal(await page.locator('.bar select').nth(2).inputValue(), 'textslinger');
+            await page.locator('.bar select').first().selectOption('top');
+            assert.equal(await page.locator('.bar output').innerText(), '');
+        },
         'RCS Keyboard goes to the page for it': async page => {
             await page.keyboard.press('Space');
             await page.frames()[1].locator('#send_button').click();
@@ -142,14 +149,49 @@ const DETAILS = {
             await page.reload();
             await page.waitForFunction(() => window.typer);
             await page.keyboard.down('Space');
-            await page.clock.runFor(13000);
+            await page.clock.runFor(21000);
             const menu = page.locator('.rest');
             assert.ok(!await menu.isVisible());
             await page.keyboard.up('Space');
-            await page.clock.runFor(11000);
+            await page.clock.runFor(19000);
             assert.ok(!await menu.isVisible());
             await page.clock.runFor(2000);
             assert.ok(await menu.isVisible());
+        },
+        'a press as the menu comes up is for the clocks, and one soon after it only closes the menu': async page => {
+            await page.clock.install();
+            await page.reload();
+            await page.waitForFunction(() => window.typer);
+            const menu = page.locator('.rest'), pressed = () => page.evaluate(() => typer.presses.length);
+            // With the time that the clock gives, which an event from the browser wouldn't have
+            const press = () => page.evaluate(() => ['keydown', 'keyup'].forEach(type => {
+                const event = new KeyboardEvent(type, {key: ' ', bubbles: true, cancelable: true});
+                Object.defineProperty(event, 'timeStamp', {value: performance.now()});
+                document.body.dispatchEvent(event);
+            }));
+            const rest = async () => {
+                for (let i = 0; i < 100 && !await menu.isVisible(); i++) await page.clock.runFor(250);
+                assert.ok(await menu.isVisible());
+            };
+            await press();
+            await rest();
+            assert.ok(await page.locator('body.resting main').evaluate(main => getComputedStyle(main).transitionProperty === 'opacity'));
+            await page.clock.runFor(700);
+            await press();
+            assert.ok(!await menu.isVisible());
+            assert.equal(await pressed(), 2);
+            await rest();
+            await page.clock.runFor(1300);
+            await press();
+            assert.ok(!await menu.isVisible());
+            assert.equal(await pressed(), 2);
+            assert.equal(await page.locator('#speed').innerText(), 'auto');
+            assert.ok(page.url().includes('keyboard'));
+        },
+        'delete says which letters it takes back': async page => {
+            await page.evaluate(() => typer.type('hel', performance.now() / 1000));
+            await page.keyboard.press('Space');
+            assert.match(await page.locator('#words .undo').innerText(), /^⌫ hel.$/);
         },
     },
     hop: {
@@ -185,6 +227,21 @@ const DETAILS = {
                 return [Math.min(...boxes.map(box => box.left)), innerWidth - Math.max(...boxes.map(box => box.right))];
             });
             assert.ok(Math.abs(left - right) < 2, `${left} left of the clocks and ${right} right of them`);
+        },
+        'a letter that was missed stays gray, and the guess is under the line': async page => {
+            await page.clock.setFixedTime(new Date(2026, 11, 26, 12));
+            await page.reload();
+            await page.waitForFunction(() => window.game);
+            const colors = [];
+            for (const id of [8, 25]) { // i, which the word starts with, and z
+                await page.evaluate(id => {game.typer.start(performance.now() / 1000); game.typer.noon = game.typer.noon.map((noon, i) => noon && performance.now() / 1000 + (i === id ? 0 : 2));}, id);
+                await page.keyboard.press('Space');
+                colors.push(await page.evaluate(() => {
+                    const now = document.querySelector('.now'), color = element => getComputedStyle(element).color;
+                    return {first: color(now.firstElementChild) === color(now.querySelector('u') ?? document.body), typed: now.querySelectorAll('b').length};
+                }));
+            }
+            assert.deepEqual(colors.map(({typed}) => typed), [1, 0]);
         },
         'a wrong word is cleared once, and the next try stays': async page => {
             // The line that this day starts with, whose first word is "it"
@@ -231,7 +288,10 @@ for (const [name, {path, keys, switching, frame}] of Object.entries(PAGES)) for 
     await context.route(url => !url.href.startsWith(here), route => route.request().resourceType() === 'document' ? empty(route) : route.abort());
     await context.route(labs, empty);
     await context.routeWebSocket(/.*/, () => {});
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', error => {
+        // Safari's engine can run the last module of a page that it has already left, whose document is empty
+        if (type.name() !== 'webkit' || !/id.*keep-text\.mjs/s.test(error.stack)) errors.push(error.message);
+    });
     const open = async () => {
         await page.goto(here + path);
         await page.waitForTimeout(500);

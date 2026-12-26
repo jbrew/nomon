@@ -34,6 +34,8 @@ button[aria-pressed=true], .button[aria-current] { background: var(--ink); color
 [data-down="0"] .key[data-switch="0"], [data-down="1"] .key[data-switch="1"] { background: var(--color); color: var(--page); }
 /* The keys are for the menu at the bottom */
 .resting main .key { visibility: hidden; }
+main { transition: opacity .3s; }
+.resting main { opacity: .25; }
 
 .clock { --color: var(--letter); position: relative; container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0;
     background: color-mix(in srgb, var(--color) calc(var(--lit) * 55%), transparent); }

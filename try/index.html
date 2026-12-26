@@ -10,6 +10,7 @@
     <style>
         body { display: flex; flex-direction: column; height: 100dvh; }
         main { flex: 1; min-height: 0; overflow: hidden; }
+        output:empty { display: none; }
         iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
     </style>
 </head>
@@ -17,6 +18,7 @@
     <header class="bar">
         <a class="button back" href="../" aria-label="Keyboards" title="Keyboards">←</a>
         <h1></h1>
+        <output></output>
     </header>
     <main><iframe allow="autoplay"></iframe></main>
     <script type="module" src="try.mjs"></script>

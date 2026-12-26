@@ -3,7 +3,8 @@ import {Clock} from './clock.mjs';
 import {lateness} from './timing.mjs';
 import {now, showKey} from './switches.mjs';
 
-const TURN = 4.4, LEAD = 1, REST = 12, LEAVE = 20;
+const TURN = 4.4, LEAD = 1, REST = 20, LEAVE = 20;
+const NOTICE = 1.2; // seconds after the bar comes up in which a press was aimed at the page
 
 export class ClockMenu {
     // items: [{place, choose}], with place the element that gets the clock and choose what happens
@@ -12,12 +13,13 @@ export class ClockMenu {
         this.stop();
     }
 
-    start(time = now()) {
+    // lead: seconds until the first clock is at noon
+    start(time = now(), lead = LEAD) {
         this.running = true;
         this.since = time;
         this.period = Math.max(TURN, this.items.length * 0.36);
         this.items.forEach((item, i) => {
-            item.noon = time + LEAD + i / this.items.length * this.period;
+            item.noon = time + lead + i / this.items.length * this.period;
             item.clock.el.hidden = false;
         });
         const draw = () => {
@@ -36,7 +38,8 @@ export class ClockMenu {
     press(time) {
         // A press made before the clocks could be read was meant for whatever was here before
         if (!this.running || time < this.since + 0.4) return;
-        const far = item => Math.abs(lateness(time, item.noon, this.period) - 0.03);
+        // None counts before its first noon, so a press that comes too soon is for the first and never for the last
+        const far = ({noon}) => Math.abs((time < noon ? time - noon : lateness(time, noon, this.period)) - 0.03);
         const item = this.items.reduce((best, other) => far(other) < far(best) ? other : best);
         this.stop();
         item.choose();
@@ -73,7 +76,7 @@ export function endMenu(parent, again, result) {
     return menu;
 }
 
-// After a rest, a bar of choices comes up at the bottom of the page, so that everything can be reached with one switch.
+// After a rest, a bar of choices comes up at the bottom of the page and the rest of it fades, so that everything can be reached with one switch.
 // It goes away after a press, and after a longer rest until the next press. choices: [[label, what it does], ...]
 export class RestMenu {
     constructor(choices) {
@@ -103,7 +106,7 @@ export class RestMenu {
     show() {
         this.bar.hidden = false;
         document.body.classList.add('resting');
-        this.menu.start();
+        this.menu.start(now(), NOTICE + 1);
     }
 
     close() {
@@ -118,6 +121,10 @@ export class RestMenu {
         this.last = time;
         this.used = true;
         if (!this.open) return false;
+        if (time < this.menu.since + NOTICE) {
+            this.close();
+            return false;
+        }
         this.menu.press(time);
         return true;
     }

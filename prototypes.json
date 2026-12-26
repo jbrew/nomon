@@ -7,12 +7,7 @@
         "source": "https://github.com/nbonaker/NomonWeb",
         "by": "Tamara Broderick, David MacKay, Nick Bonaker, Emli-Mari Nel, Keith Vertanen",
         "address": "https://demo.nomon.app/html/keyboard_demo.html",
-        "settings": [
-            {"id": "keys", "name": "Keys", "options": [
-                {"value": "letters", "name": "letters"},
-                {"value": "emoji", "name": "emoji", "query": "emoji=true"}
-            ]}
-        ]
+        "settings": []
     },
     {
         "id": "quickclick",
