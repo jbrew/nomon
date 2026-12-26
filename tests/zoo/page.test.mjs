@@ -96,5 +96,7 @@ test('a control gives the keys back after a mouse, and keeps them after Tab', ()
     page.dispatchEvent(event('keydown', {key: 'Tab'}));
     use();
     assert.equal(blurs, 1);
+    page.dispatchEvent(event('keydown', {key: 'Escape'}));
+    assert.equal(blurs, 2);
     stop();
 });

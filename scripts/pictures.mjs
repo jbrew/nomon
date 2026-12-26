@@ -10,7 +10,7 @@ const {chromium} = await import(process.env.PLAYWRIGHT ?? 'playwright').then(m =
 const only = process.argv.slice(2), here = 'http://127.0.0.1:8493/';
 const server = spawn('python3', ['-m', 'http.server', '8493', '--bind', '127.0.0.1'], {cwd: '_site', stdio: 'ignore'});
 await new Promise(done => setTimeout(done, 800));
-const browser = await chromium.launch();
+const browser = await chromium.launch({args: ['--mute-audio']});
 try {
     const wanted = JSON.parse(readFileSync('prototypes.json', 'utf8')).filter(p => !only.length || only.includes(p.id));
     // Four at a time

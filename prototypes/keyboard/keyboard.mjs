@@ -181,7 +181,7 @@ function setSpeed() {
     typer.wordPeriod = period_li[Math.min(period_li.length - 1, speed.value + WORDS_FASTER)];
 }
 
-// Clocks for what is written, from now on
+// Places every clock for what is written
 function restart() {
     tapped = null;
     typer.place(now());

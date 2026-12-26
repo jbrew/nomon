@@ -59,12 +59,16 @@ export function listen({down = () => {}, up = () => {}, cancel = () => {}, count
     };
 }
 
-// After a mouse or a finger has used a button or a menu, the keys are for the switches. Someone who got there with Tab stays there.
+// After a mouse or a finger has used a button or a menu, the keys are for the switches. Someone who got there with Tab stays there
+// until they press Escape.
 export function freeKeys() {
     if (byPointer !== null) return;
     byPointer = false;
     addEventListener('pointerdown', () => {byPointer = true;}, true);
-    addEventListener('keydown', e => {if (e.key === 'Tab') byPointer = false;}, true);
+    addEventListener('keydown', e => {
+        if (e.key === 'Tab') byPointer = false;
+        if (e.key === 'Escape') document.activeElement.blur();
+    }, true);
     for (const [type, controls] of [['click', 'a, button'], ['change', 'select, input']]) {
         addEventListener(type, e => {if (byPointer && e.target.closest?.(controls)) document.activeElement.blur();});
     }

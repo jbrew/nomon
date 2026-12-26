@@ -9,7 +9,8 @@
     <link rel="stylesheet" href="../kit/kit.css">
     <style>
         body { display: flex; flex-direction: column; height: 100dvh; }
-        iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+        main { flex: 1; min-height: 0; overflow: hidden; }
+        iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
     </style>
 </head>
 <body>
@@ -17,7 +18,7 @@
         <a class="button back" href="../" aria-label="Keyboards" title="Keyboards">←</a>
         <h1></h1>
     </header>
-    <iframe allow="autoplay"></iframe>
+    <main><iframe allow="autoplay"></iframe></main>
     <script type="module" src="try.mjs"></script>
 </body>
 </html>

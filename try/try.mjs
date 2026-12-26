@@ -2,6 +2,8 @@
 // prototypes.json: each option adds to the keyboard's address, or gives another page to add to, or replaces it.
 import {freeKeys} from '../kit/switches.mjs';
 
+const WIDTH = 760; // pixels that these keyboards need across
+
 const params = new URLSearchParams(location.search), root = new URL('../', location.href);
 const {name, address, settings} = (await (await fetch(new URL('prototypes.json', root))).json()).find(p => p.id === params.get('name'));
 const frame = document.querySelector('iframe');
@@ -32,6 +34,14 @@ function show() {
     // Replaced, so that the browser's Back button leaves this page
     frame.contentWindow.location.replace(url);
 }
+
+// A narrower window shows the keyboard smaller
+function fit() {
+    const scale = Math.min(1, innerWidth / WIDTH);
+    Object.assign(frame.style, {width: `${100 / scale}%`, height: `${100 / scale}%`, transform: `scale(${scale})`});
+}
+addEventListener('resize', fit);
+fit();
 
 // The keyboard gets the switches as soon as it is there, and again after a setting changes
 frame.onload = () => {if (!document.activeElement.matches('a, select')) frame.focus();};
