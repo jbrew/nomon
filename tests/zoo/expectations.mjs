@@ -81,7 +81,7 @@ const inKeyboard = (page, use, value) => page.frames()[1].evaluate(async ([use, 
 const keepsText = values => async page => {
     await inKeyboard(page, 'keyboard.typed = value', 'hello there ');
     const change = async value => {
-        const arrived = page.waitForEvent('framenavigated');
+        const arrived = page.waitForEvent('framenavigated', frame => frame !== page.mainFrame());
         await page.locator('.bar select').first().selectOption(value);
         await arrived;
     };
