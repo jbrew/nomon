@@ -47,10 +47,10 @@ function fit() {
 addEventListener('resize', fit);
 fit();
 
-// What the buttons in a keyboard do that would put another one in the frame, under this one's name and settings
+// What the buttons in a keyboard do that would show another one, under this one's name and settings or in a new tab
 const visit = other => () => {location.href = `?name=${other}`;};
 const BUTTONS = {
-    quickclick: {'#send_button': visit('rowcol'), '#switch-bar a': () => change('switches', '2')},
+    quickclick: {'#send_button': visit('rowcol'), '#switch-bar a': () => change('switches', '2'), '.cta-btn': show}, // the last is in the demo
     rowcol: {'#send_button': visit('nomon'), '#session_button': () => change('keys', params.get('keys') === 'emoji' ? 'letters' : 'emoji')},
 };
 

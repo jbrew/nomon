@@ -110,6 +110,12 @@ const DETAILS = {
             const forBrowser = {reached: false, kept: false};
             assert.deepEqual(seen, [forBrowser, forBrowser, {reached: true, kept: true}, {reached: false, kept: true}]);
         },
+        'Enter shows a demo, and its last button the keyboard again': async page => {
+            const arrives = (address, act) => Promise.all([page.waitForEvent('framenavigated', frame => frame.url() === here + address), act()]);
+            await arrives('html/quickclick_tutorial.html', () => page.keyboard.press('Enter'));
+            await page.frames()[1].waitForLoadState();
+            await arrives('html/oneclick.html', () => page.frames()[1].evaluate(() => document.querySelector('.cta-btn').click()));
+        },
         'RCS Keyboard goes to the page for it': async page => {
             await page.keyboard.press('Space');
             await page.frames()[1].locator('#send_button').click();
