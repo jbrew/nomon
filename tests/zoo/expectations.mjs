@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {COPIES} from '../../scripts/lab-pages.mjs';
 const {[process.env.BROWSER ?? 'chromium']: type} = await import(process.env.PLAYWRIGHT ?? 'playwright').then(m => m.default ?? m);
 
 const root = new URL('../../', import.meta.url), only = process.argv.slice(2);
@@ -14,7 +15,7 @@ const SCREENS = {
     desktop: {viewport: {width: 1280, height: 800}},
     phone: {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true},
 };
-// keys: a switch is used here. switching: a switch chooses a page. frame: the keyboard is in a frame, from somewhere else.
+// keys: a switch is used here. switching: a switch chooses a page. frame: the keyboard is in a frame, and is the lab's.
 const PAGES = {
     keyboards: {path: '', switching: true},
     games: {path: 'games/', switching: true},
@@ -31,7 +32,8 @@ const server = createServer(async (request, response) => {
     let path = new URL(request.url, 'http://here').pathname.slice(1);
     if (!path || path.endsWith('/')) path += 'index.html';
     try {
-        const file = await readFile(new URL(path, root));
+        const [source, change] = COPIES[path] ?? [path];
+        const file = change ? change(await readFile(new URL(source, root), 'utf8')) : await readFile(new URL(source, root));
         response.writeHead(200, {'content-type': TYPES[path.split('.').at(-1)] ?? 'application/octet-stream'}).end(file);
     } catch {
         response.writeHead(404).end();
@@ -74,7 +76,53 @@ const isPress = async (page, key = 'Space') => {
 };
 
 // What only one page has, checked on a desktop
+const inKeyboard = (page, use, value) => page.frames()[1].evaluate(async ([use, value]) =>
+    new Function('keyboard', 'value', use)((await import(document.querySelector('script[id$=-module]').src)).keyboard, value), [use, value]);
+const keepsText = values => async page => {
+    await inKeyboard(page, 'keyboard.typed = value', 'hello there ');
+    const change = async value => {
+        const arrived = page.waitForEvent('framenavigated');
+        await page.locator('.bar select').first().selectOption(value);
+        await arrived;
+    };
+    for (const value of values) await change(value); // without a wait
+    for (const value of values) {
+        await change(value);
+        await page.frames()[1].waitForLoadState();
+        assert.equal(await inKeyboard(page, 'return keyboard.typed'), 'hello there ', value);
+    }
+};
 const DETAILS = {
+    quickclick: {
+        'a change of layout keeps the text': keepsText(['top', 'spin', 'original']),
+        'the browser gets every key but the switches, and a switch that stays down is one press': async page => {
+            await page.keyboard.press('Space'); // closes the instructions
+            const seen = await page.frames()[1].evaluate(() => {
+                let reached;
+                addEventListener('keydown', () => {reached = true;});
+                return [['Tab'], ['r', {metaKey: true}], [' '], [' ', {repeat: true}]].map(([key, init]) => {
+                    const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, ...init});
+                    reached = false;
+                    document.body.dispatchEvent(event);
+                    return {reached, kept: event.defaultPrevented};
+                });
+            });
+            const forBrowser = {reached: false, kept: false};
+            assert.deepEqual(seen, [forBrowser, forBrowser, {reached: true, kept: true}, {reached: false, kept: true}]);
+        },
+        'RCS Keyboard goes to the page for it': async page => {
+            await page.keyboard.press('Space');
+            await page.frames()[1].locator('#send_button').click();
+            await page.locator('h1', {hasText: 'Row and column scanning'}).waitFor();
+        },
+    },
+    rowcol: {
+        'a change of keys keeps the text': keepsText(['emoji', 'letters']),
+        'the button for emoji changes the setting': async page => {
+            await page.frames()[1].locator('#session_button').click();
+            assert.equal(await page.locator('.bar select').first().inputValue(), 'emoji');
+        },
+    },
     presses: {
         'a middle that rounds to zero has no sign': async page => {
             const lines = [{type: 'session', prototype: 'noon'}, {type: 'noon', action: 'press', period_s: 4, late_s: -0.001}];
@@ -168,9 +216,14 @@ for (const [name, {path, keys, switching, frame}] of Object.entries(PAGES)) for 
     if (only.length && !only.includes(name)) continue;
     console.log(`${name}, ${screen}`);
     const context = await browser.newContext(options), page = await context.newPage(), errors = [];
-    // SmolLM2 finds no graphics card, and TextSlinger never answers
-    await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'gpu', {value: undefined}));
-    await context.route(url => !url.href.startsWith(here), route => route.request().resourceType() === 'document' ? route.fulfill({contentType: 'text/html', body: '<p>elsewhere'}) : route.abort());
+    // SmolLM2 finds no graphics card, TextSlinger never answers, and there is no sound
+    await context.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'gpu', {value: undefined});
+        HTMLMediaElement.prototype.play = async () => {};
+    });
+    const empty = route => route.fulfill({contentType: 'text/html', body: '<p>elsewhere'}), labs = url => url.href.startsWith(`${here}html/`);
+    await context.route(url => !url.href.startsWith(here), route => route.request().resourceType() === 'document' ? empty(route) : route.abort());
+    await context.route(labs, empty);
     await context.routeWebSocket(/.*/, () => {});
     page.on('pageerror', error => errors.push(error.message));
     const open = async () => {
@@ -275,6 +328,7 @@ for (const [name, {path, keys, switching, frame}] of Object.entries(PAGES)) for 
             assert.ok(await height() < 60);
             await page.setViewportSize(options.viewport);
         });
+        await context.unroute(labs); // these are about the lab's pages too
         for (const [what, test] of Object.entries(DETAILS[name] ?? {})) await check(what, async () => {
             await open();
             await test(page);

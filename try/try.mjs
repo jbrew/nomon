@@ -5,7 +5,7 @@ import {freeKeys} from '../kit/switches.mjs';
 const WIDTH = 760; // pixels that these keyboards need across
 
 const params = new URLSearchParams(location.search), root = new URL('../', location.href);
-const {name, address, settings} = (await (await fetch(new URL('prototypes.json', root))).json()).find(p => p.id === params.get('name'));
+const {id: keyboard, name, address, settings} = (await (await fetch(new URL('prototypes.json', root))).json()).find(p => p.id === params.get('name'));
 const frame = document.querySelector('iframe');
 document.title = document.querySelector('h1').textContent = frame.title = name;
 
@@ -13,13 +13,17 @@ const selects = settings.map(({id, name, options}) => {
     const label = document.querySelector('.bar').appendChild(document.createElement('label')), select = document.createElement('select');
     label.append(`${name} `, select);
     for (const option of options) select.add(new Option(option.name, option.value));
-    select.onchange = () => {
-        params.set(id, select.value);
-        history.replaceState(null, '', `?${params}`);
-        show();
-    };
+    select.onchange = () => change(id, select.value);
     return select;
 });
+
+function change(setting, value) {
+    params.set(setting, value);
+    history.replaceState(null, '', `?${params}`);
+    show();
+}
+
+let url; // of the keyboard
 
 function show() {
     const chosen = settings.map(({id, options}) => options.find(({value}) => value === params.get(id)) ?? options[0]);
@@ -29,7 +33,7 @@ function show() {
         select.disabled = other >= 0 && i !== other;
         select.value = (select.disabled ? settings[i].options[0] : chosen[i]).value;
     });
-    const url = new URL(other >= 0 ? chosen[other].address : chosen.find(({page}) => page)?.page ?? address, root);
+    url = new URL(other >= 0 ? chosen[other].address : chosen.find(({page}) => page)?.page ?? address, root);
     if (other < 0) for (const {query} of chosen) for (const [key, value] of new URLSearchParams(query)) url.searchParams.set(key, value);
     // Replaced, so that the browser's Back button leaves this page
     frame.contentWindow.location.replace(url);
@@ -43,8 +47,35 @@ function fit() {
 addEventListener('resize', fit);
 fit();
 
-// The keyboard gets the switches as soon as it is there, and again after a setting changes
-frame.onload = () => {if (!document.activeElement.matches('a, select')) frame.focus();};
+// What the buttons in a keyboard do that would put another one in the frame, under this one's name and settings
+const visit = other => () => {location.href = `?name=${other}`;};
+const BUTTONS = {
+    quickclick: {'#send_button': visit('rowcol'), '#switch-bar a': () => change('switches', '2')},
+    rowcol: {'#send_button': visit('nomon'), '#session_button': () => change('keys', params.get('keys') === 'emoji' ? 'letters' : 'emoji')},
+};
+
+frame.onload = () => {
+    // The keyboard gets the switches as soon as it is there, and again after a setting changes
+    if (!document.activeElement.matches('a, select')) frame.focus();
+    if (url.origin !== location.origin) return;
+    const page = frame.contentDocument;
+    // The browser gets every key but the switches, and a switch that stays down is one press
+    frame.contentWindow.addEventListener('keydown', e => {
+        const isSwitch = [' ', 'Enter'].includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey;
+        if (isSwitch && !e.repeat) return;
+        e.stopImmediatePropagation();
+        if (isSwitch) e.preventDefault();
+    }, true);
+    page.addEventListener('click', e => {
+        const button = Object.keys(BUTTONS[keyboard]).find(selector => e.target.closest(selector));
+        if (!button) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        BUTTONS[keyboard][button]();
+    }, true);
+    // Starting a session needs an account at the lab
+    if (keyboard === 'quickclick') page.head.insertAdjacentHTML('beforeend', '<style>#session_button {display: none !important}</style>');
+};
 freeKeys();
 addEventListener('keydown', e => {
     if ([' ', 'Enter'].includes(e.key) && !e.target.closest?.('a, select')) {
