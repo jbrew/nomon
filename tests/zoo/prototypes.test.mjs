@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
-import {PAGES, withSmolLM2} from '../../scripts/smollm2-pages.mjs';
+import {COPIES, withSmolLM2, withText, startingWithText} from '../../scripts/lab-pages.mjs';
 
 const root = new URL('../../', import.meta.url), has = path => existsSync(new URL(path, root));
 const prototypes = JSON.parse(readFileSync(new URL('prototypes.json', root)));
@@ -20,12 +20,12 @@ for (const p of prototypes) test(`${p.name}: complete, and its pages and picture
         assert.equal(new Set(options.map(({value}) => value)).size, options.length);
         for (const option of options) {
             assert.ok(option.value && option.name && !(option.query && option.address));
-            assert.ok(!option.page || Object.values(PAGES).includes(option.page), option.page);
+            assert.ok(!option.page || option.page in COPIES, option.page);
         }
     }
-    // Every page here that isn't on another site is in a branch that the site includes a copy of
+    // Every page here that isn't on another site is one of the site's copies, or in a branch that the site includes a copy of
     const addresses = [p.address, ...p.settings.flatMap(({options}) => options.flatMap(({address}) => address ?? []))];
-    for (const address of addresses.filter(address => !address.startsWith('https://'))) {
+    for (const address of addresses.filter(address => !address.startsWith('https://') && !(address.split('?')[0] in COPIES))) {
         assert.ok(address.startsWith(`branches/${p.branch.folder}/`) && /^[0-9a-f]{40}$/.test(p.branch.commit), address);
     }
 });
@@ -48,10 +48,34 @@ test('every folder in prototypes/ is in prototypes.json', () => {
 });
 
 test('the lab\'s keyboards list the client that SmolLM2 takes the place of', () => {
-    for (const page of Object.keys(PAGES)) {
+    for (const page of ['html/oneclick.html', 'html/rowcol.html']) {
         const html = readFileSync(new URL(page, root), 'utf8'), {imports} = JSON.parse(withSmolLM2(html).match(/type="importmap">([^<]+)</)[1]);
         const changed = Object.entries(imports).filter(([from, to]) => !html.includes(`"${from}": "${to}"`));
         assert.deepEqual(changed, [['../js/oneclick/vendor/textslinger/client.mjs', '../kit/smollm2-client.mjs']]);
     }
     assert.throws(() => withSmolLM2('<html></html>'));
+});
+
+test('the lab\'s files still have what the site\'s copies change', () => {
+    for (const [file, change] of Object.values(COPIES)) {
+        const lab = readFileSync(new URL(file, root), 'utf8');
+        assert.notEqual(change(lab), lab);
+    }
+    assert.throws(() => withText('<html></html>'));
+    assert.throws(() => startingWithText('let typed;'));
+});
+
+test('QuickClick\'s engine goes on from a text, and Undo takes back its last word', async () => {
+    const engine = new URL('js/oneclick/engine/', root);
+    const code = startingWithText(readFileSync(new URL('session.mjs', engine), 'utf8')).replaceAll("from './", `from '${engine}`);
+    const {createOneClickEngine} = await import(`data:text/javascript,${encodeURIComponent(code)}`);
+    globalThis.kept = {typed: 'hello there ', history: ['', 'hello ']};
+    const session = createOneClickEngine({letterModel: 'trigram'});
+    const [{left, wordRevision}] = session.dispatch({type: 'initialize', time: 0}).effects;
+    assert.equal(left, 'hello there ');
+    const {snapshot} = session.dispatch({type: 'prediction-response', wordRevision, data: {prefix: [], best: []}, time: 0});
+    assert.equal(snapshot.typed, 'hello there ');
+    // Undo is the only word clock
+    assert.equal(session.dispatch({type: 'enter', time: 0.1}).snapshot.typed, 'hello ');
+    delete globalThis.kept;
 });

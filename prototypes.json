@@ -21,7 +21,7 @@
         "open": "try/?name=quickclick",
         "source": "https://github.com/nbonaker/Nomon-Quick-Click/tree/keith/textslinger-websocket",
         "by": "Nick Bonaker, Malik Harris Ahmed, Paulius Karvelis, Keith Vertanen and the Nomon team. Group clocks by Owen McGirr.",
-        "address": "https://quickclick.imagineville.org/html/oneclick.html",
+        "address": "html/oneclick.html",
         "settings": [
             {"id": "layout", "name": "Layout", "options": [
                 {"value": "original", "name": "Original"},
@@ -60,7 +60,7 @@
         "open": "try/?name=rowcol",
         "source": "https://github.com/nbonaker/Nomon-Quick-Click/tree/keith/textslinger-websocket",
         "by": "Keith Vertanen, Nick Bonaker",
-        "address": "https://quickclick.imagineville.org/html/rowcol.html?words=3",
+        "address": "html/rowcol.html?words=3",
         "settings": [
             {"id": "keys", "name": "Keys", "options": [
                 {"value": "letters", "name": "letters"},

@@ -1,0 +1,39 @@
+// The lab's keyboards as this site has them. The lab's files stay as they are, and the site gets changed copies: every
+// keyboard keeps its text when its page loads again (kit/keep-text.mjs), and a second copy of each guesses with SmolLM2.
+const CLIENT = '../js/oneclick/vendor/textslinger/client.mjs', EMPTY = "let typed = '', history = [],";
+
+// Each page has a list of where its modules are, and in it kit/smollm2-client.mjs takes the place of the client of the lab's server
+export function withSmolLM2(html) {
+    const map = html.match(/(type="importmap">)([^<]+)(<\/script>)/), list = JSON.parse(map?.[2] ?? '{}');
+    if (!list.imports?.[CLIENT]) throw new Error(`The page doesn't list ${CLIENT}`);
+    list.imports[CLIENT] = '../kit/smollm2-client.mjs';
+    return html.replace(map[0], () => `${map[1]}\n${JSON.stringify(list, null, 4)}\n${map[3]}`);
+}
+
+// kit/keep-text.mjs has the text ready before the keyboard starts, and then gets the keyboard
+export function withText(html) {
+    const keyboard = html.match(/<script [^>]*id="\w+-module"[^>]* src="([^"]+)"><\/script>/);
+    if (!keyboard) throw new Error('The page has no script with a keyboard');
+    return html.replace(keyboard[0], () => `<script type="module" src="../kit/keep-text.mjs"></script>
+${keyboard[0]}
+<script type="module">
+    import {keep} from '../kit/keep-text.mjs';
+    import {keyboard} from '${keyboard[1]}';
+    keep(keyboard);
+</script>`);
+}
+
+// QuickClick's engine has no other way to start with a text
+export function startingWithText(engine) {
+    if (!engine.includes(EMPTY)) throw new Error(`The engine doesn't have ${EMPTY}`);
+    return engine.replace(EMPTY, 'let {typed, history} = globalThis.kept ?? {typed: \'\', history: []},');
+}
+
+// {where the site has it: [the lab's file, how the copy is made]}
+export const COPIES = {
+    ...Object.fromEntries(['html/oneclick', 'html/rowcol'].flatMap(page => [
+        [`${page}.html`, [`${page}.html`, withText]],
+        [`${page}-smollm2.html`, [`${page}.html`, html => withSmolLM2(withText(html))]],
+    ])),
+    'js/oneclick/engine/session.mjs': ['js/oneclick/engine/session.mjs', startingWithText],
+};
