@@ -1,0 +1,20 @@
+# Checks our pages in two browsers. Publishing doesn't wait for it.
+name: Checks
+on: push
+permissions: {contents: read}
+concurrency: {group: 'checks-${{ github.ref }}', cancel-in-progress: true}
+jobs:
+    check:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix: {browser: [chromium, webkit]}
+        env: {BROWSER: '${{ matrix.browser }}'}
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with: {node-version: 22}
+            - run: npm ci
+            - run: npx playwright install --with-deps $BROWSER
+            - run: node tests/zoo/expectations.mjs
