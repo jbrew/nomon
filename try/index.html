@@ -9,7 +9,8 @@
     <link rel="stylesheet" href="../kit/kit.css">
     <style>
         body { display: flex; flex-direction: column; height: 100dvh; }
-        main { flex: 1; min-height: 0; overflow: hidden; }
+        /* Not hidden, because a page in the frame could still scroll that */
+        main { flex: 1; min-height: 0; overflow: clip; }
         output:empty { display: none; }
         iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
         .switches { display: none; }

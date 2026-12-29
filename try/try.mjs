@@ -56,12 +56,16 @@ function fit() {
 addEventListener('resize', fit);
 fit();
 
-// On a touch screen, these buttons press the keys that the keyboard waits for
+// On a touch screen, these buttons press the keys that the keyboard waits for. A script in the keyboard's page presses them,
+// because a link that a key opens there would otherwise start from this page's address.
+const PRESSER = `addEventListener('message', ({data, origin}) => {
+    if (origin === location.origin && data.press) document.body.dispatchEvent(new KeyboardEvent(data.press, {...data, bubbles: true, cancelable: true}));
+});`;
 for (const button of document.querySelectorAll('[data-key]')) {
     const {key} = button.dataset, {code, keyCode} = {' ': {code: 'Space', keyCode: 32}, Enter: {code: 'Enter', keyCode: 13}}[key];
     const send = type => {
         button.classList.toggle('down', type === 'keydown');
-        frame.contentDocument.body.dispatchEvent(new KeyboardEvent(type, {key, code, keyCode, bubbles: true, cancelable: true}));
+        frame.contentWindow.postMessage({press: type, key, code, keyCode}, location.origin);
     };
     button.addEventListener('pointerdown', e => {
         e.preventDefault();
@@ -87,6 +91,7 @@ frame.onload = () => {
     if (!document.activeElement.matches('a, select')) frame.focus();
     if (url.origin !== location.origin) return;
     const page = frame.contentDocument;
+    page.head.appendChild(page.createElement('script')).textContent = PRESSER;
     // The browser gets every key but the switches, and a switch that stays down is one press
     frame.contentWindow.addEventListener('keydown', e => {
         const isSwitch = [' ', 'Enter'].includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey;
