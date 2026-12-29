@@ -389,6 +389,23 @@ for (const [name, {path, keys, switching, frame}] of Object.entries(PAGES)) for 
             assert.deepEqual(await faulty(page), [], `${size.width} by ${size.height}`);
         }
     });
+    if (frame && screen === 'phone') await check("the buttons press the keyboard's keys, and a link that a key opens starts from the keyboard's address", async () => {
+        const inside = page.frames()[1];
+        await inside.evaluate(() => {
+            window.pressed = [];
+            for (const type of ['keydown', 'keyup']) document.addEventListener(type, ({key}) => pressed.push([type, key]));
+        });
+        const buttons = page.locator('[data-key]:visible'), keys = await buttons.evaluateAll(all => all.map(({dataset}) => dataset.key));
+        assert.deepEqual(keys, name === 'quickclick' ? [' ', 'Enter'] : [' ']);
+        for (let i = 0; i < keys.length; i++) await buttons.nth(i).tap();
+        await inside.waitForFunction(count => pressed.length === count, 2 * keys.length);
+        assert.deepEqual(await inside.evaluate(() => pressed), keys.flatMap(key => [['keydown', key], ['keyup', key]]));
+        assert.equal(await page.evaluate(() => document.activeElement.tagName), 'IFRAME');
+        const folder = new URL('.', inside.url()).href;
+        await inside.evaluate(() => document.addEventListener('keydown', () => {location.href = 'another.html';}));
+        await Promise.all([page.waitForEvent('framenavigated'), buttons.first().tap()]);
+        assert.equal(page.frames()[1].url(), `${folder}another.html`);
+    });
     if (screen === 'desktop') {
         await check('the bar is one row in a window 1100 wide', async () => {
             await page.setViewportSize({width: 1100, height: 650});
