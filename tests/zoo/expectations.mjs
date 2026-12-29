@@ -13,7 +13,7 @@ const root = new URL('../../', import.meta.url), only = process.argv.slice(2);
 const TYPES = {html: 'text/html', mjs: 'text/javascript', js: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png'};
 const SCREENS = {
     desktop: {viewport: {width: 1280, height: 800}},
-    phone: {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true},
+    phone: {viewport: {width: 360, height: 740}, isMobile: true, hasTouch: true}, // as narrow as most Android phones
 };
 // keys: a switch is used here. switching: a switch chooses a page. frame: the keyboard is in a frame, and is the lab's.
 const PAGES = {
@@ -383,7 +383,7 @@ for (const [name, {path, keys, switching, frame}] of Object.entries(PAGES)) for 
     });
     await open();
     await check('a window of another size, and back, leaves everything inside', async () => {
-        for (const size of [{width: 844, height: 390}, {width: 360, height: 640}, options.viewport]) {
+        for (const size of [{width: 844, height: 390}, {width: 320, height: 568}, options.viewport]) {
             await page.setViewportSize(size);
             await page.waitForTimeout(100);
             assert.deepEqual(await faulty(page), [], `${size.width} by ${size.height}`);

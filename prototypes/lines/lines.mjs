@@ -86,7 +86,7 @@ function write() {
         }), guess);
         return [el, ' '];
     }));
-    $('undo').disabled = finished || !typer.presses.length;
+    $('undo').disabled = finished || rows || !typer.presses.length;
     showWords();
 }
 
@@ -232,7 +232,7 @@ function arrange() {
     stopListening = listen(LISTENERS[switches]);
     showKey(letterKey, 0);
     showKey(wordKey, switches === 'long' ? 0 : 1, {long: switches === 'long'});
-    $('undo').hidden = menu('switches').disabled = !!rows;
+    menu('switches').disabled = !!rows;
     $('main').classList.toggle('words', choosing);
 }
 

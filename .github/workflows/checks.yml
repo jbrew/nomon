@@ -5,7 +5,7 @@ permissions: {contents: read}
 concurrency: {group: 'checks-${{ github.ref }}', cancel-in-progress: true}
 jobs:
     check:
-        runs-on: ubuntu-latest
+        runs-on: macos-latest # whose letters and Safari are the ones that people have
         timeout-minutes: 20
         strategy:
             fail-fast: false
@@ -16,5 +16,5 @@ jobs:
             - uses: actions/setup-node@v4
               with: {node-version: 22}
             - run: npm ci
-            - run: npx playwright install --with-deps $BROWSER
+            - run: npx playwright install $BROWSER
             - run: node tests/zoo/expectations.mjs
