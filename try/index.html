@@ -12,6 +12,13 @@
         main { flex: 1; min-height: 0; overflow: hidden; }
         output:empty { display: none; }
         iframe { display: block; border: 0; background: #fff; transform-origin: 0 0; }
+        .switches { display: none; }
+        @media (pointer: coarse) {
+            .switches { display: flex; gap: 8px; padding: 8px; border-top: 1px solid; }
+            .switches [hidden] { display: none; }
+            .switches button { flex: 1; justify-content: center; min-height: 72px; font-size: 20px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+            .switches .down { background: var(--ink); color: var(--page); }
+        }
     </style>
 </head>
 <body>
@@ -21,6 +28,7 @@
         <output></output>
     </header>
     <main><iframe allow="autoplay"></iframe></main>
+    <footer class="switches"><button data-key=" ">Space</button><button data-key="Enter">Enter</button></footer>
     <script type="module" src="try.mjs"></script>
 </body>
 </html>

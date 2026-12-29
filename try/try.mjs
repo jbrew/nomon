@@ -41,6 +41,7 @@ function show() {
         select.disabled = other >= 0 && i !== other;
         select.value = (select.disabled ? settings[i].options[0] : chosen[i]).value;
     });
+    document.querySelector('[data-key=Enter]').hidden = chosen.find((_, i) => settings[i].id === 'switches')?.value !== '2';
     url = new URL(other >= 0 ? chosen[other].address : chosen.find(({page}) => page)?.page ?? address, root);
     if (other < 0) for (const {query} of chosen) for (const [key, value] of new URLSearchParams(query)) url.searchParams.set(key, value);
     // Replaced, so that the browser's Back button leaves this page
@@ -54,6 +55,24 @@ function fit() {
 }
 addEventListener('resize', fit);
 fit();
+
+// On a touch screen, these buttons press the keys that the keyboard waits for
+for (const button of document.querySelectorAll('[data-key]')) {
+    const {key} = button.dataset, {code, keyCode} = {' ': {code: 'Space', keyCode: 32}, Enter: {code: 'Enter', keyCode: 13}}[key];
+    const send = type => {
+        button.classList.toggle('down', type === 'keydown');
+        frame.contentDocument.body.dispatchEvent(new KeyboardEvent(type, {key, code, keyCode, bubbles: true, cancelable: true}));
+    };
+    button.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        button.setPointerCapture(e.pointerId);
+        frame.focus();
+        send('keydown');
+    });
+    for (const end of ['pointerup', 'pointercancel']) button.addEventListener(end, () => send('keyup'));
+    // freeKeys would take the focus from the keyboard
+    button.addEventListener('click', e => e.stopPropagation());
+}
 
 // What the buttons in a keyboard do that would show another one, under this one's name and settings or in a new tab
 const visit = other => () => {location.href = `?name=${other}`;};

@@ -45,6 +45,14 @@ export function withoutCopying(keyboard) {
     return keyboard.replace(copying, '');
 }
 
+// Nomon's clocks are as large as its rows are tall. In a tall window, such as a phone's, they and their words would cover
+// each other, so they are also at most the size that leaves room for the row with Text to Speech.
+export function fittingWidth(widgets) {
+    const height = '(this.keygrid.y_positions[0][1] - this.keygrid.y_positions[0][0]) / 7';
+    if (!widgets.includes(height)) throw new Error(`Nomon doesn't have ${height}`);
+    return widgets.replace(height, `Math.min(${height}, (this.keygrid.x_positions[0][0][1] - this.keygrid.x_positions[0][0][0]) / 17)`);
+}
+
 // {where the site has it: [the lab's file, how the copy is made]}
 export const COPIES = {
     ...Object.fromEntries(['html/oneclick', 'html/rowcol'].flatMap(page => [
@@ -54,4 +62,5 @@ export const COPIES = {
     'js/oneclick/engine/session.mjs': ['js/oneclick/engine/session.mjs', startingWithText],
     'js/nomon/lm.js': ['js/nomon/lm.js', fromLiveServer],
     'js/nomon/keyboard.js': ['js/nomon/keyboard.js', withoutCopying],
+    'js/nomon/widgets.js': ['js/nomon/widgets.js', fittingWidth],
 };
