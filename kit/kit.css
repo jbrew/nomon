@@ -1,7 +1,7 @@
 @property --lit { syntax: '<number>'; inherits: true; initial-value: 0; }
 
 :root {
-    --letter: #0758ce; --word: #087741; --noon: #e07400; --ink: #111; --faint: #777; --line: #111; --page: #fff;
+    --letter: #0758ce; --word: #087741; --noon: #e07400; --ink: #111; --faint: #6f6f6f; --line: #111; --page: #fff;
     font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); background: var(--page);
 }
 * { box-sizing: border-box; }
