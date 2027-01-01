@@ -38,6 +38,13 @@ export function fromLiveServer(model) {
     return model;
 }
 
+// Nomon stays empty if that server doesn't answer once, so kit/ask-again.mjs asks for it
+export function askingAgain(model) {
+    const asking = 'import {makeCorsRequest} from "../cors_request.js";';
+    if (!model.includes(asking)) throw new Error(`Nomon's model doesn't have ${asking}`);
+    return model.replace(asking, "import {ask as makeCorsRequest} from '../../kit/ask-again.mjs';");
+}
+
 // Nomon copies the text after every choice, over whatever else someone has copied
 export function withoutCopying(keyboard) {
     const copying = 'navigator.clipboard.writeText(this.typed.trim());';
@@ -60,7 +67,7 @@ export const COPIES = {
         [`${page}-smollm2.html`, [`${page}.html`, html => withSmolLM2(withText(html))]],
     ])),
     'js/oneclick/engine/session.mjs': ['js/oneclick/engine/session.mjs', startingWithText],
-    'js/nomon/lm.js': ['js/nomon/lm.js', fromLiveServer],
+    'js/nomon/lm.js': ['js/nomon/lm.js', model => askingAgain(fromLiveServer(model))],
     'js/nomon/keyboard.js': ['js/nomon/keyboard.js', withoutCopying],
     'js/nomon/widgets.js': ['js/nomon/widgets.js', fittingWidth],
 };

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {ask} from '../../kit/ask-again.mjs';
 import {COPIES, fromLiveServer, withSmolLM2, withText, startingWithText} from '../../scripts/lab-pages.mjs';
 
 const root = new URL('../../', import.meta.url), has = path => existsSync(new URL(path, root));
@@ -91,4 +92,23 @@ test('every key in Nomon has a chance, by what the lab\'s server answers', async
     const chances = LanguageModel.prototype.format_chars(results);
     assert.equal(chances.length, key_chars.length);
     assert.ok(chances.every(Number.isFinite));
+});
+
+test('Nomon asks for its guesses until the server answers, and says when it can\'t be reached', async t => {
+    t.mock.timers.enable({apis: ['setTimeout']});
+    const page = () => new Response('<!doctype html>'), none = () => { throw new TypeError('Failed to fetch'); };
+    const answers = [page, none, () => new Response('', {status: 503}), () => Response.json({results: ['a']})], said = [], got = [];
+    t.mock.method(globalThis, 'fetch', async () => answers.shift()());
+    Object.assign(globalThis, {parent: {postMessage: ({trouble}) => said.push(trouble)}, location: {origin: ''}});
+    const asked = ask('', (...answer) => got.push(answer), 'word_base');
+    for (const seconds of [1, 2, 4]) {
+        await new Promise(setImmediate);
+        t.mock.timers.tick(1000 * seconds);
+    }
+    await asked;
+    assert.deepEqual(got, [[{results: ['a']}, 'word_base']]);
+    assert.deepEqual(said, ["Can't reach the language model", "Can't reach the language model", '']);
+    answers.push(none);
+    await ask('', assert.fail, 'word_future_char');
+    assert.equal(answers.length, 0);
 });

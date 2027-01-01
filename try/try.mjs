@@ -24,10 +24,11 @@ function change(setting, value) {
     show();
 }
 
-// A model that can't run gives its place to the usual one, and says why
+// A model that can't run gives its place to the usual one, and says why. Nomon has only one, which says when it can't be reached.
 addEventListener('message', ({data, origin}) => {
-    if (origin !== location.origin || !data.trouble) return;
-    change('model', settings.find(({id}) => id === 'model').options[0].value);
+    if (origin !== location.origin || typeof data.trouble !== 'string') return;
+    const model = settings.find(({id}) => id === 'model');
+    if (model) change('model', model.options[0].value);
     trouble.textContent = data.trouble;
 });
 
